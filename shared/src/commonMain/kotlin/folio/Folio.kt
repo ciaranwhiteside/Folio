@@ -802,6 +802,7 @@ fun Folio(
                                         savedKeys,
                                         saved,
                                         annotations,
+                                        { editing = it },
                                         { toggle(it) },
                                         if (tracking)
                                             history
@@ -1931,6 +1932,7 @@ private fun Results(
     savedKeys: Set<Pair<String, String>>,
     saved: List<Page>,
     annotations: Map<Pair<String, String>, Page>,
+    editNote: (Page) -> Unit,
     toggle: (Page) -> Unit,
     recent: List<Page>,
     select: (Book) -> Unit,
@@ -2253,32 +2255,56 @@ private fun Results(
                 item { ShelfHeading("From your notebook · ${notebook.size}") }
                 items(minOf(notebook.size, personalLimit)) { index ->
                     val hit = remember(personalState, index) { notebook[index] }
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .clickable { open(hit.page) }
-                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                    val hasNote = (hit.page.book to hit.page.path) in annotations
+                    val action = if (hasNote) "Edit note" else "Add note"
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            notebookQuery.marked(hit.displayTitle),
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (hit.excerpt != null)
+                        Column(
+                            Modifier.weight(1f).heightIn(min = 48.dp)
+                                .clickable(onClickLabel = "Open page") { open(hit.page) }
+                                .padding(vertical = 8.dp),
+                        ) {
+                            Text(
+                                notebookQuery.marked(hit.displayTitle),
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                (if (hasNote) "Note" else "Bookmark") + " · " + titles[hit.page.book].orEmpty(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primary,
+                            )
+                        }
+                        if (hit.excerpt == null)
+                            IconButton({ editNote(hit.page) }) {
+                                Icon(
+                                    if (hasNote) Icons.Outlined.EditNote else Icons.Outlined.Edit,
+                                    "$action for ${hit.displayTitle}",
+                                )
+                            }
+                    }
+                    if (hit.excerpt != null)
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 8.dp)
+                                .background(colors.surfaceContainer, RoundedCornerShape(12.dp))
+                                .heightIn(min = 48.dp)
+                                .clickable(onClickLabel = action, role = Role.Button) { editNote(hit.page) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
                                 notebookQuery.marked(hit.excerpt, note = true),
+                                Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        Text(
-                            (if (hit.excerpt != null) "Note" else "Bookmark") +
-                                " · " +
-                                titles[hit.page.book].orEmpty(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.primary,
-                        )
-                    }
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Outlined.EditNote, null, tint = colors.primary)
+                        }
                 }
                 if (notebook.size > personalLimit)
                     item {

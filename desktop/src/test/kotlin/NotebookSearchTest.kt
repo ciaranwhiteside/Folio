@@ -3,13 +3,18 @@
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import folio.*
 import kotlin.test.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class NotebookSearchTest {
-    @Test fun changeQueryInLargeLibrary() {
+    @Test fun changeQueryInLargeLibrary() = exerciseSearch(820)
+    @Test fun editNoteAtPhoneWidth() = exerciseSearch(360)
+
+    private fun exerciseSearch(width: Int) {
         val saved = List(20_000) { Page("atlas", "$it", "Entry $it") } +
             listOf(Page("atlas", "a", "River"), Page("atlas", "b", "Lake"))
         val notes = listOf(saved[110].copy(title = "A river near home"), saved[150].copy(title = "A mountain lake"))
@@ -20,7 +25,7 @@ class NotebookSearchTest {
             override fun read(key: String) = prefs[key]
             override fun write(key: String, value: String) { prefs[key] = value }
         }
-        val scene = ImageComposeScene(width = 820, height = 940, density = Density(1f)) {
+        val scene = ImageComposeScene(width = width, height = 940, density = Density(1f)) {
             Folio(platform, initial = Destination(search = true))
         }
         try {
@@ -35,6 +40,25 @@ class NotebookSearchTest {
                 enter("lake")
                 await("A mountain lake")
                 await("Lake")
+                click("A mountain lake")
+                await("Save note")
+                val field = scene.semanticsOwners.flatMap { nodes(it.unmergedRootSemanticsNode) }
+                    .single { it.config.getOrNull(SemanticsProperties.EditableText)?.text == "A mountain lake" }
+                assertTrue(field.config[SemanticsActions.SetText].action!!(AnnotatedString("A glacial lake")))
+                click("Save note")
+                await("A glacial lake")
+                val changed = prefs.getValue("notes").decode(emptyList()).single { it.path == "150" }
+                assertEquals("A glacial lake", changed.title)
+                click("Add note for Lake")
+                await("Save note")
+                click("Cancel")
+                await("A glacial lake")
+                enter("Entry 150")
+                click("Edit note for Entry 150")
+                await("Save note")
+                click("Cancel")
+                enter("lake")
+                await("A glacial lake")
                 click("More from your notebook")
                 await("Entry 0")
             }
