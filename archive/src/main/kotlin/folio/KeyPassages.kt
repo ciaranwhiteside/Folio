@@ -87,6 +87,7 @@ internal fun PassageDialog(
     close: () -> Unit,
     open: (Passage) -> Unit,
 ) {
+    val notes = LocalPassageNotes.current
     val passages by produceState<List<Passage>?>(null) {
         value = try {
             withContext(Dispatchers.Default) { keyPassages(load()) }
@@ -116,6 +117,22 @@ internal fun PassageDialog(
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold)
                                 Text(row.text, style = MaterialTheme.typography.bodyLarge)
+                                if (notes != null) {
+                                    val draft = notes.draft(row.text)
+                                    if (draft == null)
+                                        Text("This excerpt won’t fit. Shorten the note first.",
+                                            style = MaterialTheme.typography.bodySmall)
+                                    TextButton({
+                                        close()
+                                        notes.review(draft ?: notes.existing)
+                                    }) {
+                                        Text(when (draft) {
+                                            null -> "Edit note"
+                                            notes.existing -> "View in note"
+                                            else -> "Add to note"
+                                        })
+                                    }
+                                }
                             }
                         }
                     }

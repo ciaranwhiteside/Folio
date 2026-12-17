@@ -103,6 +103,7 @@ fun Folio(
     }
     var notes by remember { mutableStateOf(platform.read("notes").orEmpty().decode(emptyList())) }
     var tracking by remember { mutableStateOf(platform.read("track") != "false") }
+    var incomingDraft by remember { mutableStateOf<String?>(null) }
     var editing by
         rememberSaveable(
             stateSaver =
@@ -706,7 +707,11 @@ fun Folio(
                                             Row(Modifier.fillMaxSize()) {
                                                 Box(Modifier.weight(1f).fillMaxHeight()) {
                                                     CompositionLocalProvider(
-                                                        LocalDocumentLocation provides reportLocation
+                                                        LocalDocumentLocation provides reportLocation,
+                                                        LocalPassageNotes provides PassageNotes(note(location ?: page)) { draft ->
+                                                            incomingDraft = draft
+                                                            editing = location ?: page
+                                                        },
                                                     ) {
                                                         ReadingPane(
                                                             page, platform, zoom, night, design, serif, focus, ::open,
@@ -1119,7 +1124,13 @@ fun Folio(
             }
         }
         editing?.let { target ->
-            var draft by rememberSaveable(target) { mutableStateOf(note(target)) }
+            var field by rememberSaveable(target, stateSaver = androidx.compose.ui.text.input.TextFieldValue.Saver) {
+                val initialText = incomingDraft ?: note(target)
+                mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initialText, TextRange(initialText.length)))
+            }
+            val draft = field.text
+            var tooLarge by remember(target) { mutableStateOf(false) }
+            LaunchedEffect(target) { incomingDraft = null }
             var discarding by rememberSaveable(target) { mutableStateOf(false) }
             fun cancelEdit() {
                 if (draft == note(target)) editing = null else discarding = true
@@ -1141,8 +1152,20 @@ fun Folio(
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             OutlinedTextField(
-                                value = draft,
-                                onValueChange = { draft = it.take(4000) },
+                                value = field,
+                                onValueChange = {
+                                    if (it.text != draft) {
+                                        tooLarge = it.text.length > NOTE_LIMIT * 2 && it.text.length > draft.length
+                                    }
+                                    if (!tooLarge || it.text == draft) field = it
+                                },
+                                isError = tooLarge || draft.length > NOTE_LIMIT,
+                                supportingText = {
+                                    if (tooLarge) Text("Text too long. Your draft is unchanged.")
+                                    else if (draft.length > NOTE_LIMIT)
+                                        Text("Remove ${draft.length - NOTE_LIMIT} characters to save")
+                                    else Text("${draft.length} / $NOTE_LIMIT")
+                                },
                                 label = { Text("Private note") },
                                 minLines = 3,
                                 maxLines = 8,
@@ -1167,7 +1190,7 @@ fun Folio(
                                 saveNote(target, draft)
                                 editing = null
                             },
-                            enabled = draft.isNotBlank(),
+                            enabled = draft.isNotBlank() && draft.length <= NOTE_LIMIT,
                         ) {
                             Text("Save note")
                         }

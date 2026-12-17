@@ -3,6 +3,15 @@ package folio
 import kotlin.test.*
 
 class NotebookTest {
+    @Test fun passageDraftDoesNotTruncateOrRepeatQuotes() {
+        val draft = PassageNotes("My note #sky") {}.draft("A bright comet.")
+        assertEquals("My note #sky\n\n“A bright comet.”", draft)
+        assertEquals(draft, PassageNotes(requireNotNull(draft)) {}.draft("A bright comet."))
+        val full = PassageNotes("a".repeat(NOTE_LIMIT - 5)) {}
+        assertEquals(NOTE_LIMIT, full.draft("x")?.length)
+        assertNull(full.draft("xx"))
+    }
+
     @Test fun distinguishPapersWithoutRewritingBookmarks() {
         val prefix = DocumentRoute.prefix("pdf", "private/folder/海_ice.PDF?token=secret")
         val ice = Page("science", prefix + "2", "Page 2")
