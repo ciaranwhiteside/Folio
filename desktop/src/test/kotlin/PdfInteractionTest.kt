@@ -41,7 +41,7 @@ class PdfInteractionTest {
                 click("Next")
                 await("Page 2")
                 val saved = requireNotNull(bookmark)
-                assertEquals(io.folio.reader.DocumentRoute.prefix("pdf", path) + "2", saved.path)
+                assertEquals(folio.DocumentRoute.prefix("pdf", path) + "2", saved.path)
                 click("Prev")
                 await("Page 1")
                 page = saved

@@ -86,6 +86,7 @@ internal data class Clip(
     val note: String,
     val available: Boolean = true,
 ) {
+    val displayTitle = page.notebookTitle()
     val tags = tagsIn(note)
 
     fun matches(query: String, filter: String) = matches(NotebookQuery(query), filter)
@@ -94,7 +95,7 @@ internal data class Clip(
         if (filter == "missing" && available) return false
         if (filter == "notes" && note.isBlank() || filter.startsWith("#") && filter !in tags)
             return false
-        return query.matches(page.title, source, note, tags)
+        return query.matches(displayTitle, source, note, tags)
     }
 }
 
@@ -307,7 +308,7 @@ internal fun Notebook(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    search.marked(p.title),
+                                    search.marked(entry.displayTitle),
                                     style = MaterialTheme.typography.titleLarge,
                                     lineHeight = 26.sp,
                                     maxLines = 3,
@@ -320,8 +321,8 @@ internal fun Notebook(
                             Icon(
                                 if (marked) Icons.Rounded.Bookmark
                                 else Icons.Outlined.BookmarkBorder,
-                                if (entry.note.isNotBlank()) "Manage bookmark for " + p.title
-                                else (if (marked) "Unsave " else "Save ") + p.title,
+                                if (entry.note.isNotBlank()) "Manage bookmark for " + entry.displayTitle
+                                else (if (marked) "Unsave " else "Save ") + entry.displayTitle,
                                 tint = if (marked) c.primary else c.onSurfaceVariant,
                             )
                         }

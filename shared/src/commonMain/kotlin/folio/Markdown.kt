@@ -16,7 +16,7 @@ internal fun List<Clip>.writeMarkdown(out: Appendable) =
         append(clipCount(size)).append("\n")
         for (clip in this@writeMarkdown) {
             append("\n## ")
-            literal(clip.page.title.ifBlank { "Untitled" })
+            literal(clip.displayTitle.ifBlank { "Untitled" })
             append("\n\n**Collection** · ")
             literal(clip.source)
             append("\n")
@@ -43,7 +43,7 @@ private fun Appendable.risField(tag: String, value: String) {
 internal fun List<Clip>.writeReferences(out: Appendable) {
     for (clip in this) {
         out.risField("TY", "CHAP")
-        out.risField("TI", clip.page.title.ifBlank { "Untitled" })
+        out.risField("TI", clip.displayTitle.ifBlank { "Untitled" })
         if (clip.source.isNotBlank()) out.risField("T2", clip.source)
         out.append("ER  -\r\n\r\n")
     }

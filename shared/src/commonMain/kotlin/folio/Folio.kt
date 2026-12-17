@@ -1137,7 +1137,7 @@ fun Folio(
             else
                 AlertDialog(
                     ::cancelEdit,
-                    title = { Text(target.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    title = { Text(target.notebookTitle(), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             OutlinedTextField(
@@ -1900,17 +1900,24 @@ private fun Results(
     var picking by remember { mutableStateOf(false) }
     val browse = books.size > 1 && onlyCollections
     val notebookQuery = remember(query) { NotebookQuery(query) }
-    val notebook =
-        remember(saved, annotations, titles, scoped, query, browse) {
-            if (browse) emptyList()
-            else personalMatches(saved, annotations, titles.keys, scoped?.id, query)
+    val searchNotebook = !browse && query.isNotBlank() && saved.isNotEmpty()
+    var personal by remember(saved, annotations, titles, scoped, query, browse) {
+        mutableStateOf<List<PersonalHit>?>(if (searchNotebook) null else emptyList())
+    }
+    LaunchedEffect(saved, annotations, titles, scoped, query, browse) {
+        if (searchNotebook) personal = withContext(Dispatchers.Default) {
+            personalMatches(saved, annotations, titles.keys, scoped?.id, query, titles) {
+                ensureActive()
+            }
         }
+    }
+    val notebook = personal.orEmpty()
     var retry by remember { mutableIntStateOf(0) }
     var personalLimit by remember(query, searchBook) { mutableIntStateOf(2) }
     val scope = rememberCoroutineScope()
     var limit by remember(query, searchBook) { mutableIntStateOf(120) }
     var result by remember(sources, query) { mutableStateOf(Batch(emptyList(), 0, false)) }
-    val loading = query.isNotBlank() && result.scanned < sources.size
+    val loading = personal == null || (query.isNotBlank() && result.scanned < sources.size)
     val documentPreviewFull = remember(result.matchesByBook) {
         result.matchesByBook.any { (id, count) ->
             count >= DOCUMENT_PREVIEW && isDocumentId(id)
@@ -2181,7 +2188,7 @@ private fun Results(
                             .padding(horizontal = 20.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            notebookQuery.marked(hit.page.title),
+                            notebookQuery.marked(hit.displayTitle),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

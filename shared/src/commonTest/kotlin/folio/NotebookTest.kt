@@ -3,6 +3,32 @@ package folio
 import kotlin.test.*
 
 class NotebookTest {
+    @Test fun distinguishPapersWithoutRewritingBookmarks() {
+        val prefix = DocumentRoute.prefix("pdf", "private/folder/海_ice.PDF?token=secret")
+        val ice = Page("science", prefix + "2", "Page 2")
+        val snow = ice.copy(path = DocumentRoute.prefix("pdf", "other/Snow.pdf") + "2")
+        val note = ice.copy(title = "Survey #winter")
+        val notes = mapOf((ice.book to ice.path) to note)
+        val saved = listOf(ice, snow)
+        val titles = mapOf("science" to "Climate")
+        val hit = personalMatches(saved, notes, titles.keys, null, "climate ice 2 #winter", titles).single()
+        assertEquals(ice, hit.page)
+        assertEquals("Page 2 · 海 ice", hit.displayTitle)
+        val rows = notebookEntries(saved, emptyMap(), titles, notes, false)
+        assertEquals(listOf(ice), rows.filter { it.matches("ice climate", "") }.map { it.page })
+        assertEquals("Page 2 · Snow", rows.last().displayTitle)
+        val ris = buildString { rows.writeReferences(this) }
+        val md = buildString { rows.writeMarkdown(this) }
+        for (export in listOf(ris, md)) {
+            assertTrue("海 ice" in export && "Snow" in export)
+            assertFalse("private" in export || "folder" in export || "secret" in export)
+        }
+        assertFalse("winter" in ris)
+        assertTrue("winter" in md)
+        assertEquals("folio-epub:YS5lcHVi:", DocumentRoute.prefix("epub", "a.epub"))
+        assertNull(DocumentRoute.parse("folio-epub:_w:chapter"))
+    }
+
     @Test
     fun referencesRespectFiltersAndKeepPrivateTextOut() {
         val page = Page("private-id", "file:///secret", "東京\r\nAU  - injected", "unpublished")
