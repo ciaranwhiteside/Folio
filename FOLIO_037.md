@@ -26,6 +26,8 @@ The installed 0.37 APK matched the universal hash. The copied archive returned 4
 
 Packaging checked ABI coverage, native alignment and linkage, runtime dependencies, notice contents, mapping identifiers and APK signing continuity. Lint reported no errors and one update warning for the test-only JSON dependency.
 
+The optimized 0.36 to 0.37 upgrade passed an offline API 36 x86_64 emulator test. A synthetic paused download retained all 2,000,000 bytes, its validator and unmetered preference. Resume waited for connectivity across another restart. Cancellation removed the ticket, partial file and validator.
+
 ## Still open
 
-Test physical ARM64 installation and upgrades, paused transfers, permission loss, low storage, accessibility and battery use. Review redistribution and corresponding source, publisher details, production signing and distribution-track upgrades before public release.
+Test physical ARM64 installation and upgrades, live transfer resumption through completion, permission loss, low storage, accessibility and battery use. Review redistribution and corresponding source, publisher details, production signing and distribution-track upgrades before public release.

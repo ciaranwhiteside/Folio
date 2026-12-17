@@ -17,7 +17,8 @@ android {
         targetSdk = 37
         versionCode = 37
         versionName = "0.37.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = if (providers.gradleProperty("previewProbe").orNull == "true")
+            "io.folio.reader.PreviewTransferProbe" else "androidx.test.runner.AndroidJUnitRunner"
     }
     val releaseStore=providers.environmentVariable("FOLIO_KEYSTORE")
     if(releaseStore.isPresent) signingConfigs.create("production") {

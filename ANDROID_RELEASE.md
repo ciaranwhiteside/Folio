@@ -80,6 +80,18 @@ For a separate cross-platform ZIP check, run the desktop NotebookBackupTest to g
 
 Use a fresh disposable emulator with the debug app and instrumentation APKs. Run io.folio.reader.CacheRestartTest with `-e cachePhase seed`, force-stop io.folio.reader and rerun with `-e cachePhase verify`. Seed leaves three 1 MiB simulated partial copies, an unrelated file and a symlink. Verify checks that startup removes only the copies before cleaning the two test controls. Run the linked PDF and EPUB reader tests afterward.
 
+## Paused transfer upgrade
+
+Use a fresh offline English API 36 x86_64 emulator named FolioQA followed by digits. Set $Serial to its adb serial. Stage the 0.36 and 0.37 preview APKs and checksums with the same test signer as the probe.
+
+```powershell
+.\gradlew.bat -PpreviewProbe=true -PqaAbi=x86_64 :app:assembleDebugAndroidTest
+.\tools\test-preview-transfer-upgrade.ps1 -Serial $Serial
+.\gradlew.bat -PqaAbi=x86_64 :app:assembleDebugAndroidTest
+```
+
+The final build restores AndroidJUnitRunner. The probe seeds synthetic data in the old app and checks it across the upgrade. Also test a live download on physical hardware through reconnection and completion.
+
 ## Changed download recovery
 
 On a fresh offline FolioQA emulator with an empty queue, run `adb shell am instrument -w -e changedEdition yes -e class io.folio.reader.TransferRestartTest#changedEdition io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner`. The test seeds the prior version’s mismatch reason, cancels the first confirmation, then confirms a restart while another transfer holds the disk gate. It checks removal of the partial file and validator, retention of the URL, queue identifier and unmetered restriction, then cancels the offline job. This test uses a simulated failed ticket. The staging and desktop recovery tests separately exercise changed prefixes and replacement with a real climate archive.
