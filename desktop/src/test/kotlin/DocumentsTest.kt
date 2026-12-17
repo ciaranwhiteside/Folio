@@ -147,14 +147,19 @@ class DocumentsTest {
     }
 
     @Test
-    fun chaptersAndText() =
+    fun chaptersAndText() {
+        checkChapters(Charsets.UTF_8)
+        checkChapters(Charsets.UTF_16)
+    }
+
+    private fun checkChapters(encoding: java.nio.charset.Charset) =
         runBlocking<Unit> {
             val file = File.createTempFile("folio", ".epub")
             try {
                 ZipOutputStream(file.outputStream()).use { z ->
                     fun entry(name: String, text: String) {
                         z.putNextEntry(ZipEntry(name))
-                        z.write(text.encodeToByteArray())
+                        z.write(text.toByteArray(encoding))
                         z.closeEntry()
                     }
                     entry(

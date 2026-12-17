@@ -17,6 +17,26 @@ internal fun InputStream.limitedBytes(limit: Int): ByteArray {
     return bytes.toByteArray()
 }
 
+// EPUB XML and XHTML can use either byte order. Normalize only text consumed by the
+// reader, leaving original streams and binary assets untouched.
+private fun ByteArray.readerUtf8(): ByteArray {
+    if (size < 2) return this
+    val prefix = ((this[0].toInt() and 255) shl 8) or (this[1].toInt() and 255)
+    val encoding = when (prefix) {
+        0xfeff, 0xfffe -> Charsets.UTF_16
+        0x003c -> Charsets.UTF_16BE
+        0x3c00 -> Charsets.UTF_16LE
+        else -> return this
+    }
+    val decoded = String(this, encoding)
+    val end = if (decoded.startsWith("<?xml ")) decoded.indexOf("?>") else -1
+    val text = if (end in 6..512)
+        decoded.substring(0, end).replace(Regex("(?i)utf-16(?:le|be)?"), "UTF-8") +
+            decoded.substring(end)
+    else decoded
+    return text.encodeToByteArray()
+}
+
 // Resolve resources in the ZIP itself. No publisher-controlled path reaches the filesystem.
 internal class EpubSource private constructor(private val zip: ZipFile) : ArticleSource, Closeable {
     companion object {
@@ -43,7 +63,7 @@ internal class EpubSource private constructor(private val zip: ZipFile) : Articl
     }
 
     private fun xml(path: String) =
-        Jsoup.parse(bytes(path, 2_000_000).decodeToString(), "", Parser.xmlParser())
+        Jsoup.parse(bytes(path, 2_000_000).readerUtf8().decodeToString(), "", Parser.xmlParser())
 
     private val types = mutableMapOf<String, String>()
     val chapters: List<Pair<String, String>>
@@ -109,6 +129,8 @@ internal class EpubSource private constructor(private val zip: ZipFile) : Articl
 
     override fun resource(path: String): Pair<String, ByteArray> {
         val type = requireNotNull(types[path])
-        return type to bytes(path, if (readerMime(type) == "text/html") 6_000_000 else 16_000_000)
+        return type to if (readerMime(type) == "text/html")
+            bytes(path, 6_000_000).readerUtf8()
+        else bytes(path, 16_000_000)
     }
 }

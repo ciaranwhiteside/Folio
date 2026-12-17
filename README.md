@@ -4,7 +4,9 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
-**In development** Android checks its private cache for abandoned reader, search and media copies after a process restart. Only files matching Folio’s temporary naming patterns are eligible. Downloads, linked originals and other cache entries stay in place. Desktop keeps extracted documents and media in per-process folders under ~/.folio/reader-cache. Startup skips locked sessions and removes abandoned copies. Older copies in the system temporary directory are left alone.
+**In development** Android and desktop read UTF-16 EPUB package files, tables of contents and chapters, including searchable text. Original files stay unchanged.
+
+Android checks its private cache for abandoned reader, search and media copies after a process restart. Only files matching Folio’s temporary naming patterns are eligible. Downloads, linked originals and other cache entries stay in place. Desktop keeps extracted documents and media in per-process folders under ~/.folio/reader-cache. Startup skips locked sessions and removes abandoned copies. Older copies in the system temporary directory are left alone.
 
 **[0.24 preview](FOLIO_024.md)** In Android library search, enter your query and select Search linked documents to include linked EPUBs and, on Android 15 or newer, PDFs with selectable text. Folio opens one document at a time and shows up to 30 matching pages or chapters per file. Tap a result to open the passage. Changing the query or source resets the option. The same 512 MB temporary file limit as the reader applies. A cloud file provider may use data.
 
