@@ -34,6 +34,45 @@ function Add-Notice([string]$Component, [string]$Source, [string]$Name, [IO.Stre
 foreach ($name in 'Apache-2.0.txt','jsoup.txt','zstd-jni.txt','xz.txt') {
     Add-Notice 'Folio' "app/src/main/assets/notices/$name" $name ([IO.File]::OpenRead("$root/app/src/main/assets/notices/$name"))
 }
+$metadata = "$root/desktop/build/reports/provenance"
+$resolved = @{}
+foreach ($row in Import-Csv "$metadata/dependencies.tsv" -Delimiter "`t" -Encoding UTF8) {
+    if ($row.SHA256 -notmatch '^[0-9a-f]{64}$' -or $resolved.ContainsKey($row.SHA256)) {
+        throw "Invalid or ambiguous dependency digest for $($row.Artifact)"
+    }
+    $resolved[$row.SHA256] = $row
+}
+function Read-Declaration($Row) {
+    if (!$Row.Pom) {
+        if ($Row.Coordinate -like 'project *') { return 'Project build' }
+        return 'Missing POM'
+    }
+    if ($Row.Pom -notmatch '^[0-9a-f]{64}\.pom$') { throw 'Invalid metadata filename' }
+    $path = Join-Path $metadata $Row.Pom
+    if ((Get-FileHash -LiteralPath $path).Hash -ne $Row.Pom.Substring(0,64)) { throw 'POM hash mismatch' }
+    $settings = [Xml.XmlReaderSettings]::new()
+    $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+    $settings.XmlResolver = $null
+    $reader = [Xml.XmlReader]::Create($path, $settings)
+    $doc = [Xml.XmlDocument]::new()
+    try { $doc.Load($reader) } finally { $reader.Dispose() }
+    $declared = foreach ($item in $doc.project.licenses.license) {
+        if ($item.name) { "$($item.name) $($item.url)".Trim() }
+    }
+    if ($declared) { return "Declared: $($declared -join ' | ')" }
+    $parent = $doc.project.parent
+    if ($parent.artifactId) { return "Check parent $($parent.groupId):$($parent.artifactId):$($parent.version)" }
+    return 'No direct declaration'
+}
+$graphics = Import-Csv "$metadata/graphics.tsv" -Delimiter "`t"
+$nativeRows = @(foreach ($item in $graphics) {
+    if ($item.Entry -eq 'META-INF/MANIFEST.MF') { continue }
+    if ($item.Entry -notmatch '^[a-zA-Z0-9_.-]+$') { throw 'Invalid graphics filename' }
+    $installed = Get-FileHash -LiteralPath "$imageRoot/$jars/$($item.Entry)"
+    if ($installed.Hash -ne $item.SHA256) { throw "Graphics content mismatch for $($item.Entry)" }
+    $item
+})
+if ($nativeRows.Count -ne 3) { throw 'Incomplete graphics inventory' }
 $inventory = @(foreach ($jar in Get-ChildItem -LiteralPath "$imageRoot/$jars" -Filter '*.jar' -File | Sort-Object Name) {
     $zip = [IO.Compression.ZipFile]::OpenRead($jar.FullName)
     try {
@@ -45,10 +84,30 @@ $inventory = @(foreach ($jar in Get-ChildItem -LiteralPath "$imageRoot/$jars" -F
             # Never use an archive-controlled path as an output filename.
             Add-Notice $jar.Name $entry.FullName "$($jar.BaseName)-$n.txt" $entry.Open()
         }
-        [pscustomobject]@{Component=$jar.Name;SHA256=(Get-FileHash -LiteralPath $jar.FullName).Hash;EmbeddedNotices=$n}
+        $digest = (Get-FileHash -LiteralPath $jar.FullName).Hash
+        $row = $resolved[$digest]
+        if (!$row -and $jar.Name -like 'skiko-awt-runtime-all-*.jar') {
+            $manifest = $zip.GetEntry('META-INF/MANIFEST.MF')
+            if (!$manifest -or @($zip.Entries | Where-Object Name).Count -ne 1) { throw 'Unexpected Skiko contents' }
+            $stream = $manifest.Open()
+            try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+            finally { $stream.Dispose() }
+            if ($hash -ne ($graphics | Where-Object Entry -eq 'META-INF/MANIFEST.MF').SHA256) { throw 'Skiko manifest mismatch' }
+            $row = $resolved.Values | Where-Object Coordinate -like 'org.jetbrains.skiko:skiko-awt-runtime-all:*'
+        }
+        if (!$row) { throw "Unrecognized JAR $($jar.Name). Rebuild :desktop:createDistributable." }
+        [pscustomobject]@{
+            Component=$jar.Name; SHA256=$digest; EmbeddedNotices=$n
+            OriginalSHA256=$row.SHA256; Coordinate=$row.Coordinate; Artifact=$row.Artifact; PomSHA256=($row.Pom -replace '\.pom$','')
+            LicenseMetadata=(Read-Declaration $row)
+        }
     } finally { $zip.Dispose() }
 })
 $sha.Dispose()
+if ($inventory.Count -ne $resolved.Count -or
+    @($inventory.OriginalSHA256 | Sort-Object -Unique).Count -ne $resolved.Count) {
+    throw 'Packaged JARs do not match the complete runtime dependency set'
+}
 if (!$inventory.Count -or $records.Count -le 4) { throw 'No packaged JAR notices found' }
 function Confirm-Table($Rows, $Name) {
     $path = Join-Path $Destination $Name
@@ -59,6 +118,7 @@ function Confirm-Table($Rows, $Name) {
         throw "Inventory mismatch in $Name"
     }
 }
+Confirm-Table $nativeRows 'Graphics.csv'
 Confirm-Table $inventory 'Components.csv'
 Confirm-Table $records 'Notices.csv'
 $missing = @($inventory | Where-Object { !$_.EmbeddedNotices })

@@ -14,7 +14,7 @@ tar.exe -a -cf $target -C (Split-Path $image -Parent) Folio
 if($LASTEXITCODE){throw 'Packaging failed'}
 $check=[IO.Compression.ZipFile]::OpenRead($target)
 try{
- foreach($name in @('Folio/Folio.exe','Folio/Notices/Components.csv','Folio/Notices/Notices.csv','Folio/runtime/bin/server/jvm.dll')){
+ foreach($name in @('Folio/Folio.exe','Folio/Notices/Components.csv','Folio/Notices/Notices.csv','Folio/Notices/Graphics.csv','Folio/runtime/bin/server/jvm.dll')){
  if(!$check.GetEntry($name)){throw "Missing $name"}
  }
 }finally{$check.Dispose()}

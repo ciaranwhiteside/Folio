@@ -1,4 +1,10 @@
 import java.util.zip.ZipFile
+import java.io.InputStream
+import java.security.MessageDigest
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedArtifactResult
 
 plugins {
     kotlin("jvm")
@@ -132,6 +138,72 @@ dependencies {
     implementation("org.jetbrains.compose.foundation:foundation:1.13.0")
     implementation("org.jetbrains.compose.material:material:1.13.0")
 }
+// Bind packaged JARs to resolved coordinates by content, including classifier artifacts.
+val desktopRuntime = configurations.runtimeClasspath.get()
+val desktopJar = tasks.jar
+val pomQuery = dependencies.createArtifactResolutionQuery()
+val provenance = tasks.register("desktopProvenance") {
+    dependsOn(desktopRuntime, desktopJar)
+    val report = layout.buildDirectory.dir("reports/provenance")
+    outputs.dir(report)
+    outputs.upToDateWhen { false }
+    doLast {
+        val folder = report.get().asFile.apply { mkdirs() }
+        val artifacts = desktopRuntime.incoming.artifacts.artifacts
+        val driver = browserDrivers.incoming.artifacts.artifacts.single().id.componentIdentifier
+        val modules = (artifacts.map { it.id.componentIdentifier } + driver)
+            .filterIsInstance<ModuleComponentIdentifier>().distinct()
+        val poms = pomQuery.forComponents(modules)
+            .withArtifacts(MavenModule::class.java, MavenPomArtifact::class.java)
+            .execute().resolvedComponents.associate { result ->
+                result.id to result.getArtifacts(MavenPomArtifact::class.java)
+                    .filterIsInstance<ResolvedArtifactResult>().singleOrNull()?.file
+            }
+        fun digestStream(stream: InputStream): String {
+            val sha = MessageDigest.getInstance("SHA-256")
+            stream.buffered().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    sha.update(buffer, 0, n)
+                }
+            }
+            return sha.digest().joinToString("") { "%02x".format(it) }
+        }
+        fun digest(file: File) = digestStream(file.inputStream())
+        val skiko = artifacts.single { it.file.name.startsWith("skiko-awt-runtime-all-") }
+        val cpu = if (arch == "arm64") arch else "x64"
+        val native = when {
+            os.startsWith("windows") -> "skiko-windows-$cpu.dll"
+            os.startsWith("mac") -> "libskiko-macos-$cpu.dylib"
+            else -> "libskiko-linux-$cpu.so"
+        }
+        ZipFile(skiko.file).use { zip ->
+            folder.resolve("graphics.tsv").printWriter().use { out ->
+                out.println("Entry\tSHA256")
+                for (name in listOf("META-INF/MANIFEST.MF", native, "$native.sha256", "icudtl.dat")) {
+                    val entry = requireNotNull(zip.getEntry(name)) { "Missing $name" }
+                    out.println("$name\t" + digestStream(zip.getInputStream(entry)))
+                }
+            }
+        }
+        val driverJar = localBrowserDriver.get().archiveFile.get().asFile
+        val rows = artifacts.map { artifact ->
+            val id = if (artifact.file == driverJar) driver else artifact.id.componentIdentifier
+            val pom = poms[id]
+            val source = if (pom == null) "" else digest(pom) + ".pom"
+            if (pom != null) pom.copyTo(folder.resolve(source), overwrite = true)
+            listOf(digest(artifact.file), id.displayName, artifact.file.name, source)
+        } + listOf(listOf(digest(desktopJar.get().archiveFile.get().asFile), "project :desktop", "desktop.jar", ""))
+        folder.resolve("dependencies.tsv").printWriter().use { out ->
+            out.println("SHA256\tCoordinate\tArtifact\tPom")
+            rows.sortedBy { it.first() }.forEach { out.println(it.joinToString("\t")) }
+        }
+    }
+}
+tasks.matching { it.name == "createDistributable" }.configureEach { dependsOn(provenance) }
+
 compose.desktop { application { mainClass = "MainKt"; nativeDistributions { packageName = "Folio"; packageVersion = "1.0.34"; modules("java.prefs","jdk.unsupported","jdk.crypto.ec","java.logging","java.xml","java.management","java.sql","java.net.http","jdk.zipfs","java.naming","java.instrument") } } }
 
 
