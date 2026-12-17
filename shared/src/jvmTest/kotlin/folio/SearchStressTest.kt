@@ -30,22 +30,41 @@ class SearchStressTest {
         assertTrue(resume.isCompleted)
     }
 
+    @Test fun quoteBoundaryInsideOneNote() {
+        val note = (0..100).joinToString("\n") { "“Passage $it”" }
+        val entries = listOf(Clip(Page("book", "path", "Title"), "Source", note, available = true))
+        val first = quotePage(entries, "passage")
+        val second = quotePage(entries, "passage", requireNotNull(first.next))
+        val last = quotePage(entries, "passage", requireNotNull(second.next))
+        assertEquals((0..100).map { "Passage $it" }, (first.hits + second.hits + last.hits).map { it.second })
+        assertEquals(null, last.next)
+    }
+
     @Test fun browseQuotesAcrossLargeNotebook() {
         val entries = List(20000) { i ->
             Clip(Page("book$i", "path", "Title"), "Source $i",
                 "Private diary #research\n“Sea ice $i”\n“Sea ice $i”", available = i != 19999)
         }
-        val first = quotePage(entries, "ICE sea", 0)
-        assertEquals(50, first.hits.size)
-        assertTrue(first.more)
-        assertEquals("Sea ice 50", quotePage(entries, "", 50).hits.first().second)
-        val last = quotePage(entries, "19999", 0)
-        assertFalse(last.more)
+        val query = "ICE sea"
+        var cursor = QuoteCursor()
+        var checksPerPage = 0
+        repeat(400) { index ->
+            val page = quotePage(entries, query, cursor) { checksPerPage++ }
+            assertEquals(50, page.hits.size)
+            assertEquals("Sea ice ${index * 50}", page.hits.first().second)
+            if (index == 399) assertEquals(null, page.next)
+            else cursor = requireNotNull(page.next)
+        }
+        assertEquals(400, checksPerPage)
+        val previous = quotePage(entries, query, requireNotNull(cursor.previous))
+        assertEquals("Sea ice 19900", previous.hits.first().second)
+        val last = quotePage(entries, "19999")
+        assertEquals(null, last.next)
         assertFalse(last.hits.single().first.available)
-        assertTrue(quotePage(entries, "private", 0).hits.isEmpty())
+        assertTrue(quotePage(entries, "private").hits.isEmpty())
         var checks = 0
         assertFailsWith<CancellationException> {
-            quotePage(entries, "absent", 0) { if (++checks == 2) throw CancellationException() }
+            quotePage(entries, "absent") { if (++checks == 2) throw CancellationException() }
         }
     }
 

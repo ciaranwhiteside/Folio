@@ -160,30 +160,34 @@ internal class PreparedNotebook(val entries: List<Clip>, checkpoint: () -> Unit 
     }
 }
 
-internal data class QuotePage(val hits: List<Pair<Clip, String>>, val more: Boolean)
+// Remember page boundaries only. Going back never retains previous result lists.
+internal class QuoteCursor(val row: Int = 0, val index: Int = 0, val previous: QuoteCursor? = null)
+internal data class QuotePage(val hits: List<Pair<Clip, String>>, val next: QuoteCursor?)
 
-internal fun quotePage(entries: List<Clip>, query: String, offset: Int, check: () -> Unit = {}): QuotePage {
+internal fun quotePage(entries: List<Clip>, query: String, cursor: QuoteCursor = QuoteCursor(), check: () -> Unit = {}): QuotePage {
     val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.distinct()
     val hits = mutableListOf<Pair<Clip, String>>()
-    var skipped = 0
-    for ((i, clip) in entries.withIndex()) {
-        if (i % 64 == 0) check()
+    for (i in cursor.row until entries.size) {
+        if ((i - cursor.row) % 64 == 0) check()
+        val clip = entries[i]
         if ('“' !in clip.note) continue
-        for (quote in savedQuotes(clip.note)) {
+        val quotes = savedQuotes(clip.note)
+        val start = if (i == cursor.row) cursor.index else 0
+        for (j in start until quotes.size) {
+            val quote = quotes[j]
             if (!words.all { quote.contains(it, true) }) continue
-            if (skipped < offset) { skipped++; continue }
-            if (hits.size == 50) return QuotePage(hits, true)
+            if (hits.size == 50) return QuotePage(hits, QuoteCursor(i, j, cursor))
             hits.add(clip to quote)
         }
     }
-    return QuotePage(hits, false)
+    return QuotePage(hits, null)
 }
 
 @Composable
 private fun SavedQuotes(rows: List<Clip>, supportsPdf: Boolean, close: () -> Unit, open: (Page) -> Unit) {
     var query by remember { mutableStateOf("") }
-    var offset by remember(query) { mutableIntStateOf(0) }
-    val page = notebookWork(rows.size, rows, query, offset) { quotePage(rows, query, offset, it) }
+    var cursor by remember(rows, query) { mutableStateOf(QuoteCursor()) }
+    val page = notebookWork(rows.size, rows, query, cursor) { quotePage(rows, query, cursor, it) }
     AlertDialog(
         onDismissRequest = close,
         title = { Text("Saved quotes") },
@@ -194,7 +198,7 @@ private fun SavedQuotes(rows: List<Clip>, supportsPdf: Boolean, close: () -> Uni
                 else if (page.hits.isEmpty()) Text(
                     if (query.isBlank()) "No standalone quotations in these notes." else "No matching quotes",
                     Modifier.padding(vertical = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
-                else key(query, offset) {
+                else key(query, cursor) {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(vertical = 12.dp)) {
                         items(page.hits) { (clip, quote) ->
@@ -224,8 +228,8 @@ private fun SavedQuotes(rows: List<Clip>, supportsPdf: Boolean, close: () -> Uni
         confirmButton = { TextButton(close) { Text("Close") } },
         dismissButton = {
             FlowRow {
-                if (offset > 0) TextButton({ offset -= 50 }) { Text("Previous") }
-                if (page?.more == true) TextButton({ offset += 50 }) { Text("Next") }
+                cursor.previous?.let { previous -> TextButton({ cursor = previous }) { Text("Previous") } }
+                page?.next?.let { next -> TextButton({ cursor = next }) { Text("Next") } }
             }
         },
     )
