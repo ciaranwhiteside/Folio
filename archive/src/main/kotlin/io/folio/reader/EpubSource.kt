@@ -63,7 +63,13 @@ internal class EpubSource private constructor(private val zip: ZipFile) : Articl
     }
 
     private fun xml(path: String) =
-        Jsoup.parse(bytes(path, 2_000_000).readerUtf8().decodeToString(), "", Parser.xmlParser())
+        Jsoup.parse(bytes(path, 2_000_000).readerUtf8().decodeToString(), "", Parser.xmlParser()).apply {
+            // Container, OPF, NCX and XHTML may all use explicit namespace prefixes.
+            for (element in getAllElements()) {
+                val tag = element.tagName()
+                if (':' in tag) element.tagName(tag.substringAfterLast(':'))
+            }
+        }
 
     private val types = mutableMapOf<String, String>()
     val chapters: List<Pair<String, String>>
@@ -71,43 +77,85 @@ internal class EpubSource private constructor(private val zip: ZipFile) : Articl
 
     init {
         require(zip.size() in 1..30000)
-        val opf =
-            xml("META-INF/container.xml").selectFirst("rootfile[full-path]")!!.attr("full-path")
+        val roots = xml("META-INF/container.xml").select("rootfile[full-path]")
+        val opf = roots.asSequence().map { it.attr("full-path") }
+            .mapNotNull { raw ->
+                if (zip.getEntry(raw) != null) raw
+                else assetPath("root", raw)?.takeIf { zip.getEntry(it) != null }
+            }.firstOrNull() ?: error("Missing EPUB package")
         val pkg = xml(opf)
-        title = pkg.getElementsByTag("dc:title").firstOrNull()?.text().orEmpty().take(300)
+        title = pkg.selectFirst("metadata > title")?.text().orEmpty().take(300)
         val items = mutableMapOf<String, String>()
+        val fallbacks = mutableMapOf<String, String>()
         var nav: String? = null
         var ncx: String? = null
+        val whitespace = Regex("\\s+")
         for (item in pkg.select("manifest > item")) {
+            val id = item.attr("id")
+            if (id.isBlank()) continue
+            val fallback = item.attr("fallback")
+            if (fallback.isNotBlank()) fallbacks[id] = fallback
             val path = assetPath(opf, item.attr("href")) ?: continue
             val type = item.attr("media-type")
             types[path] = type
-            items[item.attr("id")] = path
-            if ("nav" in item.attr("properties").split(' ')) nav = path
-            if (type == "application/x-dtbncx+xml") ncx = path
+            items[id] = path
+            if ("nav" in item.attr("properties").split(whitespace)) nav = path
+            if (readerMime(type) == "application/x-dtbncx+xml") ncx = path
         }
+        val spine = requireNotNull(pkg.selectFirst("spine"))
         val labels = mutableMapOf<String, String>()
-        (nav ?: ncx)?.let { toc ->
-            runCatching {
-                for (link in xml(toc).select("nav a[href],navPoint > content[src]")) {
-                    val path =
-                        assetPath(toc, link.attr("href").ifEmpty { link.attr("src") }) ?: continue
-                    val name =
-                        link.text().ifBlank {
-                            link.parent()?.selectFirst("navLabel")?.text().orEmpty()
-                        }
-                    if (name.isNotBlank()) labels.putIfAbsent(path, name.take(180))
-                }
+        // A page list or landmarks may precede the real contents. Fill gaps from
+        // the legacy navigation file even when the EPUB 3 nav exists but is broken.
+        fun readLabels(toc: String, legacy: Boolean) {
+            val doc = runCatching { xml(toc) }.getOrNull() ?: return
+            val links = if (legacy) doc.select("navPoint > content[src]") else {
+                val sections = doc.select("nav")
+                val contents = sections.firstOrNull {
+                    "toc" in it.attr("epub:type").split(whitespace) || it.attr("role") == "doc-toc"
+                } ?: sections.firstOrNull { it.attr("epub:type").isBlank() }
+                contents?.select("a[href]").orEmpty()
+            }
+            for (link in links) {
+                val path = assetPath(toc, link.attr(if (legacy) "src" else "href")) ?: continue
+                val name = if (legacy) link.parent()?.selectFirst("navLabel")?.text().orEmpty()
+                    else link.text().ifBlank { link.attr("aria-label") }
+                if (name.isNotBlank()) labels.putIfAbsent(path, name.take(180))
             }
         }
-        chapters =
-            pkg.select("spine > itemref")
-                .mapNotNull { items[it.attr("idref")] }
-                .filter {
-                    zip.getEntry(it) != null && readerMime(types[it].orEmpty()) == "text/html"
+        nav?.let { readLabels(it, false) }
+        (items[spine.attr("toc")] ?: ncx)?.let { readLabels(it, true) }
+
+        // Memoize failures as well as successes to keep shared and cyclic fallback
+        // chains linear in the number of manifest entries.
+        val resolved = mutableMapOf<String, String?>()
+        fun readable(id: String): String? {
+            if (id in resolved) return resolved[id]
+            val visited = mutableSetOf<String>()
+            var cursor: String? = id
+            var result: String? = null
+            while (cursor != null && visited.add(cursor)) {
+                if (cursor in resolved) {
+                    result = resolved[cursor]
+                    break
                 }
-                .distinct()
-                .mapIndexed { i, path -> path to (labels[path] ?: "Chapter ${i+1}") }
+                val path = items[cursor]
+                if (path != null && readerMime(types[path].orEmpty()) == "text/html" &&
+                    zip.getEntry(path)?.isDirectory == false) {
+                    result = path
+                    break
+                }
+                cursor = fallbacks[cursor]
+            }
+            for (key in visited) resolved[key] = result
+            return result
+        }
+        chapters = spine.select("itemref").mapNotNull { ref ->
+            val id = ref.attr("idref")
+            val path = readable(id) ?: return@mapNotNull null
+            path to (labels[items[id]] ?: labels[path])
+        }.distinctBy { it.first }.mapIndexed { i, (path, label) ->
+            path to (label ?: "Chapter ${i + 1}")
+        }
         require(chapters.isNotEmpty())
     }
 
