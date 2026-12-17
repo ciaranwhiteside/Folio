@@ -113,6 +113,7 @@ jobs:
           ./tools/test-native-check.ps1 -Package app/build/outputs/apk/preview/app-preview.apk
           ./tools/test-native-linkage.ps1
           ./tools/test-android-notices.ps1 -Package app/build/outputs/apk/preview/app-preview.apk
+          ./tools/test-android-notices.ps1 -Package app/build/outputs/bundle/release/app-release.aab
       - uses: actions/upload-artifact@v4
         with:
           name: Folio-android-inventory

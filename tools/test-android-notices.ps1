@@ -4,24 +4,32 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $source = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Package).Path)
 $cases = [ordered]@{
+    duplicate = 'Duplicate packaged notice: jsoup.txt'
+    unknown = 'Unexpected packaged notice: unknown.txt'
+    header = 'Unexpected Android library versions header'
     altered = 'Notice content changed in package: jsoup.txt'
     missing = 'Missing or incomplete notice: xz.txt'
     version = 'Unexpected or duplicate Android dependency:*'
     omitted = 'Missing Android dependencies:*'
 }
+$extension = [IO.Path]::GetExtension($Package)
+$prefix = if ($extension -eq '.aab') { 'base/assets/notices/' } else { 'assets/notices/' }
 try {
     foreach ($case in $cases.Keys) {
-        $path = Join-Path ([IO.Path]::GetTempPath()) "folio-$([Guid]::NewGuid()).apk"
+        $path = Join-Path ([IO.Path]::GetTempPath()) "folio-$([Guid]::NewGuid())$extension"
         $zip = [IO.Compression.ZipFile]::Open($path, 'Create')
         try {
             try {
+                if ($case -eq 'unknown') { $null = $zip.CreateEntry("${prefix}unknown.txt") }
+                if ($case -eq 'duplicate') { $null = $zip.CreateEntry("${prefix}jsoup.txt") }
                 foreach ($item in $source.Entries) {
-                    if (!$item.FullName.StartsWith('assets/notices/')) { continue }
+                    if (!$item.FullName.StartsWith($prefix)) { continue }
                     if ($case -eq 'missing' -and $item.Name -eq 'xz.txt') { continue }
                     $inputStream = $item.Open()
                     $out = $zip.CreateEntry($item.FullName).Open()
                     try {
-                        if ($case -eq 'altered' -and $item.Name -eq 'jsoup.txt') {
+                        if (($case -eq 'altered' -and $item.Name -eq 'jsoup.txt') -or
+                            ($case -eq 'header' -and $item.Name -eq 'runtime.txt')) {
                             $out.WriteByte($inputStream.ReadByte() -bxor 1)
                         }
                         if ($item.Name -eq 'runtime.txt' -and $case -in 'version','omitted') {

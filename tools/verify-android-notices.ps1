@@ -14,10 +14,20 @@ try {
     $entries = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     foreach ($entry in $zip.Entries) {
         if ($entry.FullName.StartsWith($prefix, [StringComparison]::Ordinal)) {
-            $entries.Add($entry.FullName.Substring($prefix.Length), $entry)
+            $name = $entry.FullName.Substring($prefix.Length)
+            if (!$entry.Name) { continue }
+            if ($entries.ContainsKey($name)) { throw "Duplicate packaged notice: $name" }
+            $entries.Add($name, $entry)
         }
     }
-    $files = 'Apache-2.0.txt','GPL-3.0.txt','dmsans.txt','fraunces.txt','jsoup.txt','xz.txt','zstd-jni.txt'
+    $required = 'Apache-2.0.txt','GPL-3.0.txt','dmsans.txt','fraunces.txt','jsoup.txt','xz.txt','zstd-jni.txt'
+    $files = @(Get-ChildItem -LiteralPath "$root/app/src/main/assets/notices" -File -Filter '*.txt' | ForEach-Object Name)
+    foreach ($name in $required) {
+        if ($name -cnotin $files) { throw "Missing source notice: $name" }
+    }
+    foreach ($name in $entries.Keys) {
+        if ($name -cne 'runtime.txt' -and $name -cnotin $files) { throw "Unexpected packaged notice: $name" }
+    }
     foreach ($name in $files) {
         $source = Get-Item -LiteralPath "$root/app/src/main/assets/notices/$name"
         if (!$entries.ContainsKey($name) -or !$source.Length -or $entries[$name].Length -ne $source.Length) {
@@ -34,7 +44,9 @@ try {
     $reader = [IO.StreamReader]::new($entries['runtime.txt'].Open())
     try {
         $group = ''
-        if (!$reader.ReadLine()) { throw 'Empty Android library versions' }
+        if ($reader.ReadLine() -cne 'External Android dependencies before code shrinking. Each group lists the module and version.') {
+            throw 'Unexpected Android library versions header'
+        }
         while ($null -ne ($line = $reader.ReadLine())) {
             if (!$line) { continue }
             if ($line -cmatch '^[\w.-]+$') { $group = $line; continue }
