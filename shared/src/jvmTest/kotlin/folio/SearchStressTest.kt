@@ -6,6 +6,28 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class SearchStressTest {
+    @Test fun textPagesUseLookaheadAndPropagateCancellation() = runBlocking<Unit> {
+        val book = Book("a", "Atlas", "")
+        val rows = List(965) { Page(book.id, "$it", "Entry $it") }
+        suspend fun fetch(book: Book, term: String, offset: Int): List<Page> {
+            assertEquals("a", book.id)
+            assertEquals("ice", term)
+            return rows.drop(offset).take(TEXT_PAGE_SIZE + 1)
+        }
+        val failed = textPage(book, "ice", 960) { _, _, _ -> error("offline") }
+        assertEquals(setOf("a"), failed.incomplete)
+        val combined = mutableListOf<Page>()
+        do {
+            val page = textPage(book, " ice ", combined.size, ::fetch)
+            assertTrue(page.pages.isNotEmpty())
+            combined.addAll(page.pages)
+        } while (page.more)
+        assertEquals(rows, combined)
+        assertFailsWith<CancellationException> {
+            textPage(book, "ice", 120) { _, _, _ -> throw CancellationException() }
+        }
+    }
+
     @Test fun enrichPublishedTitlesAndPreserveExcerptsAcrossRetries() = runBlocking {
         val books = List(2) { Book("$it", "Volume $it", "") }
         val title = Page("0", "shared", "River")

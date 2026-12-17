@@ -226,6 +226,10 @@ Select a numbered citation in a supported offline article to read and select its
 
 Open **Reading preferences** in an article. Preview a passage with **Book**, **Compact** or **Large print** while keeping the selected paper colour. Fine-tune the text size, typeface, margins and line spacing, then choose **Done** to save or **Cancel** to discard. A sample appears if no text is available. Fixed-layout PDFs retain their original typography.
 
+### Browse beyond 960 results
+
+Select a single indexed ZIM in **Sources** and choose **Search deeper in this archive**. When the ranked list overflows and the index returns excerpts, choose **Browse all full-text matches**. Previous and Next move through 120 index matches at a time. Page one starts at the beginning of the full-text index results, so some entries can also appear in the ranked list. **Back to ranked results** restores the combined title and text search.
+
 ### How library results are ordered
 
 Exact titles come first, followed by whole phrases, partial title matches and other hits. For example, searching for “art” puts “Modern art” above “Artisan”. Results can move as slower collections finish. Within each group Folio alternates between collections in library order.

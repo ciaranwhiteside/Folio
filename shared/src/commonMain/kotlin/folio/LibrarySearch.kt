@@ -11,6 +11,23 @@ import kotlinx.coroutines.selects.select
 
 const val DOCUMENT_PREVIEW = 30
 const val LIBRARY_LIMIT = 960
+const val TEXT_PAGE_SIZE = 120
+
+internal suspend fun textPage(
+    book: Book, query: String, offset: Int,
+    search: suspend (Book, String, Int) -> List<Page>,
+): Batch {
+    require(offset >= 0)
+    return try {
+        val rows = search(book, query.trim(), offset)
+        Batch(rows.take(TEXT_PAGE_SIZE), 1, rows.size > TEXT_PAGE_SIZE)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        Batch(emptyList(), 1, false, failures = 1, incomplete = setOf(book.id))
+    }
+}
 
 // Keep title order and attach excerpts from overlapping full-text results.
 fun mergeArchiveHits(titles: List<Page>, indexed: List<Page>): List<Page> {
@@ -47,6 +64,7 @@ data class Batch(
     val matchesByBook: Map<String, Int> = emptyMap(),
     val incomplete: Set<String> = emptySet(),
     internal val retained: List<Page> = emptyList(),
+    internal val hasFullText: Boolean = false,
 )
 
 // Pages are ranked within each collection. Keep bounded lanes for title and body matches.
@@ -138,7 +156,8 @@ internal fun expandedArchiveSearch(
         send(Batch(tiers.asSequence().flatten().take(limit).toList(), if (done) 1 else 0,
             hits.size > limit, if (failed) 1 else 0,
             if (done && hits.isNotEmpty()) mapOf(book.id to hits.size) else emptyMap(),
-            if (failed) setOf(book.id) else emptySet()))
+            if (failed) setOf(book.id) else emptySet(),
+            hasFullText = done && hits.values.any { it.matchText.isNotBlank() }))
     }
     val final = try {
         search(book, q) { publish(it, false) }

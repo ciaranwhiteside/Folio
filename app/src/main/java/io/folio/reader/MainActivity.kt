@@ -656,6 +656,11 @@ class Library(private val app: Application, private val directory: String = "arc
         early: suspend (List<Page>) -> Unit,
     ) = lookup(book, query, early)
 
+    override suspend fun fullTextPage(book: Book, query: String, offset: Int): List<Page> {
+        require(offset >= 0)
+        return lookup(book, query, null, textOffset = offset)
+    }
+
     override suspend fun searchArchive(
         book: Book,
         query: String,
@@ -674,6 +679,7 @@ class Library(private val app: Application, private val directory: String = "arc
         early: (suspend (List<Page>) -> Unit)?,
         documentLimit: Int = folio.DOCUMENT_PREVIEW,
         expanded: Boolean = false,
+        textOffset: Int? = null,
     ): List<Page> =
         withContext(searchIO) {
             if (book.id.startsWith("link-doc-")) {
@@ -684,9 +690,24 @@ class Library(private val app: Application, private val directory: String = "arc
             indexLocks[book.id.hashCode() and 63].withLock {
                 ensureActive()
                 var temporary: Archive? = null
+                fun page(handle: Archive, offset: Int, context: kotlin.coroutines.CoroutineContext): List<Page> =
+                    when {
+                        handle.hasFulltextIndex() -> fullText(handle, book.id, query, true, context, offset)
+                        articleIndex.exists(book) -> articleIndex.search(book, query, TEXT_PAGE_SIZE + 1, offset)
+                        else -> emptyList()
+                    }
                 try {
                     if (book.id.startsWith("link-")) {
                         return@withLock linked.open(book.id).use { zim ->
+                            if (textOffset != null) {
+                                native
+                                val handle = Archive(zim.descriptor)
+                                try {
+                                    return@withLock page(handle, textOffset, currentCoroutineContext())
+                                } finally {
+                                    handle.dispose()
+                                }
+                            }
                             val prefixes = zim.search(query, if (expanded) folio.LIBRARY_LIMIT + 1 else 30) { ensureActive() }.distinctBy { it.path }.map { it.copy(book = book.id) }
                             if (expanded && early != null) {
                                 if (prefixes.isNotEmpty()) early(prefixes)
@@ -732,11 +753,12 @@ class Library(private val app: Application, private val directory: String = "arc
                             native
                             Archive(file(book.id).path).also { temporary = it }
                         }
-                    indexedSearch(a, book, query, expanded, early)
+                    if (textOffset != null) page(a, textOffset, currentCoroutineContext())
+                    else indexedSearch(a, book, query, expanded, early)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (early != null) throw e
+                    if (early != null || textOffset != null) throw e
                     emptyList()
                 } finally {
                     temporary?.dispose()
@@ -801,13 +823,13 @@ class Library(private val app: Application, private val directory: String = "arc
         )
     }
 
-    private fun fullText(a: Archive, id: String, text: String, expanded: Boolean, context: kotlin.coroutines.CoroutineContext): List<Page> {
+    private fun fullText(a: Archive, id: String, text: String, expanded: Boolean, context: kotlin.coroutines.CoroutineContext, offset: Int? = null): List<Page> {
         val finder = Searcher(a)
         val query = Query(text)
         try {
             val results = finder.search(query)
             try {
-                val hits = results.getResults(0, if (expanded) folio.LIBRARY_LIMIT + 1 else 20)
+                val hits = results.getResults(offset ?: 0, if (offset != null) TEXT_PAGE_SIZE + 1 else if (expanded) folio.LIBRARY_LIMIT + 1 else 20)
                 try {
                     return buildList {
                         while (hits.hasNext()) {

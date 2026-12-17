@@ -11,6 +11,45 @@ import kotlin.test.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class NotebookSearchTest {
+    @Test fun browsePastRankedResults() {
+        val book = Book("zim-" + "a".repeat(32), "Atlas", "")
+        val platform = object : Platform by Desktop {
+            override val archives = MutableStateFlow(listOf(book))
+            override fun read(key: String): String? = null
+            override suspend fun cover(page: Page) = null
+            override suspend fun searchInStages(book: Book, query: String,
+                early: suspend (List<Page>) -> Unit) = List(3) { Page(book.id, "$it", "River $it") }
+            override suspend fun searchArchive(book: Book, query: String,
+                early: suspend (List<Page>) -> Unit) = List(961) {
+                    Page(book.id, "$it", "River $it", matchText = if (it == 960) "river" else "")
+                }
+            override suspend fun fullTextPage(book: Book, query: String, offset: Int) =
+                List(minOf(121, 965 - offset)) {
+                    Page(book.id, "${it+offset}", "Stream ${it+offset}", matchText = "river")
+                }
+        }
+        val dispatcher = FrameDispatcher()
+        val scene = ImageComposeScene(width = 390, height = 1100, density = Density(1f),
+            coroutineContext = dispatcher) { Folio(platform, initial = Destination(search = true)) }
+        try {
+            with(ReaderControls(scene, dispatcher::drain)) {
+                assertTrue(await("input").config[SemanticsActions.SetText].action!!(AnnotatedString("River")))
+                click("Sources · 2")
+                click("3 results")
+                click("Search deeper in this archive")
+                click("Browse all full-text matches")
+                for (i in 0..8) {
+                    await("Stream ${120*i}")
+                    if (i < 8) click("Next")
+                }
+                click("Previous")
+                await("Stream 840")
+                click("Back to ranked results")
+                await("River 0")
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun expandedPreviewFollowsArticleWhenLateExactMatchArrives() {
         val release = kotlinx.coroutines.CompletableDeferred<Unit>()
         val book = Book("zim-test", "Atlas", "")

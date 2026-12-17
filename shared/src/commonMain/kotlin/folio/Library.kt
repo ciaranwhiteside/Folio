@@ -233,6 +233,8 @@ interface Platform {
         early: suspend (List<Page>) -> Unit,
     ): List<Page> = search(book, query)
 
+    suspend fun fullTextPage(book: Book, query: String, offset: Int): List<Page> = emptyList()
+
     suspend fun searchArchive(
         book: Book,
         query: String,

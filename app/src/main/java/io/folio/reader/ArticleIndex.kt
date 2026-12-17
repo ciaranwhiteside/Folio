@@ -59,14 +59,14 @@ internal class ArticleIndex(
         IndexProgress(problem = "Index unavailable. Remove it and try again.")
     }
 
-    fun search(book: Book, query: String, limit: Int): List<Page> {
+    fun search(book: Book, query: String, limit: Int, offset: Int = 0): List<Page> {
         val terms = Regex("[\\p{L}\\p{N}]+").findAll(query.take(512)).take(12).map { it.value }.toList()
         if (terms.isEmpty()) return emptyList()
         val match = terms.joinToString(" ") { "\"$it\"" }
         return read(book).use { db ->
             db.rawQuery(
-                "SELECT path,title,snippet(pages,'','',' … ',2,24) FROM pages WHERE pages MATCH ? LIMIT ?",
-                arrayOf(match, limit.toString())
+                "SELECT path,title,snippet(pages,'','',' … ',2,24) FROM pages WHERE pages MATCH ? ORDER BY rowid LIMIT ? OFFSET ?",
+                arrayOf(match, limit.toString(), offset.toString())
             ).use { rows ->
                 buildList {
                     while (rows.moveToNext()) add(Page(book.id, rows.getString(0), rows.getString(1),

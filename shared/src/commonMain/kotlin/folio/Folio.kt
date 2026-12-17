@@ -2062,11 +2062,17 @@ private fun Results(
     LaunchedEffect(archive) {
         if (archive != null) platform.searchUpdates(archive).collect { revision++ }
     }
-    var retry by remember(sources, query, browse, deeper, revision) { mutableIntStateOf(0) }
-    var personalLimit by remember(query, searchBook) { mutableIntStateOf(2) }
+    var fullTextOffset by remember(sources, query, browse, deeper, revision) { mutableStateOf<Int?>(null) }
+    val offset = fullTextOffset
     val scope = rememberCoroutineScope()
+    fun changeTextPage(next: Int?) {
+        fullTextOffset = next
+        scope.launch { scroll.scrollToItem(0) }
+    }
+    var retry by remember(sources, query, browse, deeper, revision, offset) { mutableIntStateOf(0) }
+    var personalLimit by remember(query, searchBook) { mutableIntStateOf(2) }
     var limit by remember(query, searchBook) { mutableIntStateOf(120) }
-    var result by remember(sources, query, browse, deeper, revision) { mutableStateOf(Batch(emptyList(), 0, false)) }
+    var result by remember(sources, query, browse, deeper, revision, offset) { mutableStateOf(Batch(emptyList(), 0, false)) }
     // Android lazy keys must be saveable. Length-prefix the book ID and distinguish
     // repeated paths from providers that return more than one hit per article.
     val visibleHits = remember(result.pages, limit) {
@@ -2089,7 +2095,11 @@ private fun Results(
             count >= DOCUMENT_PREVIEW && isDocumentId(id)
         }
     }
-    LaunchedEffect(sources, query, browse, retry, deeper, revision) {
+    LaunchedEffect(sources, query, browse, retry, deeper, revision, offset) {
+        if (offset != null && archive != null) {
+            result = textPage(archive, query, offset, platform::fullTextPage)
+            return@LaunchedEffect
+        }
         if (query.isBlank() || browse) return@LaunchedEffect
         // Single-volume title lookups should respond at typing speed.
         val previous = result.takeIf { retry > 0 && it.incomplete.isNotEmpty() }
@@ -2328,8 +2338,17 @@ private fun Results(
                         }
                     }
                     if (archive != null) platform.SearchCoverage(archive)
-                    if (archive != null && !loading && result.failures == 0) {
-                        if (deeper) Text(
+                    if (offset != null) {
+                        TextButton({ changeTextPage(null) }, Modifier.padding(horizontal = 12.dp)) {
+                            Text("Back to ranked results")
+                        }
+                        TextPageControls(offset, result.more, !loading, ::changeTextPage)
+                    } else if (archive != null && !loading && result.failures == 0) {
+                        if (deeper && result.hasFullText && result.more)
+                            TextButton({ changeTextPage(0) }, Modifier.padding(horizontal = 12.dp)) {
+                                Text("Browse all full-text matches")
+                            }
+                        else if (deeper) Text(
                             "Expanded search · Up to $LIBRARY_LIMIT matches",
                             Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.bodySmall,
@@ -2458,11 +2477,35 @@ private fun Results(
                     )
                 }
             }
-            if (!browse && (result.more || result.pages.size > limit) && !loading)
+            if (offset != null && !loading && result.pages.isNotEmpty())
+                item { TextPageControls(offset, result.more, true, ::changeTextPage) }
+            else if (!browse && (result.more || result.pages.size > limit) && !loading)
                 item {
                     if (limit < LIBRARY_LIMIT) TextButton({ limit *= 2 }) { Text("Show more matches") }
+                    else if (deeper && result.hasFullText)
+                        TextButton({ changeTextPage(0) }) { Text("Browse all full-text matches") }
                     else Text("Narrow your search to see more results.", Modifier.padding(20.dp))
                 }
+        }
+    }
+}
+
+@Composable
+internal fun TextPageControls(offset: Int, more: Boolean, ready: Boolean, change: (Int) -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        TextButton({ change(offset - TEXT_PAGE_SIZE) }, enabled = ready && offset > 0) {
+            Text("Previous")
+        }
+        Text(
+            "Full text · Page ${offset / TEXT_PAGE_SIZE + 1}",
+            Modifier.padding(vertical = 14.dp),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        TextButton({ change(offset + TEXT_PAGE_SIZE) }, enabled = ready && more && offset <= Int.MAX_VALUE - TEXT_PAGE_SIZE) {
+            Text("Next")
         }
     }
 }

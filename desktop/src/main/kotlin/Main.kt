@@ -95,6 +95,12 @@ internal object Desktop : Platform {
         findDocument(File(paths.get(book.id, "")), book, query, early, LIBRARY_LIMIT + 1)
     }
 
+    override suspend fun fullTextPage(book: Book, query: String, offset: Int) =
+        withContext(Dispatchers.IO) {
+            index.search(File(paths.get(book.id, "")), book, query, TEXT_PAGE_SIZE + 1, offset)
+                .map { (page, snippet) -> page.copy(matchText = snippet) }
+        }
+
     override suspend fun searchArchive(
         book: Book,
         query: String,
