@@ -197,6 +197,7 @@ fun Folio(
             mutableStateOf(initial.book)
         }
     var query by rememberSaveable { mutableStateOf(if (initial.search) "" else null) }
+    var focusSearch by remember(query != null) { mutableStateOf(true) }
     var searchBook by rememberSaveable { mutableStateOf<String?>(null) }
     var onlyCollections by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(initial.preferences) }
@@ -294,6 +295,7 @@ fun Folio(
         }
         if (p == trail.lastOrNull()) return
         if (trail.size >= 64) trail.removeAt(0)
+        if (query != null) focusSearch = false
         trail.add(p)
         if (!tracking) return
         history = history.updated(p.copy(findPassage = "")).take(150)
@@ -663,7 +665,7 @@ fun Folio(
                                                 scope.launch { resultsScroll.scrollToItem(0) }
                                             },
                                             Modifier.weight(1f),
-                                            true,
+                                            focusSearch,
                                             hint = nav("Search your library"),
                                             voice = { platform.VoiceSearch(it) },
                                         )
@@ -2096,7 +2098,14 @@ private fun Results(
     var fullTextOffset by session.pageOffset
     val offset = fullTextOffset
     val scope = rememberCoroutineScope()
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(scroll, focusManager) {
+        scroll.interactionSource.interactions.collect { event ->
+            if (event is androidx.compose.foundation.interaction.DragInteraction.Start) focusManager.clearFocus()
+        }
+    }
     fun changeTextPage(next: Int?) {
+        focusManager.clearFocus()
         session.page = null
         fullTextOffset = next
         scope.launch { scroll.scrollToItem(0) }
@@ -2363,12 +2372,17 @@ private fun Results(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "${result.pages.size}${if(result.more)"+" else ""} " +
+                                if (offset != null) {
+                                    val first = offset.toLong() + 1
+                                    val last = offset.toLong() + result.pages.size
+                                    if (first == last) "Match ${first.grouped()}"
+                                    else "Matches ${first.grouped()}–${last.grouped()}"
+                                } else "${result.pages.size}${if(result.more)"+" else ""} " +
                                     if (result.pages.size == 1) "match" else "matches",
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.weight(1f),
                             )
-                            if (result.pages.any { it.matchText.isNotBlank() })
+                            if (offset == null && result.pages.any { it.matchText.isNotBlank() })
                                 Text(
                                     if (sources.size == 1 && isDocumentId(sources.first().id)) "Document text" else "Includes text",
                                     style = MaterialTheme.typography.labelMedium,
@@ -2398,7 +2412,7 @@ private fun Results(
                             "Expanded search · Up to $LIBRARY_LIMIT matches",
                             Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.bodySmall,
-                        ) else TextButton({ deeper = true; session.invalidate() }, Modifier.padding(horizontal = 12.dp)) {
+                        ) else TextButton({ focusManager.clearFocus(); deeper = true; session.invalidate() }, Modifier.padding(horizontal = 12.dp)) {
                             Text("Search deeper in this archive")
                         }
                     }
@@ -2536,22 +2550,27 @@ private fun Results(
     }
 }
 
+private fun Long.grouped() = toString().reversed().chunked(3).joinToString(",").reversed()
+
 @Composable
 internal fun TextPageControls(offset: Int, more: Boolean, ready: Boolean, change: (Int) -> Unit) {
-    FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp)),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton({ change(offset - TEXT_PAGE_SIZE) }, enabled = ready && offset > 0) {
-            Text("Previous")
+        IconButton({ change(offset - TEXT_PAGE_SIZE) }, enabled = ready && offset > 0) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Previous")
         }
         Text(
             "Full text · Page ${offset / TEXT_PAGE_SIZE + 1}",
-            Modifier.padding(vertical = 14.dp),
+            Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             style = MaterialTheme.typography.labelLarge,
         )
-        TextButton({ change(offset + TEXT_PAGE_SIZE) }, enabled = ready && more && offset <= Int.MAX_VALUE - TEXT_PAGE_SIZE) {
-            Text("Next")
+        IconButton({ change(offset + TEXT_PAGE_SIZE) },
+            enabled = ready && more && offset <= Int.MAX_VALUE - TEXT_PAGE_SIZE) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowForward, "Next")
         }
     }
 }

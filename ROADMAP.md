@@ -13,7 +13,7 @@ Folio is in preview. Android leads, Windows follows, and iOS remains a porting t
 
 | Area | Current evidence | Next acceptance check |
 | --- | --- | --- |
-| Search | Real climate ZIM paging on Android and desktop. Desktop interaction tests cover a phone-width layout. | Confirm Android Back restores the same row on a deep results page after reading. Test index refresh during reading. |
+| Search | Real climate ZIM paging on Android and desktop. Android 16 emulator and desktop tests restore the selected row on page nine with synthetic results. | Test index refresh during reading and repeat on a physical device. |
 | Explore | Desktop filter stress tests and Android large-text recovery checks | Check live catalog changes, touch targets and image relevance for each topic. |
 | Reader | Gutenberg EPUB fixture, PDF controls, Wikipedia excerpts and offline media tests | Audit image-heavy and script-dependent archives. Windows currently does not execute archive scripts. |
 | Library and transfers | [Scale procedures](ANDROID_SCALE.md) and [recovery checks](ANDROID_RELEASE.md) | Record results on the candidate with distinct large archives, interrupted downloads and constrained storage. |
