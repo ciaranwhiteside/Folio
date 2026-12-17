@@ -60,6 +60,10 @@ internal fun CatalogControls(
     onSize: (Boolean) -> Unit,
     images: Boolean,
     onImages: (Boolean) -> Unit,
+    indexed: Boolean,
+    onIndex: (Boolean) -> Unit,
+    fits: Boolean,
+    onFits: (Boolean) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
@@ -137,6 +141,14 @@ internal fun CatalogControls(
             Option("With images", images, Modifier.weight(1f)) {
                 focus.clearFocus()
                 onImages(it)
+            }
+            Option("Fits storage", fits, Modifier.weight(1f)) {
+                focus.clearFocus()
+                onFits(it)
+            }
+            Option("Full-text index", indexed, Modifier.weight(1f)) {
+                focus.clearFocus()
+                onIndex(it)
             }
         }
     }

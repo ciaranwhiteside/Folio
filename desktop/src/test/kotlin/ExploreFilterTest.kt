@@ -1,0 +1,61 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.unit.Density
+import folio.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.test.*
+
+class ExploreFilterTest {
+    @Test fun combineAndRecover() {
+        val active = Transfer("job", "Atlas", "Queued", total = 70_000_000)
+        val jobs = MutableStateFlow(listOf(active))
+        val queue = object : Transfers {
+            override val tasks = jobs
+            override fun available() = 120_000_000L
+            override fun pause(id: String) = error("Unexpected pause")
+            override fun resume(id: String) = error("Unexpected resume")
+            override fun cancel(id: String) = error("Unexpected cancel")
+            override suspend fun enqueue(item: Listing, unmetered: Boolean) = error("Unexpected download")
+        }
+        val item = Listing("Stars", "one", 20_000_000, "Astronomy", pictures = true, indexed = true)
+        val platform = object : Platform by Desktop {
+            override val transfers = queue
+            override val archives = MutableStateFlow(emptyList<Book>())
+            override val offlineCatalog: OfflineCatalog? = null
+            override val updates: UpdateChecks? = null
+            override fun read(key: String): String? = null
+            override fun write(key: String, value: String) = Unit
+            override suspend fun browseSnapshot(topic: String, language: String) = emptyList<Listing>()
+            override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) = Unit
+            override suspend fun catalog(query: String, language: String, start: Int) = listOf(
+                item, item.copy(url = "two", bytes = 60_000_000),
+                item.copy(url = "three", indexed = null), item.copy(url = "four", pictures = false),
+            )
+        }
+        val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f)) {
+            Folio(platform, initial = Destination(tab = 1))
+        }
+        try {
+            with(ReaderControls(scene)) {
+                await("4 editions loaded")
+                click("Under 1 GB")
+                click("With images")
+                await("3 of 4 editions match")
+                click("Full-text index")
+                await("2 of 4 editions match")
+                click("Fits storage")
+                await("1 of 4 editions match")
+                jobs.value = listOf(active.copy(paused = true))
+                await("2 of 4 editions match")
+                jobs.value = listOf(active.copy(total = 110_000_000))
+                click("Ignore storage limit · 2")
+                await("2 of 4 editions match")
+                click("Clear filters")
+                await("4 editions loaded")
+            }
+        } finally {
+            scene.close()
+        }
+    }
+}

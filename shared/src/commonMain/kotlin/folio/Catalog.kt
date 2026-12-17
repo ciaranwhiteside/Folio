@@ -126,13 +126,28 @@ internal fun Listing.editionName() =
         else -> flavour.replaceFirstChar { it.uppercase() }
     }
 
-internal fun Listing.matchesEdition(small: Boolean, images: Boolean) =
-    (!images || pictures == true) && (!small || bytes in 1..999_999_999)
+internal data class EditionFilters(
+    val small: Boolean = false,
+    val images: Boolean = false,
+    val indexed: Boolean = false,
+    val available: Long? = null,
+) {
+    val active get() = small || images || indexed || available != null
+
+    fun matches(item: Listing) =
+        (!images || item.pictures == true) &&
+            (!small || item.bytes in 1..999_999_999) &&
+            (!indexed || item.indexed == true && !item.isMapDownload) &&
+            (available == null || item.fits(available))
+}
 
 internal fun editions(items: List<Listing>, small: Boolean, images: Boolean = false) =
+    editions(items, EditionFilters(small, images))
+
+internal fun editions(items: List<Listing>, filters: EditionFilters) =
     items
         .distinctBy { it.url }
-        .filter { it.matchesEdition(small, images) }
+        .filter(filters::matches)
         .groupBy { Triple(it.collectionKey(), it.language, it.date) }
         .values
         .map { variants -> variants.sortedBy { if (it.bytes > 0) it.bytes else Long.MAX_VALUE } }

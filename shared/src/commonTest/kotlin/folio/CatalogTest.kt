@@ -3,6 +3,19 @@ package folio
 import kotlin.test.*
 
 class CatalogTest {
+    @Test fun storageAndIndexRequireKnownMetadataAndRespectAllOtherFilters() {
+        val item = Listing("Atlas", "one", 20_000_000, "", pictures = true, indexed = true)
+        val filters = EditionFilters(true, true, true, 36_000_001)
+        assertTrue(filters.matches(item))
+        assertFalse(filters.matches(item.copy(bytes = 20_000_001)))
+        assertFalse(filters.matches(item.copy(bytes = 0)))
+        assertFalse(filters.matches(item.copy(indexed = null)))
+        assertFalse(filters.matches(item.copy(indexed = false)))
+        assertFalse(filters.matches(item.copy(pictures = false)))
+        assertFalse(filters.copy(available = null).matches(item.copy(bytes = 1_000_000_000)))
+        assertTrue(filters.copy(available = null).matches(item.copy(bytes = 50_000_000)))
+    }
+
     @Test
     fun storageBudgetCountsOnlyOutstandingActiveBytes() {
         val active = Transfer("a", "Atlas", "Queued", total = 100_000_000, retained = 70_000_000)

@@ -113,6 +113,11 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var languages by remember { mutableStateOf(false) }
     var small by rememberSaveable { mutableStateOf(false) }
     var images by rememberSaveable { mutableStateOf(false) }
+    var indexed by rememberSaveable { mutableStateOf(false) }
+    var fits by rememberSaveable { mutableStateOf(false) }
+    val budget = if (fits) platform.transfers?.let { rememberDownloadSpace(it) } else null
+    val checkingSpace = fits && budget == null && platform.transfers != null
+    val filters = EditionFilters(small, images, indexed, if (fits) budget?.available ?: 0L else null)
     var selected by remember { mutableStateOf<List<Listing>?>(null) }
     var category by rememberSaveable { mutableStateOf("") }
     val source = if (offline) category else ""
@@ -181,16 +186,18 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val updates = remember(books, installed) { books.filter(installed::update) }
     val visible = if (updatesOnly) updates else books
     val groups =
-        remember(visible, small, images, order) { editions(visible, small, images).ordered(order) }
-    val alternatives = remember(term, lang, browse, offline, books, visible, small, images, updatesOnly, groups.isEmpty()) {
+        remember(visible, filters, order) { editions(visible, filters).ordered(order) }
+    val alternatives = remember(term, lang, browse, offline, books, visible, filters, updatesOnly, groups.isEmpty()) {
         buildList {
             if (groups.isNotEmpty()) return@buildList
             fun offer(label: String, count: Int, apply: () -> Unit) {
                 if (count > 0) add(label + " · " + count to apply)
             }
-            if (small) offer("Any size", visible.count { it.matchesEdition(false, images) }) { small = false }
-            if (images) offer("Images optional", visible.count { it.matchesEdition(small, false) }) { images = false }
-            if (updatesOnly) offer("Include other editions", books.count { it.matchesEdition(small, images) }) {
+            if (small) offer("Any size", visible.count(filters.copy(small = false)::matches)) { small = false }
+            if (images) offer("Images optional", visible.count(filters.copy(images = false)::matches)) { images = false }
+            if (indexed) offer("Index optional", visible.count(filters.copy(indexed = false)::matches)) { indexed = false }
+            if (fits) offer("Ignore storage limit", visible.count(filters.copy(available = null)::matches)) { fits = false }
+            if (updatesOnly) offer("Include other editions", books.count(filters::matches)) {
                 updatesOnly = false
             }
         }
@@ -309,6 +316,21 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     { small = it },
                     images,
                     { images = it },
+                    indexed,
+                    { indexed = it },
+                    fits,
+                    { fits = it },
+                )
+                if (fits) Text(
+                    when {
+                        checkingSpace -> "Checking storage…"
+                        budget == null -> "Storage unavailable"
+                        else -> "${budget.available.sizeLabel()} available · 16 MB reserved" +
+                            if (budget.summary.isBlank()) "" else " · ${budget.summary}"
+                    },
+                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(6.dp))
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
@@ -341,11 +363,13 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     if (!browse) "Results" else if (offline) sourceName(source) else topic.label,
                     books.size,
                     groups.sumOf { it.size },
-                    small || images || updatesOnly,
+                    filters.active || updatesOnly,
                 ) {
                     updatesOnly = false
                     small = false
                     images = false
+                    indexed = false
+                    fits = false
                 }
                 if (error || cached)
                     Row(
@@ -369,7 +393,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                 Text(if (offline) "Manage" else "Retry")
                             }
                     }
-                if (!loading && !error && groups.isEmpty())
+                if (!loading && !error && !checkingSpace && groups.isEmpty())
                     Column(Modifier.padding(20.dp)) {
                         Text(
                             if (books.isEmpty()) "No collections found"
@@ -380,7 +404,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                             when {
                                 alternatives.isNotEmpty() -> "Change one filter to see matching editions."
                                 more -> "More editions are available. Load the next page or clear filters."
-                                small || images -> "Try removing a filter or changing the language."
+                                filters.active -> "Try removing a filter or changing the language."
                                 else -> "Try another search or language."
                             },
                             color = palette.onSurfaceVariant,

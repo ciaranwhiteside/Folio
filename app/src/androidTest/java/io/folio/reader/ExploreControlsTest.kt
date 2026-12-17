@@ -156,7 +156,7 @@ class ExploreControlsTest {
             file.writeText(folio.snapshotJson(listOf(
                 edition("Ocean", 1_000_000_000, true),
                 edition("Tides", 999_999_999, false),
-                edition("Waves", 0, false),
+                edition("Waves", 0, false).copy(indexed = true),
             )))
             library.write("offline-catalog", "yes")
             context.startActivity(
@@ -165,6 +165,16 @@ class ExploreControlsTest {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             )
             find(By.textStartsWith("Offline catalog ·"))
+            option("Full-text index", false).click()
+            find(By.text("1 of 3 editions match"))
+            option("Fits storage", false).click()
+            option("Fits storage", true)
+            option("Full-text index", true)
+            reveal("Ignore storage limit · 1").click()
+            find(By.text("1 of 3 editions match"))
+            device.swipe(device.displayWidth / 2, device.displayHeight / 3,
+                device.displayWidth / 2, device.displayHeight * 3 / 4, 35)
+            option("Full-text index", true).click()
             option("Under 1 GB", false).click()
             option("With images", false).click()
             reveal("Images optional · 1")
