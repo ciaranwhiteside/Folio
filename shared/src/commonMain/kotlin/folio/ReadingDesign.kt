@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.CancellationException
 
 enum class Paper(val label: String, val bg: String, val ink: String, val night: Boolean) {
     Auto("Auto", "#fbf8ef", "#102e29", false),
@@ -62,8 +64,8 @@ private fun Options(title: String, choices: List<String>, selected: Int, change:
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Row(
-        Modifier.fillMaxWidth().selectableGroup().horizontalScroll(rememberScrollState()),
+    FlowRow(
+        Modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         choices.forEachIndexed { i, name ->
@@ -87,6 +89,7 @@ internal fun ReadingSheet(
     serif: Boolean,
     zoom: Int,
     close: () -> Unit,
+    passage: suspend () -> String,
     tools: @Composable () -> Unit = {},
     apply: (ReadingDesign, Boolean, Int) -> Unit,
 ) {
@@ -94,6 +97,12 @@ internal fun ReadingSheet(
     val draft = remember(encoded) { ReadingDesign.read(encoded) }
     var size by rememberSaveable { mutableIntStateOf(zoom) }
     var classic by rememberSaveable { mutableStateOf(serif) }
+    val sample by produceState("") {
+        value = try {
+            passage().take(480).replace(Regex("\\s+"), " ").trim()
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { "" }
+    }
     val paper = draft.paper.resolve(dark)
     val c = MaterialTheme.colorScheme
     ModalBottomSheet(
@@ -102,135 +111,154 @@ internal fun ReadingSheet(
         containerColor = c.surface,
         dragHandle = null,
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    nav("Reading preferences"),
-                    Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                TextButton({
-                    encoded = ReadingDesign().encode()
-                    classic = true
-                    size = 100
-                }) {
-                    Text(nav("Reset"))
-                }
-            }
-            Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                tools()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val pin = maxHeight >= 620.dp && LocalDensity.current.fontScale <= 1.4f
+            val preview: @Composable () -> Unit = {
                 Surface(
                     color = paper.background,
                     contentColor = paper.text,
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(20.dp),
                     border = BorderStroke(1.dp, c.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 ) {
                     Text(
-                        "Beyond the last ridge, the forest rises into a sea of clouds.",
-                        Modifier.fillMaxWidth()
-                            .padding(horizontal = draft.inset.dp, vertical = 18.dp),
+                        sample.ifBlank { "Beyond the last ridge, the forest rises into a sea of clouds." },
+                        Modifier.padding(horizontal = draft.inset.dp, vertical = 12.dp),
                         fontFamily = if (classic) FontFamily.Serif else LocalInterface.current,
                         fontSize = (size * .19f).sp,
                         lineHeight = (size * .19f * draft.leading).sp,
-                        maxLines = 4,
+                        maxLines = if (size > 130) 2 else 3,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
-                Row(
-                    Modifier.fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Paper.entries.forEach { p ->
-                        val sample = p.resolve(dark)
-                        val chosen = draft.paper == p
-                        Column(
-                            Modifier.clip(RoundedCornerShape(16.dp))
-                                .selectable(
-                                    chosen,
-                                    role = Role.RadioButton,
-                                    onClick = { encoded = draft.copy(paper = p).encode() },
-                                )
-                                .padding(3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Box(
-                                Modifier.size(65.dp, 46.dp)
-                                    .background(sample.background, RoundedCornerShape(13.dp))
-                                    .border(
-                                        if (chosen) 3.dp else 1.dp,
-                                        if (chosen) c.primary else c.outlineVariant,
-                                        RoundedCornerShape(13.dp),
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    "Aa",
-                                    Modifier.clearAndSetSemantics {},
-                                    color = sample.text,
-                                    fontFamily = LocalDisplay.current,
-                                    fontSize = 20.sp,
-                                )
-                            }
-                            Text(
-                                p.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
-                    }
-                }
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 8.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Text size",
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium,
+                        nav("Reading preferences"),
+                        Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge,
                     )
-                    FilledTonalIconButton(
-                        { size = (size - 10).coerceAtLeast(80) },
-                        enabled = size > 80,
-                        modifier = Modifier.semantics { contentDescription = "Smaller text" },
-                    ) {
-                        Text("−", fontSize = 22.sp)
-                    }
-                    Text(
-                        "$size%",
-                        Modifier.padding(horizontal = 10.dp).semantics {
-                            liveRegion = LiveRegionMode.Polite
-                        },
-                    )
-                    FilledTonalIconButton(
-                        { size = (size + 10).coerceAtMost(180) },
-                        enabled = size < 180,
-                        modifier = Modifier.semantics { contentDescription = "Larger text" },
-                    ) {
-                        Text("+", fontSize = 22.sp)
+                    TextButton({
+                        encoded = ReadingDesign().encode()
+                        classic = true
+                        size = 100
+                    }) {
+                        Text(nav("Reset"))
                     }
                 }
-                Options("Typeface", listOf("Serif", "Sans serif"), if (classic) 0 else 1) {
-                    classic = it == 0
+                if (pin) preview()
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (!pin) preview()
+                    tools()
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Paper.entries.forEach { p ->
+                            val sample = p.resolve(dark)
+                            val chosen = draft.paper == p
+                            Column(
+                                Modifier.clip(RoundedCornerShape(16.dp))
+                                    .selectable(
+                                        chosen,
+                                        role = Role.RadioButton,
+                                        onClick = { encoded = draft.copy(paper = p).encode() },
+                                    )
+                                    .padding(3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(
+                                    Modifier.size(65.dp, 46.dp)
+                                        .background(sample.background, RoundedCornerShape(13.dp))
+                                        .border(
+                                            if (chosen) 3.dp else 1.dp,
+                                            if (chosen) c.primary else c.outlineVariant,
+                                            RoundedCornerShape(13.dp),
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "Aa",
+                                        Modifier.clearAndSetSemantics {},
+                                        color = sample.text,
+                                        fontFamily = LocalDisplay.current,
+                                        fontSize = 20.sp,
+                                    )
+                                }
+                                Text(
+                                    p.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Text size",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        FilledTonalIconButton(
+                            { size = (size - 10).coerceAtLeast(80) },
+                            enabled = size > 80,
+                            modifier = Modifier.semantics { contentDescription = "Smaller text" },
+                        ) {
+                            Text("−", fontSize = 22.sp)
+                        }
+                        Text(
+                            "$size%",
+                            Modifier.padding(horizontal = 10.dp).semantics {
+                                liveRegion = LiveRegionMode.Polite
+                            },
+                        )
+                        FilledTonalIconButton(
+                            { size = (size + 10).coerceAtMost(180) },
+                            enabled = size < 180,
+                            modifier = Modifier.semantics { contentDescription = "Larger text" },
+                        ) {
+                            Text("+", fontSize = 22.sp)
+                        }
+                    }
+                    Options("Typeface", listOf("Serif", "Sans serif"), if (classic) 0 else 1) {
+                        classic = it == 0
+                    }
+                    Options("Line spacing", listOf("Tight", "Regular", "Airy"), draft.spacing) {
+                        encoded = draft.copy(spacing = it).encode()
+                    }
+                    Options("Margins", listOf("Narrow", "Standard", "Wide"), draft.margin) {
+                        encoded = draft.copy(margin = it).encode()
+                    }
+                    HorizontalDivider()
+                    Text(nav("Quick styles"), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        fun setStyle(book: Boolean, zoom: Int, spacing: Int, margin: Int) {
+                            classic = book
+                            size = zoom
+                            encoded = draft.copy(spacing = spacing, margin = margin).encode()
+                        }
+                        OutlinedButton({ setStyle(true, 110, 1, 1) }) { Text(nav("Book")) }
+                        OutlinedButton({ setStyle(false, 100, 0, 0) }) { Text(nav("Compact")) }
+                        OutlinedButton({ setStyle(false, 130, 2, 0) }) { Text(nav("Large print")) }
+                    }
                 }
-                Options("Line spacing", listOf("Tight", "Regular", "Airy"), draft.spacing) {
-                    encoded = draft.copy(spacing = it).encode()
-                }
-                Options("Margins", listOf("Narrow", "Standard", "Wide"), draft.margin) {
-                    encoded = draft.copy(margin = it).encode()
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(close) { Text(nav("Cancel")) }
-                Button({ apply(draft, classic, size) }, Modifier.weight(1f).heightIn(min = 48.dp)) {
-                    Text(nav("Done"))
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(close) { Text(nav("Cancel")) }
+                    Button({ apply(draft, classic, size) }, Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text(nav("Done"))
+                    }
                 }
             }
         }

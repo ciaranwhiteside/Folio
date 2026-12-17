@@ -10,6 +10,50 @@ import kotlin.test.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class PassageNotesTest {
+    @Test fun previewReadingStyleBeforeCommitting() {
+        val page = Page("fixture", "A/sky", "Sky")
+        val passage = "A passage from the current article."
+        val prefs = mutableMapOf<String, String>()
+        val fake = object : Platform by Desktop {
+            override fun read(key: String) = prefs[key]
+            override fun write(key: String, value: String) { prefs[key] = value }
+            override val archives = MutableStateFlow(listOf(Book("fixture", "Field guide", "")))
+            @Composable override fun Article(page: Page, zoom: Int, dark: Boolean, navigate: (Page) -> Unit) {
+                ReportDocumentText(page, page.path, page.title) { passage }
+                Text("Zoom $zoom")
+            }
+        }
+        val scene = ImageComposeScene(width = 460, height = 1320, density = Density(1f)) {
+            Folio(fake, initial = Destination(page = page))
+        }
+        try {
+            with(ReaderControls(scene)) {
+                fun choose(label: String) {
+                    val node = generateSequence(await(label)) { it.parent }
+                        .first { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
+                    assertTrue(node.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!())
+                }
+                click("Reading preferences")
+                await(passage)
+                choose("Sepia")
+                choose("Large print")
+                await("130%")
+                choose("Cancel")
+                await("Zoom 100")
+                assertNull(prefs["design"])
+                click("Reading preferences")
+                await("100%")
+                choose("Sepia")
+                choose("Large print")
+                await("130%")
+                choose("Done")
+                await("Zoom 130")
+                assertEquals(ReadingDesign(Paper.Warm, 2, 0), ReadingDesign.read(prefs["design"]))
+                assertEquals("false", prefs["serif"])
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun reviewDiscardAndSaveWithExistingNote() = reviewPassage(true)
     @Test fun saveFirstNoteAndBookmarkTogether() = reviewPassage(false)
 

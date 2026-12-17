@@ -190,6 +190,10 @@ Select the page number to browse thumbnails. With more than four pages, drag the
 
 In Saved, narrow the notebook with search or tags, then choose **Export → Reading guide (EPUB)**. Review the selected pages before saving. The book contains titles, source names and standalone quotations by default. Turn on private notes only when you intend to share those too. Full articles and archive files stay out of the export. Folio groups notebooks larger than 512 pages into chapters of up to 50 entries.
 
+### Try a reading style
+
+Open **Reading preferences** in an article. Preview a passage with **Book**, **Compact** or **Large print** while keeping the selected paper colour. Fine-tune the text size, typeface, margins and line spacing, then choose **Done** to save or **Cancel** to discard. A sample appears if no text is available. Fixed-layout PDFs retain their original typography.
+
 ### How library results are ordered
 
 Exact titles come first, followed by whole phrases, partial title matches and other hits. For example, searching for “art” puts “Modern art” above “Artisan”. Results can move as slower collections finish. Within each group Folio alternates between collections in library order.

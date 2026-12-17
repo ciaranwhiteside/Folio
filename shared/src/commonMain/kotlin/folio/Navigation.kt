@@ -132,6 +132,10 @@ enum class Navigation(val label: String) {
                     French -> "Mode lecture"
                     Spanish -> "Modo lectura"
                 }
+            "Quick styles" -> when (this) { English -> key; French -> "Styles rapides"; Spanish -> "Estilos rápidos" }
+            "Book" -> when (this) { English -> key; French -> "Livre"; Spanish -> "Libro" }
+            "Compact" -> when (this) { English -> key; French -> "Compact"; Spanish -> "Compacto" }
+            "Large print" -> when (this) { English -> key; French -> "Grands caractères"; Spanish -> "Letra grande" }
             "Reset" ->
                 when (this) {
                     English -> key

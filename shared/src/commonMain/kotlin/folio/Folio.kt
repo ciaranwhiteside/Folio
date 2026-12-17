@@ -1295,6 +1295,15 @@ fun Folio(
                 serif,
                 zoom,
                 ::closeSettings,
+                {
+                    val document = documentText.value
+                    when {
+                        page.body.isNotBlank() -> page.body
+                        document != null && document.unavailable == null -> document.load()
+                        document != null -> ""
+                        else -> platform.excerpt(page)
+                    }
+                },
                 { platform.ReaderActions(page, documentText.value) },
             ) { new, classic, size ->
                 design = new
