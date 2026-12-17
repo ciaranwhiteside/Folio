@@ -367,9 +367,11 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                     var lastUpdate = 0L
                     var lastNotification = 0L
                     val meter = TransferMeter()
+                    var lastPhase = ""
                     fun update(phase: String, done: Long, size: Long) {
                         val now = SystemClock.elapsedRealtime()
-                        if (now - lastUpdate < 350 && done != size) return
+                        if (phase == lastPhase && now - lastUpdate < 350 && done != size) return
+                        lastPhase = phase
                         lastUpdate = now
                         val progress =
                             if (size > 0) (done.toFloat() / size).coerceIn(0f, 1f) else null
@@ -383,7 +385,7 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                             done,
                             size,
                             meter.sample(phase, done, now),
-                            phase == "Checking",
+                            phase == "Checking" || phase == "Matching saved bytes",
                         )
                         if (now - lastNotification > 2000 && !isStopped) {
                             lastNotification = now
@@ -394,7 +396,9 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                     }
                     queue.progress(t, "Preparing")
                     if (t.remote)
-                        stage.fetch(t.source) { done, size -> update("Downloading", done, size) }
+                        stage.fetch(t.source, { done, saved ->
+                            update("Matching saved bytes", done, saved)
+                        }) { done, size -> update("Downloading", done, size) }
                     else {
                         stage.copyLocal({
                             applicationContext.contentResolver.openInputStream(t.source.toUri())

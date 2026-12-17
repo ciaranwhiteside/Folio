@@ -72,9 +72,17 @@ internal class Staging(
         validator.delete()
     }
 
-    suspend fun fetch(url: String, report: (Long, Long) -> Unit) = fetchFrom({ https(url) }, report)
+    suspend fun fetch(url: String, matching: (Long, Long) -> Unit, report: (Long, Long) -> Unit) =
+        fetchFrom({ https(url) }, matching, report)
 
-    internal suspend fun fetchFrom(connect: () -> HttpURLConnection, report: (Long, Long) -> Unit) {
+    internal suspend fun fetchFrom(connect: () -> HttpURLConnection, report: (Long, Long) -> Unit) =
+        fetchFrom(connect, { _, _ -> }, report)
+
+    internal suspend fun fetchFrom(
+        connect: () -> HttpURLConnection,
+        matching: (Long, Long) -> Unit,
+        report: (Long, Long) -> Unit,
+    ) {
         val current = part.length()
         val expected =
             if (current >= 80) part.inputStream().use { zimLength(it.readBytesExactly(80)) } else 0L
@@ -158,6 +166,7 @@ internal class Staging(
                         if (length != expected) throw EditionChanged()
                         val buf = ByteArray(65536)
                         var matched = 0L
+                        matching(0, current)
                         part.inputStream().use { old ->
                             val stream = DataInputStream(full)
                             val local = DataInputStream(old)
@@ -167,12 +176,15 @@ internal class Staging(
                                 val n = minOf(current - matched, buf.size.toLong()).toInt()
                                 stream.readFully(buf, 0, n)
                                 local.readFully(previous, 0, n)
-                                if (!(0 until n).all { buf[it] == previous[it] }) {
+                                // Both buffers have identical tails from the preceding full block.
+                                if (!buf.contentEquals(previous)) {
                                     throw EditionChanged()
                                 }
                                 matched += n
+                                matching(matched, current)
                             }
                         }
+                        currentCoroutineContext().ensureActive()
                         report(current, expected)
                         // The complete prefix matched. A new mirror may use a different validator.
                         updateValidator(token, expected - current)

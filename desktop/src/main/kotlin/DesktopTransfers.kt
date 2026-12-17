@@ -12,10 +12,7 @@ import kotlinx.coroutines.sync.*
 internal class DesktopTransfers(
     private val dir: File,
     private val register: suspend (File, String) -> Boolean = Desktop::add,
-    private val download: suspend (Staging, String, (Long, Long) -> Unit) -> Unit =
-        { stage, url, report ->
-            stage.fetch(url, report)
-        },
+    private val download: (suspend (Staging, String, (Long, Long) -> Unit) -> Unit)? = null,
 ) : Transfers {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val slots = Semaphore(2)
@@ -153,9 +150,11 @@ internal class DesktopTransfers(
             val staging = stage(id)
             var completed: File? = null
             var last = 0L
+            var lastPhase = ""
             fun progress(label: String, n: Long, total: Long) {
                 val now = System.nanoTime()
-                if (n != total && now - last in 0..180000000) return
+                if (lastPhase == label && n != total && now - last in 0..180000000) return
+                lastPhase = label
                 last = now
                 change(id) {
                     if (it.paused) it
@@ -163,7 +162,7 @@ internal class DesktopTransfers(
                         it.copy(
                             status = label + " · " + n.sizeLabel(),
                             retained = (completed ?: staging.part).length(),
-                            total = total,
+                            total = if (label == "Matching saved bytes") it.total else total,
                             progress = if (total > 0) n.toFloat() / total else null,
                         )
                 }
@@ -176,7 +175,11 @@ internal class DesktopTransfers(
                 while (completed == null) {
                     try {
                         slots.withPermit {
-                            download(staging, id) { n, t -> progress("Downloading", n, t) }
+                            val report = { n: Long, t: Long -> progress("Downloading", n, t) }
+                            if (download != null) download(staging, id, report)
+                            else staging.fetch(id, { n, saved ->
+                                progress("Matching saved bytes", n, saved)
+                            }, report)
                         }
                         break
                     } catch (e: java.io.IOException) {

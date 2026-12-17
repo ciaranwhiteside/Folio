@@ -114,7 +114,7 @@ For illustrated archives, the first search result and the home resume card can s
 
 **Android 0.8** adds an offline image viewer. In Wikipedia 100, search for London and tap the photograph or the gallery icon. Swipe, use the arrows, pinch or double-tap. Close the viewer to resume reading. The gallery indexes up to 96 distinct local raster images in HTML up to 1.5 MB, skips small icons and preserves existing page links. It shows the resolution stored in the archive. Some editions only contain thumbnails. Unsupported images can be skipped.
 
-Open **Downloads** from Explore, a running transfer or Storage. Live speed and approximate remaining time refer to the current phase, including verification. A paused download keeps its partial file. Resume depends on server support for byte ranges. Cancelling a transfer asks for confirmation before discarding staged data.
+Open **Downloads** from Explore, a running transfer or Storage. Live speed and approximate remaining time refer to the current phase, including verification. A paused download keeps its partial file. When a mirror ignores a resume request, **Matching saved bytes** shows how much of the existing file Folio has compared with the incoming data. This can use additional bandwidth. Download progress resumes from the saved offset once every byte matches. Cancelling a transfer asks for confirmation before discarding staged data.
 
 Open **Storage** beside Collections to filter by title and details, distinguish linked files from private copies, sort or pin every matching result. Linked files stay in their original locations and are excluded from the private copy total. More than 40 results reveals a position slider and shortcuts to the filters and last collection.
 

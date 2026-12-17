@@ -36,6 +36,42 @@ class StagingTest {
     }
 
     @Test
+    fun fullMirrorReportsMatchingSeparatelyFromNewBytes() = runBlocking<Unit> {
+        val file = stage()
+        val saved = 350003
+        file.part.writeBytes(content.copyOf(saved))
+        val matches = mutableListOf<Long>()
+        val accepted = mutableListOf<Long>()
+        file.fetchFrom({ Reply(200, content) }, { done, total ->
+            assertEquals(saved.toLong(), total)
+            assertEquals(total, file.part.length())
+            assertTrue(accepted.isEmpty())
+            matches.add(done)
+        }) { done, _ -> accepted.add(done) }
+        assertEquals(listOf(0L, 65536L, 131072L, 196608L, 262144L, 327680L, 350003L), matches)
+        assertEquals(saved.toLong(), accepted.first())
+        assertEquals(content.size.toLong(), accepted.last())
+        assertArrayEquals(content, file.part.readBytes())
+    }
+
+    @Test
+    fun mismatchAtLastSavedByteDoesNotCompleteMatching() {
+        val file = stage()
+        val saved = content.copyOf(350003).also { it[it.lastIndex] = 42 }
+        file.part.writeBytes(saved)
+        var matched = 0L
+        assertThrows(EditionChanged::class.java) {
+            runBlocking {
+                file.fetchFrom({ Reply(200, content) }, { n, _ -> matched = n }) { _, _ ->
+                    fail("Appended mismatched bytes")
+                }
+            }
+        }
+        assertEquals(327680L, matched)
+        assertArrayEquals(saved, file.part.readBytes())
+    }
+
+    @Test
     fun interruptedFullResponseKeepsPrefix() =
         runBlocking<Unit> {
             val file = stage()
