@@ -42,7 +42,12 @@ foreach ($row in Import-Csv "$metadata/dependencies.tsv" -Delimiter "`t" -Encodi
     }
     $resolved[$row.SHA256] = $row
 }
-function Read-Declaration($Row) {
+$parents = @{}
+foreach ($parentRow in Import-Csv "$metadata/parents.tsv" -Delimiter "`t" -Encoding UTF8) {
+    if ($parents.ContainsKey($parentRow.Coordinate)) { throw 'Ambiguous parent metadata' }
+    $parents[$parentRow.Coordinate] = $parentRow
+}
+function Read-Declaration($Row, $Chain) {
     if (!$Row.Pom) {
         if ($Row.Coordinate -like 'project *') { return 'Project build' }
         return 'Missing POM'
@@ -56,12 +61,26 @@ function Read-Declaration($Row) {
     $reader = [Xml.XmlReader]::Create($path, $settings)
     $doc = [Xml.XmlDocument]::new()
     try { $doc.Load($reader) } finally { $reader.Dispose() }
+    if ($Chain.Count) {
+        $actual = "$($doc.project.groupId):$($doc.project.artifactId):$($doc.project.version)"
+        if ($actual -cne $Row.Coordinate) { throw "Parent coordinate mismatch for $($Row.Coordinate)" }
+    }
     $declared = foreach ($item in $doc.project.licenses.license) {
         if ($item.name) { "$($item.name) $($item.url)".Trim() }
     }
-    if ($declared) { return "Declared: $($declared -join ' | ')" }
+    if ($declared) {
+        if ($Chain.Count) { return "Parent declaration: $($declared -join ' | ')" }
+        return "Declared: $($declared -join ' | ')"
+    }
     $parent = $doc.project.parent
-    if ($parent.artifactId) { return "Check parent $($parent.groupId):$($parent.artifactId):$($parent.version)" }
+    if ($parent.artifactId) {
+        $coordinate = "$($parent.groupId):$($parent.artifactId):$($parent.version)"
+        $next = $parents[$coordinate]
+        if (!$next) { return "Check parent $coordinate" }
+        if ($Chain.Count -ge $parents.Count) { throw 'Circular parent metadata' }
+        $Chain.Add("$coordinate [$($next.Pom.Substring(0,64))]")
+        return Read-Declaration $next $Chain
+    }
     return 'No direct declaration'
 }
 $graphics = Import-Csv "$metadata/graphics.tsv" -Delimiter "`t"
@@ -96,10 +115,12 @@ $inventory = @(foreach ($jar in Get-ChildItem -LiteralPath "$imageRoot/$jars" -F
             $row = $resolved.Values | Where-Object Coordinate -like 'org.jetbrains.skiko:skiko-awt-runtime-all:*'
         }
         if (!$row) { throw "Unrecognized JAR $($jar.Name). Rebuild :desktop:createDistributable." }
+        $chain = [Collections.Generic.List[string]]::new()
+        $declaration = Read-Declaration $row $chain
         [pscustomobject]@{
             Component=$jar.Name; SHA256=$digest; EmbeddedNotices=$n
             OriginalSHA256=$row.SHA256; Coordinate=$row.Coordinate; Artifact=$row.Artifact; PomSHA256=($row.Pom -replace '\.pom$','')
-            LicenseMetadata=(Read-Declaration $row)
+            LicenseMetadata=$declaration; ParentMetadata=($chain -join " -> ")
         }
     } finally { $zip.Dispose() }
 })
@@ -121,5 +142,11 @@ function Confirm-Table($Rows, $Name) {
 Confirm-Table $nativeRows 'Graphics.csv'
 Confirm-Table $inventory 'Components.csv'
 Confirm-Table $records 'Notices.csv'
+$unresolved = @($inventory | Where-Object {
+    $_.LicenseMetadata -notmatch '^(Declared:|Parent declaration:|Project build$)'
+})
+foreach ($item in $unresolved) {
+    Write-Warning "$($item.Coordinate) has incomplete metadata: $($item.LicenseMetadata)"
+}
 $missing = @($inventory | Where-Object { !$_.EmbeddedNotices })
 Write-Output "$($inventory.Count) JARs, $($records.Count) notices, $($missing.Count) JARs without recognized embedded notices"

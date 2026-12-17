@@ -142,6 +142,17 @@ dependencies {
 val desktopRuntime = configurations.runtimeClasspath.get()
 val desktopJar = tasks.jar
 val pomQuery = dependencies.createArtifactResolutionQuery()
+// Review-only metadata. Never add parent POMs to the runtime classpath.
+val parentQuery = dependencies.createArtifactResolutionQuery()
+val reviewParents = listOf(
+    "org.apache.commons:commons-parent:102",
+    "org.apache.pdfbox:pdfbox-parent:3.0.8",
+    "org.apache:apache:38",
+    "org.apache:apache:39",
+    "com.google.zxing:zxing-parent:3.5.4",
+    "com.microsoft.playwright:parent-pom:1.66.0",
+    "org.bytedeco:javacpp-presets:1.5.14",
+)
 val provenance = tasks.register("desktopProvenance") {
     dependsOn(desktopRuntime, desktopJar)
     val report = layout.buildDirectory.dir("reports/provenance")
@@ -186,6 +197,24 @@ val provenance = tasks.register("desktopProvenance") {
                     val entry = requireNotNull(zip.getEntry(name)) { "Missing $name" }
                     out.println("$name\t" + digestStream(zip.getInputStream(entry)))
                 }
+            }
+        }
+        reviewParents.forEach {
+            val (group, name, version) = it.split(':')
+            parentQuery.forModule(group, name, version)
+        }
+        val parents = parentQuery.withArtifacts(MavenModule::class.java, MavenPomArtifact::class.java)
+            .execute().resolvedComponents.associate { result ->
+                result.id.displayName to result.getArtifacts(MavenPomArtifact::class.java)
+                    .filterIsInstance<ResolvedArtifactResult>().singleOrNull()?.file
+            }
+        folder.resolve("parents.tsv").printWriter().use { out ->
+            out.println("Coordinate\tPom")
+            for (coordinate in reviewParents) {
+                val pom = parents[coordinate] ?: continue
+                val filename = digest(pom) + ".pom"
+                pom.copyTo(folder.resolve(filename), overwrite = true)
+                out.println("$coordinate\t$filename")
             }
         }
         val driverJar = localBrowserDriver.get().archiveFile.get().asFile
