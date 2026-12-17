@@ -37,29 +37,9 @@ class PdfInteractionTest {
                 }
             }
         }
-        fun nodes(n: SemanticsNode): List<SemanticsNode> =
-            listOf(n) + n.children.flatMap { nodes(it) }
-        fun labels(n: SemanticsNode) =
-            n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
-                n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-        fun await(label: String): SemanticsNode {
-            var all = emptyList<SemanticsNode>()
-            repeat(150) {
-                scene.render().close()
-                all = scene.semanticsOwners.flatMap { nodes(it.unmergedRootSemanticsNode) }
-                all.firstOrNull {
-                    if (label == "input") it.config.contains(SemanticsActions.SetText)
-                    else label in labels(it)
-                }?.let { return it }
-                Thread.sleep(20)
-            }
-            error("Missing $label among ${all.flatMap(::labels)}")
-        }
-        fun click(label: String) {
-            val center = await(label).boundsInRoot.center
-            scene.sendPointerEvent(PointerEventType.Press, center)
-            scene.sendPointerEvent(PointerEventType.Release, center)
-        }
+        val controls = ReaderControls(scene)
+        fun await(label: String) = controls.await(label)
+        fun click(label: String) = controls.click(label)
         fun shortcut(key: Key, shift: Boolean = false) {
             assertTrue(scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown,
                 isCtrlPressed = key == Key.F, isShiftPressed = shift)))
@@ -95,5 +75,31 @@ class PdfInteractionTest {
             scene.close()
             pdf.delete()
         }
+    }
+}
+
+internal class ReaderControls(private val scene: ImageComposeScene) {
+    fun nodes(n: SemanticsNode): List<SemanticsNode> =
+        listOf(n) + n.children.flatMap { nodes(it) }
+    fun labels(n: SemanticsNode) =
+        n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+            n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+    fun await(label: String, heading: Boolean = false): SemanticsNode {
+        var all = emptyList<SemanticsNode>()
+        repeat(150) {
+            scene.render().close()
+            all = scene.semanticsOwners.flatMap { nodes(it.unmergedRootSemanticsNode) }
+            all.firstOrNull {
+                if (label == "input") it.config.contains(SemanticsActions.SetText)
+                else label in labels(it) && (!heading || it.config.contains(SemanticsProperties.Heading))
+            }?.let { return it }
+            Thread.sleep(20)
+        }
+        error("Missing $label among ${all.flatMap(::labels)}")
+    }
+    fun click(label: String) {
+        val center = await(label).boundsInRoot.center
+        scene.sendPointerEvent(PointerEventType.Press, center)
+        scene.sendPointerEvent(PointerEventType.Release, center)
     }
 }

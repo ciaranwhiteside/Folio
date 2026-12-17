@@ -55,6 +55,7 @@ internal fun DesktopOutline(
     state: LazyListState,
     active: String,
     highlightMatches: (String) -> Unit,
+    initialSearch: String = "",
     browse: @Composable () -> Unit,
 ) {
     var mode by remember { mutableStateOf("") }
@@ -75,6 +76,14 @@ internal fun DesktopOutline(
         }
     var hits by remember(blocks) { mutableStateOf(emptyList<Int>()) }
     var selected by remember(blocks) { mutableIntStateOf(0) }
+    LaunchedEffect(blocks, initialSearch) {
+        if (initialSearch.isNotBlank()) {
+            hits = passageMatches(blocks, initialSearch, false)
+            selected = 0
+            highlightMatches(initialSearch)
+            state.scrollToItem(hits.firstOrNull() ?: 0)
+        }
+    }
     fun openFind() {
         query = active
         mode = "Find in page"

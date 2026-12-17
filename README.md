@@ -4,7 +4,9 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
-**In development** In Android EPUBs, use Search document to search across chapters. Select a result to open Find in page with the term filled in. The arrows step through matches in the rendered chapter. Search document retains the last selected query while the book stays open. Chapter titles can match even when the words do not occur in the chapter body.
+**In development** On desktop, choose Find in book to search up to 30 matching chapters in a standalone EPUB or an EPUB inside a ZIM. Choose a chapter to highlight matching passages. Use F3 or Shift+F3 to move between them. The selected query is excluded from the encoded page record.
+
+In Android EPUBs, use Search document to search across chapters. Select a result to open Find in page with the term filled in. The arrows step through matches in the rendered chapter. Search document retains the last selected query while the book stays open. Chapter titles can match even when the words do not occur in the chapter body.
 
 On desktop and Android 15 and newer, open a PDF and choose Text view to read selectable text at your preferred size and theme. Page controls and document search stay available. Choose Original page for illustrations, tables, scans or complex layouts. Extraction depends on the PDF text layer and may change the reading order. This feature does not perform OCR. Search opens a highlighted passage in text view. Use the arrows beside the match count to move between occurrences on the page. Phrases can span line breaks. On desktop, Ctrl+F or Command+F opens PDF search. Enter opens the first match. F3 and Shift+F3 move between matches on the page. Desktop lists up to 30 matching pages and Android lists up to 100.
 

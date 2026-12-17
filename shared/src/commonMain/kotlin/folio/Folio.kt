@@ -252,7 +252,7 @@ fun Folio(
         if (trail.size >= 64) trail.removeAt(0)
         trail.add(p)
         if (!tracking) return
-        history = history.updated(p).take(150)
+        history = history.updated(p.copy(findPassage = "")).take(150)
         platform.write("history", history.encode())
     }
     fun back() {
@@ -269,8 +269,8 @@ fun Folio(
     val savedKeys = remember(saved) { saved.mapTo(hashSetOf()) { it.book to it.path } }
     fun marked(p: Page) = (p.book to p.path) in savedKeys
     fun toggle(p: Page) {
-        if (p.matchText.isNotEmpty()) {
-            toggle(p.copy(matchText = ""))
+        if (p.matchText.isNotEmpty() || p.findPassage.isNotEmpty()) {
+            toggle(p.copy(matchText = "", findPassage = ""))
             return
         }
         if (notes.any { it.book == p.book && it.path == p.path && it.title.isNotBlank() }) {

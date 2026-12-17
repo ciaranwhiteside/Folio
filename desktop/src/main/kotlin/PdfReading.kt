@@ -44,7 +44,8 @@ internal fun PdfTextPanel(
 }
 
 @Composable
-internal fun PdfSearch(file: File, initial: String, close: () -> Unit, select: (Int, String) -> Unit) {
+internal fun DocumentSearch(file: File, initial: String, close: () -> Unit, select: (Page, String) -> Unit) {
+    val epub = file.kind == "epub"
     var input by remember { mutableStateOf(initial) }
     val query = documentTerm(input)
     var hits by remember(query) { mutableStateOf<List<Page>?>(null) }
@@ -62,7 +63,7 @@ internal fun PdfSearch(file: File, initial: String, close: () -> Unit, select: (
     }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("Find in PDF") },
+        title = { Text(if (epub) "Find in book" else "Find in PDF") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val focus = remember { FocusRequester() }
@@ -73,28 +74,28 @@ internal fun PdfSearch(file: File, initial: String, close: () -> Unit, select: (
                         val first = hits?.firstOrNull()
                         if (event.type == KeyEventType.KeyDown &&
                             (event.key == Key.Enter || event.key == Key.NumPadEnter) && first != null) {
-                            select(first.path.toInt() - 1, query)
+                            select(first, query)
                             true
                         } else false
                     },
-                    label = { Text("Search all pages") }, singleLine = true)
+                    label = { Text(if (epub) "Search all chapters" else "Search all pages") }, singleLine = true)
                 val pages = hits
                 when {
-                    query.isEmpty() -> Text("Choose a match to open it in text view.")
-                    failed -> Text("Couldn’t search this PDF.")
+                    query.isEmpty() -> Text(if (epub) "Search chapter titles and text." else "Choose a match to open it in text view.")
+                    failed -> Text("Couldn’t search this document.")
                     pages == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    pages.isEmpty() -> Text("No matches in accessible text. Scanned pages may contain only images.")
+                    pages.isEmpty() -> Text(if (epub) "No matches in this book." else "No matches in accessible text. Scanned pages may contain only images.")
                     else -> {
-                        if (pages.size == 30) Text("First 30 matching pages")
+                        if (pages.size == 30) Text(if (epub) "First 30 matching chapters" else "First 30 matching pages")
                         key(query) {
                             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                                 items(pages) { page ->
                                     Column(Modifier.fillMaxWidth().clickable {
-                                        select(page.path.toInt() - 1, query)
+                                        select(page, query)
                                     }.padding(12.dp)) {
-                                        Text(page.title, color = MaterialTheme.colorScheme.primary,
+                                        Text(highlight(page.title, query), color = MaterialTheme.colorScheme.primary,
                                             style = MaterialTheme.typography.labelLarge)
-                                        Text(highlight(page.matchText, query))
+                                        if (page.matchText.isNotBlank()) Text(highlight(page.matchText, query))
                                     }
                                 }
                             }

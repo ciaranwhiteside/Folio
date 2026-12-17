@@ -109,6 +109,17 @@ private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> U
         return
     }
     val index = list.indexOfFirst { it.first == page.path }.coerceAtLeast(0)
+    var finding by remember { mutableStateOf(false) }
+    var term by remember(page) { mutableStateOf(page.findPassage) }
+    var request by remember(page) { mutableIntStateOf(0) }
+    if (finding) DocumentSearch(file, term, { finding = false }) { hit, query ->
+        finding = false
+        val target = hit.copy(book = page.book, matchText = "", findPassage = query)
+        if (hit.path == list[index].first) {
+            term = query
+            request++
+        } else navigate(target)
+    }
     var show by remember { mutableStateOf(false) }
     fun open(i: Int) {
         show = false
@@ -130,12 +141,16 @@ private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> U
                 }
                 TextButton({ open(index + 1) }, enabled = index < list.lastIndex) { Text("Next") }
             }
-        DesktopArticle(
-            file,
-            page.copy(path = page.path.ifBlank { list.first().first }),
-            zoom,
-            navigate,
-        )
+        key(request) {
+            DesktopArticle(
+                file,
+                page.copy(path = page.path.ifBlank { list.first().first }, findPassage = term),
+                zoom,
+                navigate,
+            ) {
+                TextButton({ finding = true }) { Text("Find in book") }
+            }
+        }
     }
     if (show)
         AlertDialog(
@@ -197,10 +212,10 @@ internal fun PdfView(
             }
         }
     }
-    if (finding) PdfSearch(file, query, { finding = false }) { i, term ->
+    if (finding) DocumentSearch(file, query, { finding = false }) { hit, term ->
         finding = false
         query = term
-        index = i
+        index = hit.path.toInt() - 1
         textMode = true
     }
     Column(Modifier.fillMaxSize()) {

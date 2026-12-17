@@ -10,6 +10,8 @@ data class Page(
     val body: String = "",
     val anchor: String? = null,
     val matchText: String = "",
+    // Transient passage request, deliberately excluded from history and backup encoding.
+    val findPassage: String = "",
 )
 
 data class Book(

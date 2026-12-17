@@ -14,9 +14,14 @@ import folio.*
 import java.io.File
 import kotlinx.coroutines.*
 
+internal val LocalDesktopTracking = staticCompositionLocalOf<Boolean?> { null }
+
 @Composable
-internal fun DesktopArticle(file: File, page: Page, zoom: Int, navigate: (Page) -> Unit) {
-    key(file, page.book, page.path) { ArticleBody(file, page, zoom, navigate) }
+internal fun DesktopArticle(
+    file: File, page: Page, zoom: Int, navigate: (Page) -> Unit,
+    tools: @Composable () -> Unit = {},
+) {
+    key(file, page.book, page.path) { ArticleBody(file, page, zoom, navigate, tools) }
 }
 
 internal fun articlePositionKey(page: Page) =
@@ -30,7 +35,7 @@ internal fun restoreArticlePosition(raw: String?, size: Int): Pair<Int, Int> {
 }
 
 @Composable
-private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> Unit) {
+private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> Unit, tools: @Composable () -> Unit) {
     val content by
         produceState<List<ArticleBlock>?>(null, file, page.path) {
             value =
@@ -61,6 +66,7 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
     }
     if (blocks.isEmpty()) {
         Column(Modifier.padding(24.dp)) {
+            tools()
             Text("No readable text on this page.", style = MaterialTheme.typography.titleMedium)
             if (file.kind == "zim") {
                 Text("Browse the archive’s title index to open an article directly.")
@@ -71,7 +77,7 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
         return
     }
     val design = LocalReadingDesign.current
-    val tracking = Desktop.read("track") != "false"
+    val tracking = LocalDesktopTracking.current ?: (Desktop.read("track") != "false")
     val ref = remember { articlePositionKey(page) }
     val start =
         remember(ref) {
@@ -108,7 +114,8 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
         Modifier.fillMaxSize(),
         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
     ) {
-        DesktopOutline(blocks, state, find, { find = it }) {
+        DesktopOutline(blocks, state, find, { find = it }, page.findPassage) {
+            tools()
             if (file.kind == "zim") {
                 ArchiveIndex(file, page, navigate)
                 InteractiveButton(file, page)
@@ -150,6 +157,7 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
                                 "td" -> .15f
                                 else -> .19f
                             }
+                    val search = find
                     fun annotated(spans: List<ArticleSpan>) = buildAnnotatedString {
                         for (span in spans) {
                             val ref = span.link
@@ -181,8 +189,8 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
                                     append(span.text)
                                 }
                         }
-                        if (find.isNotBlank()) {
-                            val marked = highlight(toString(), find)
+                        if (search.isNotBlank()) {
+                            val marked = highlight(spans.joinToString("") { it.text }, search)
                             for (range in marked.spanStyles) addStyle(
                                 range.item,
                                 range.start,
@@ -198,10 +206,11 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
                             zoom,
                             ::annotated,
                         )
-                    } else
+                    } else {
+                        val content = annotated(block.spans)
                         SelectionContainer {
                             Text(
-                                annotated(block.spans),
+                                content,
                                 modifier =
                                     if (heading) Modifier.semantics { heading() } else Modifier,
                                 fontFamily =
@@ -217,6 +226,7 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
                                 lineHeight = (size * if (heading) 1.22f else design.leading).sp,
                             )
                         }
+                    }
                 }
             }
         }
