@@ -44,6 +44,7 @@ data class Transfer(
     val seconds: Long? = null,
     val unmetered: Boolean = false,
     val retained: Long = 0,
+    val canChangeNetwork: Boolean = false,
     val total: Long = 0,
 )
 
@@ -57,9 +58,11 @@ interface Transfers {
 
     fun resume(id: String)
 
+    fun setUnmetered(id: String, required: Boolean) {}
+
     fun cancel(id: String)
 
-    fun enqueue(item: Listing, unmetered: Boolean)
+    suspend fun enqueue(item: Listing, unmetered: Boolean)
 
     fun available(): Long
 }

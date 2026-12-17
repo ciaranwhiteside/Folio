@@ -614,6 +614,8 @@ private fun EditionPicker(
     cover: String,
     close: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    var submitting by remember { mutableStateOf(false) }
     val space = remember(variants) { queue.available() }
     var b by remember(variants) { mutableStateOf(variants.first()) }
     var wifi by
@@ -772,11 +774,20 @@ private fun EditionPicker(
             }
             Button(
                 {
-                    queue.enqueue(b, wifi)
-                    close()
+                    if (!submitting) {
+                        submitting = true
+                        scope.launch {
+                            try {
+                                queue.enqueue(b, wifi)
+                                close()
+                            } finally {
+                                submitting = false
+                            }
+                        }
+                    }
                 },
                 Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                enabled = fits && !have,
+                enabled = fits && !have && !submitting,
             ) {
                 Icon(if (have) Icons.Outlined.CheckCircle else Icons.Outlined.Download, null)
                 Spacer(Modifier.width(10.dp))

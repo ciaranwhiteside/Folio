@@ -1,5 +1,18 @@
 # Folio Android release checks
 
+## Metered queue verification
+
+Use an empty disposable Android emulator with debug and test APKs installed. Allow notifications for this test app. In airplane mode with no active network run QueueNetworkTest with the offline phase. After the process exits, confirm both entries are present in queue.xml. Reconnect using a validated metered network with Wi-Fi off, then run the metered phase. This downloads about 1 MB from the public catalog. If the catalog retires either test edition, update the fixture URLs first.
+
+```powershell
+adb shell am instrument -w -e queuePhase offline -e class io.folio.reader.QueueNetworkTest io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+adb shell run-as io.folio.reader cat shared_prefs/queue.xml
+# Reconnect the test device to the metered network before running the second phase.
+adb shell am instrument -w -e queuePhase metered -e class io.folio.reader.QueueNetworkTest io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Vulkan Docs must install while Leaflet Docs remains queued. The test pauses Leaflet, changes the network setting, resumes and verifies both titles in the library. The emulator test uses simulated cellular service and does not establish physical-device carrier behavior.
+
 ## Live catalog verification
 
 On a disposable Android emulator with an empty Folio profile and both debug APKs installed, run the two phases below against the same device. The first phase uses the public Kiwix catalog. The second requires no active network and uses the saved listings. The commands assume a single connected test emulator.

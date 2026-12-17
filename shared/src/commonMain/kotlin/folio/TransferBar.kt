@@ -4,12 +4,14 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,7 +151,10 @@ internal fun DownloadCenter(
                             }
                         }
                     val subtitle =
-                        listOf(detail, if (t.unmetered) "Unmetered only" else "")
+                        listOf(
+                                detail,
+                                if (t.unmetered && !t.canChangeNetwork) "Unmetered only" else "",
+                            )
                             .filter { it.isNotBlank() }
                             .joinToString(" · ")
                     if (subtitle.isNotEmpty())
@@ -177,6 +182,27 @@ internal fun DownloadCenter(
                                 (t.seconds?.let { " · ${remaining(it)} left" } ?: ""),
                             color = colors.primary,
                         )
+                    if (t.canChangeNetwork && t.paused) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .toggleable(t.unmetered, role = Role.Switch) {
+                                    queue.setUnmetered(t.id, it)
+                                }
+                                .heightIn(min = 52.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text("Unmetered only", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    if (t.unmetered) "Wait for an unmetered connection"
+                                    else "May use mobile data when resumed",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                            Switch(t.unmetered, null)
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Button({ if (t.paused) queue.resume(t.id) else queue.pause(t.id) }) {
                             Icon(

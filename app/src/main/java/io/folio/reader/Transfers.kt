@@ -60,6 +60,13 @@ internal data class Ticket(
     }
 }
 
+// WorkManager can start any eligible lane. The disk gate still serializes file work.
+internal fun Collection<Ticket>.eligibleHeads() =
+    asSequence()
+        .filter { it.reason.isEmpty() }
+        .distinctBy { if (it.remote) it.wifi else null }
+        .toList()
+
 class TransferQueue(private val app: Application, private val library: Library) : Transfers {
     private val manager by lazy { WorkManager.getInstance(app) }
     private val prefs = app.getSharedPreferences("queue", 0)
@@ -104,6 +111,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
                         t.label,
                         t.reason.ifEmpty { if (t.wifi) "Queued · Unmetered only" else "Queued" },
                         paused = t.reason.isNotEmpty(),
+                        canChangeNetwork = t.remote && t.reason.isNotEmpty(),
                         unmetered = t.wifi,
                         retained = partial[t.id] ?: 0,
                         total = t.bytes,
@@ -111,35 +119,42 @@ class TransferQueue(private val app: Application, private val library: Library) 
             }
     }
 
-    // One network transfer and one import may be scheduled. The disk gate serializes publication.
     private fun schedule() {
-        entries.values
-            .filter { it.reason.isEmpty() }
-            .distinctBy { it.remote }
-            .forEach { t ->
-                val request =
-                    OneTimeWorkRequestBuilder<TransferWorker>()
-                        .setInputData(workDataOf("key" to t.id, "generation" to t.generation))
-                        .setConstraints(
-                            Constraints.Builder()
-                                .apply {
-                                    if (t.remote)
-                                        setRequiredNetworkType(
-                                            if (t.wifi) NetworkType.UNMETERED
-                                            else NetworkType.CONNECTED
-                                        )
-                                }
-                                .build()
-                        )
-                        .build()
-                manager.enqueueUniqueWork(t.id, ExistingWorkPolicy.KEEP, request)
-            }
+        entries.values.eligibleHeads().forEach { t ->
+            val request =
+                OneTimeWorkRequestBuilder<TransferWorker>()
+                    .setInputData(workDataOf("key" to t.id, "generation" to t.generation))
+                    .setConstraints(
+                        Constraints.Builder()
+                            .apply {
+                                if (t.remote)
+                                    setRequiredNetworkType(
+                                        if (t.wifi) NetworkType.UNMETERED else NetworkType.CONNECTED
+                                    )
+                            }
+                            .build()
+                    )
+                    .build()
+            manager.enqueueUniqueWork(t.id, ExistingWorkPolicy.KEEP, request)
+        }
     }
+
+    // The KTX edit helper discards commit's Boolean. Check it before acknowledging a new ticket.
+    @android.annotation.SuppressLint("UseKtx")
+    private fun persistNew(t: Ticket) = prefs.edit().putString(t.id, t.encode()).commit()
 
     @Synchronized
     private fun save(t: Ticket) {
+        // New tickets must survive process teardown as soon as enqueue returns.
+        if (t.id !in entries) {
+            if (!persistNew(t)) {
+                prefs.edit { remove(t.id) }
+                library.notice.value =
+                    "Could not save transfer. Check available space and try again."
+                return
+            }
+        } else prefs.edit { putString(t.id, t.encode()) }
         entries[t.id] = t
-        prefs.edit { putString(t.id, t.encode()) }
         running.remove(t.id)
         refresh()
         schedule()
@@ -182,8 +197,11 @@ class TransferQueue(private val app: Application, private val library: Library) 
         if (entries[t.id] == t) save(t.copy(reason = reason, generation = t.generation + 1))
     }
 
+    override suspend fun enqueue(item: Listing, unmetered: Boolean) =
+        withContext(Dispatchers.IO) { addTicket(item, unmetered) }
+
     @Synchronized
-    override fun enqueue(item: Listing, unmetered: Boolean) {
+    private fun addTicket(item: Listing, unmetered: Boolean) {
         if (entries.values.any { it.source == item.url }) {
             library.notice.value = "Already in transfers"
             return
@@ -205,7 +223,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
-            enqueue(Listing("Local ZIM", uri.toString(), 0, ""), false)
+            io.launch { enqueue(Listing("Local ZIM", uri.toString(), 0, ""), false) }
         } catch (e: SecurityException) {
             library.notice.value = "Select a local file using Android Files."
         }
@@ -221,13 +239,19 @@ class TransferQueue(private val app: Application, private val library: Library) 
             gate.withLock {
                 val actual = stage(id).part.length()
                 synchronized(this@TransferQueue) {
-                    if (entries[id] == paused) {
+                    if (entries[id]?.generation == paused?.generation && id in entries) {
                         partial[id] = actual
                         refresh()
                     }
                 }
             }
         }
+    }
+
+    @Synchronized
+    override fun setUnmetered(id: String, required: Boolean) {
+        val t = entries[id] ?: return
+        if (t.remote && t.reason.isNotEmpty() && t.wifi != required) save(t.copy(wifi = required))
     }
 
     @Synchronized

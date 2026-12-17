@@ -51,7 +51,7 @@ internal class DesktopTransfers(private val dir: File) : Transfers {
             File(dir, java.util.UUID.nameUUIDFromBytes(id.encodeToByteArray()).toString() + ".part")
         )
 
-    override fun enqueue(item: Listing, unmetered: Boolean) {
+    override suspend fun enqueue(item: Listing, unmetered: Boolean) {
         dir.mkdirs()
         val id = item.url
         if (tasks.value.any { it.id == id }) return
