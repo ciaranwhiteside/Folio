@@ -6,6 +6,49 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class SearchStressTest {
+    @Test fun publishLateTitleWhileFinalFullTextStageIsWaiting() = runBlocking {
+        val books = List(6) { Book("$it", "Volume $it", "") }
+        val ready = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        withTimeout(4000) {
+            searchProgressively(books, "River", 10) { book, q, early ->
+                when (book.id) {
+                    "0" -> listOf(Page(book.id, "bank", "River bank"))
+                    "5" -> {
+                        ready.await()
+                        early(listOf(Page(book.id, "exact", q)))
+                        resume.await()
+                        emptyList()
+                    }
+                    else -> emptyList()
+                }
+            }.collect { batch ->
+                if (batch.scanned >= 3) ready.complete(Unit)
+                if (batch.pages.firstOrNull()?.title == "River") resume.complete(Unit)
+            }
+        }
+        assertTrue(resume.isCompleted)
+    }
+
+    @Test fun browseQuotesAcrossLargeNotebook() {
+        val entries = List(20000) { i ->
+            Clip(Page("book$i", "path", "Title"), "Source $i",
+                "Private diary #research\n“Sea ice $i”\n“Sea ice $i”", available = i != 19999)
+        }
+        val first = quotePage(entries, "ICE sea", 0)
+        assertEquals(50, first.hits.size)
+        assertTrue(first.more)
+        assertEquals("Sea ice 50", quotePage(entries, "", 50).hits.first().second)
+        val last = quotePage(entries, "19999", 0)
+        assertFalse(last.more)
+        assertFalse(last.hits.single().first.available)
+        assertTrue(quotePage(entries, "private", 0).hits.isEmpty())
+        var checks = 0
+        assertFailsWith<CancellationException> {
+            quotePage(entries, "absent", 0) { if (++checks == 2) throw CancellationException() }
+        }
+    }
+
     @Test fun expandedTitlesArriveBeforeBodyAndGainExcerpts() = runBlocking {
         val book = Book("zim-1", "Climate", "")
         val page = Page(book.id, "Sea", "Sea ice")

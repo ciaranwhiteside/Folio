@@ -160,6 +160,77 @@ internal class PreparedNotebook(val entries: List<Clip>, checkpoint: () -> Unit 
     }
 }
 
+internal data class QuotePage(val hits: List<Pair<Clip, String>>, val more: Boolean)
+
+internal fun quotePage(entries: List<Clip>, query: String, offset: Int, check: () -> Unit = {}): QuotePage {
+    val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.distinct()
+    val hits = mutableListOf<Pair<Clip, String>>()
+    var skipped = 0
+    for ((i, clip) in entries.withIndex()) {
+        if (i % 64 == 0) check()
+        if ('“' !in clip.note) continue
+        for (quote in savedQuotes(clip.note)) {
+            if (!words.all { quote.contains(it, true) }) continue
+            if (skipped < offset) { skipped++; continue }
+            if (hits.size == 50) return QuotePage(hits, true)
+            hits.add(clip to quote)
+        }
+    }
+    return QuotePage(hits, false)
+}
+
+@Composable
+private fun SavedQuotes(rows: List<Clip>, supportsPdf: Boolean, close: () -> Unit, open: (Page) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var offset by remember(query) { mutableIntStateOf(0) }
+    val page = notebookWork(rows.size, rows, query, offset) { quotePage(rows, query, offset, it) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Saved quotes") },
+        text = {
+            Column {
+                SearchBox(query, { query = it.take(200) }, Modifier.fillMaxWidth(), hint = "Search quote text")
+                if (page == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else if (page.hits.isEmpty()) Text(
+                    if (query.isBlank()) "No standalone quotations in these notes." else "No matching quotes",
+                    Modifier.padding(vertical = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                else key(query, offset) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp)) {
+                        items(page.hits) { (clip, quote) ->
+                            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                    Text(clip.displayTitle, style = MaterialTheme.typography.titleSmall)
+                                    Text(clip.source, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    androidx.compose.foundation.text.selection.SelectionContainer {
+                                        Text(quote, Modifier.padding(vertical = 8.dp), fontFamily = LocalDisplay.current,
+                                            style = MaterialTheme.typography.bodyLarge)
+                                    }
+                                    if (clip.available) {
+                                        val find = clip.canFindQuote(supportsPdf)
+                                        TextButton({
+                                            close()
+                                            open(if (find) clip.page.copy(findPassage = quote) else clip.page)
+                                        }) { Text(if (find) "Find in source" else "Open source") }
+                                    } else Text("Source unavailable", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(close) { Text("Close") } },
+        dismissButton = {
+            Row {
+                if (offset > 0) TextButton({ offset -= 50 }) { Text("Previous") }
+                if (page?.more == true) TextButton({ offset += 50 }) { Text("Next") }
+            }
+        },
+    )
+}
+
 // A fresh state per request keeps a previous query's results out of the export action.
 @Composable
 private fun <T : Any> notebookWork(size: Int, vararg keys: Any?, work: (() -> Unit) -> T): T? {
@@ -248,6 +319,9 @@ internal fun Notebook(
     val matches = if (search.empty && selected.isEmpty()) entries
         else notebookWork(entries.size, notebook, search, selected) { notebook.results(search, selected, it) }
     val rows = matches.orEmpty()
+    var browsingQuotes by remember(notebook, query, filter) { mutableStateOf(false) }
+    if (browsingQuotes && matches != null)
+        SavedQuotes(rows, platform.supportsPdfSearch, { browsingQuotes = false }, open)
     val snapshot = selection
     if (snapshot != null && save != null) {
         var guideTitle by remember { mutableStateOf("") }
@@ -418,7 +492,7 @@ internal fun Notebook(
                         }
                     }
                 }
-            if (save != null && rows.isNotEmpty()) {
+            if (!history && rows.isNotEmpty() && (save != null || "notes" in labels)) {
                 item(key = "export") {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -430,7 +504,10 @@ internal fun Notebook(
                             style = MaterialTheme.typography.labelLarge,
                             color = c.onSurfaceVariant,
                         )
-                        TextButton({ selection = rows }, Modifier.heightIn(min = 48.dp)) {
+                        if ("notes" in labels) TextButton({ browsingQuotes = true }, Modifier.heightIn(min = 48.dp)) {
+                            Text("Quotes")
+                        }
+                        if (save != null) TextButton({ selection = rows }, Modifier.heightIn(min = 48.dp)) {
                             Icon(Icons.Outlined.FileDownload, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Export")

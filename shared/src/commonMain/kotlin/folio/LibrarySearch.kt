@@ -247,6 +247,7 @@ internal fun searchSources(
                     val step = if (scanned < 256) 16 else 256
                     if (
                         firstHit ||
+                            (!found.complete && (count - found.pages.size < limit || books.size - scanned <= 3)) ||
                             scanned <= 3 ||
                             (found.complete && scanned % step == 0) ||
                             done ||

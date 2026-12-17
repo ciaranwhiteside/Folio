@@ -291,6 +291,23 @@ class OutlineTest {
         try {
             with(ReaderControls(scene)) {
                 await("Find a quote · 2")
+                click("Quotes")
+                await("Saved quotes")
+                fun searchQuote(text: String) {
+                    val fields = scene.semanticsOwners.flatMap { nodes(it.unmergedRootSemanticsNode) }
+                        .filter { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) }
+                    assertTrue(fields.last().config[androidx.compose.ui.semantics.SemanticsActions.SetText]
+                        .action!!(androidx.compose.ui.text.AnnotatedString(text)))
+                }
+                searchQuote("Private")
+                await("No matching quotes")
+                searchQuote("SEA ice")
+                await("Ice at sea")
+                click("Find in source")
+                await("1 / 1")
+                click("Clear highlights")
+                click("Back")
+                await("Find a quote · 2")
                 // Allow the initial Saved layout to place the button before sending pointer events.
                 scene.render().close()
                 click("Find a quote · 2")
