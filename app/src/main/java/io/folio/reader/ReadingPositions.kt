@@ -33,6 +33,10 @@ internal class ReadingPositions(
         if (active()) positions.getInt(key, 0) else 0
     }
 
+    fun restoreChapter(key: String) = synchronized(generations) {
+        if (active()) positions.getString("chapter:$key", null).orEmpty() else ""
+    }
+
     fun guideSaver(key: String): ((String) -> Unit)? {
         if (session == null) return null
         return { value ->
@@ -42,10 +46,11 @@ internal class ReadingPositions(
         }
     }
 
-    fun save(key: String, y: Int, range: Int = 0) = synchronized(generations) {
+    fun save(key: String, y: Int, range: Int = 0, chapter: String? = null) = synchronized(generations) {
         if (active())
             positions.edit {
                 putInt(key, y)
+                if (chapter != null) putString("chapter:$key", chapter)
                 if (range > 0)
                     putInt("progress:$key", (y.toLong() * 100 / range).toInt().coerceIn(0, 100))
             }
@@ -55,7 +60,7 @@ internal class ReadingPositions(
         readers.keys.removeAll { it.positions === positions && it.book == id }
         positions.edit {
             positions.all.keys
-                .filter { it.startsWith("$id:") || it.startsWith("progress:$id:") }
+                .filter { it.startsWith("$id:") || it.startsWith("progress:$id:") || it.startsWith("chapter:$id:") }
                 .forEach { remove(it) }
         }
     }

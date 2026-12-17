@@ -40,6 +40,21 @@ private fun ByteArray.readerUtf8(): ByteArray {
     return text.encodeToByteArray()
 }
 
+// Detached from the ZIP so desktop navigation can close the file after loading.
+internal class EpubContents(
+    val chapters: List<Pair<String, String>>,
+    private val aliases: Map<String, String>,
+) {
+    private val indices = chapters.indices.associateBy { chapters[it].first }
+
+    fun indexOf(path: String): Int = indices[path] ?: indices[aliases[path]] ?: -1
+
+    fun resume(requested: String, saved: String, legacyIndex: Int = 0): Int =
+        indexOf(requested).takeIf { it >= 0 }
+            ?: indexOf(saved).takeIf { it >= 0 }
+            ?: legacyIndex.coerceIn(chapters.indices)
+}
+
 // Resolve resources in the ZIP itself. No publisher-controlled path reaches the filesystem.
 internal class EpubSource private constructor(private val zip: ZipFile, probeHeadings: Boolean) : ArticleSource, Closeable {
     companion object {
@@ -76,6 +91,7 @@ internal class EpubSource private constructor(private val zip: ZipFile, probeHea
 
     private val chapterRedirects = mutableMapOf<String, String>()
     private val types = mutableMapOf<String, String>()
+    val contents: EpubContents
     val unavailableChapters: Int
     val chapters: List<Pair<String, String>>
     val title: String
@@ -143,6 +159,7 @@ internal class EpubSource private constructor(private val zip: ZipFile, probeHea
 
         // Memoize failures as well as successes to keep shared and cyclic fallback
         // chains linear in the number of manifest entries.
+        val aliases = mutableMapOf<String, String>()
         val resolved = mutableMapOf<String, String?>()
         fun readable(id: String): String? {
             if (id in resolved) return resolved[id]
@@ -165,7 +182,9 @@ internal class EpubSource private constructor(private val zip: ZipFile, probeHea
             for (key in visited) {
                 resolved[key] = result
                 val original = items[key] ?: continue
-                if (result != null && original != result && readerMime(types[original].orEmpty()) == "text/html") {
+                if (result == null || original == result) continue
+                aliases[original] = result
+                if (readerMime(types[original].orEmpty()) == "text/html") {
                     chapterRedirects[original] = result
                 }
             }
@@ -193,6 +212,7 @@ internal class EpubSource private constructor(private val zip: ZipFile, probeHea
         }
         unavailableChapters = unavailable.size
         require(chapters.isNotEmpty())
+        contents = EpubContents(chapters, aliases)
     }
 
     // Keep opening cost independent of total chapter length, including oversized ZIP entries.

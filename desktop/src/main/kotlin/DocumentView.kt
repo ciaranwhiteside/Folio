@@ -92,18 +92,19 @@ internal fun DocumentView(file: File, page: Page, zoom: Int, navigate: (Page) ->
 @Composable
 private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> Unit) {
     val chapters by
-        produceState<List<Pair<String, String>>?>(null, file) {
+        produceState<EpubContents?>(null, file) {
             value =
                 withContext(Dispatchers.IO) {
-                    runCatching { EpubSource.open(file).use { it.chapters } }
-                        .getOrDefault(emptyList())
+                    runCatching { EpubSource.open(file).use { it.contents } }
+                        .getOrDefault(EpubContents(emptyList(), emptyMap()))
                 }
         }
-    val list = chapters
-    if (list == null) {
+    val contents = chapters
+    if (contents == null) {
         LinearProgressIndicator()
         return
     }
+    val list = contents.chapters
     if (list.isEmpty()) {
         Text("This EPUB has no accessible chapters.", Modifier.padding(24.dp))
         return
@@ -115,9 +116,8 @@ private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> U
     val ref = remember(prefix) {
         "offset-epub-" + java.util.UUID.nameUUIDFromBytes(prefix.encodeToByteArray())
     }
-    val index = remember(list, page.path, session) {
-        val target = page.path.ifEmpty { session?.restore(ref).orEmpty() }
-        list.indexOfFirst { it.first == target }.coerceAtLeast(0)
+    val index = remember(contents, page.path, session) {
+        contents.resume(page.path, session?.restore(ref).orEmpty())
     }
     val chapter = list[index].first
     LaunchedEffect(session, tracking, chapter) {

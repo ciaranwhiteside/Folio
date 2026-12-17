@@ -793,6 +793,25 @@ class DocumentReaderTest {
             see("Cancel").click()
             press("Unsave")
             requireNotNull(device.wait(Until.findObject(By.desc("Save")), 5000))
+            if (!pdf) {
+                val positions = context.getSharedPreferences("positions", 0)
+                val key = "$id:document.epub:document"
+                Assert.assertEquals("34.xhtml", positions.getString("chapter:$key", null))
+                // Older builds only stored the zero-based chapter number.
+                positions.edit().remove("chapter:$key").putInt(key, 16).commit()
+                open(Page(id, "", book.title))
+                see("Aurora passage 17")
+                device.waitForIdle()
+                Assert.assertEquals("17.xhtml", positions.getString("chapter:$key", null))
+                // The stable path wins if a later import changes chapter numbering.
+                device.pressHome()
+                Assert.assertTrue(device.wait(Until.gone(By.textContains("Aurora passage 17")), 5000))
+                positions.edit().putInt(key, 4).commit()
+                open(Page(id, "", book.title))
+                see("Aurora passage 17")
+                device.waitForIdle()
+                Assert.assertEquals(16, positions.getInt(key, -1))
+            }
         } finally {
             val remaining = library.read("saved").orEmpty().decode(emptyList())
             if (remaining.any { it.book == id })

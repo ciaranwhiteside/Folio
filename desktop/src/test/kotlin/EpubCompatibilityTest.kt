@@ -136,6 +136,11 @@ class EpubCompatibilityTest {
                 val first = "My Book/text/Ice & sea.xhtml"
                 assertEquals(listOf("First", "Last"), epub.chapters.map { it.second })
                 assertEquals(first, epub.canonical(""))
+                assertEquals(0, epub.contents.resume("My Book/missing.xhtml", "My Book/text/end.xhtml"))
+                assertEquals(0, epub.contents.resume("", "My Book/cover.svg", 1))
+                assertEquals(1, epub.contents.resume("", "My Book/text/end.xhtml", 0))
+                assertEquals(1, epub.contents.resume("", "", 500))
+                assertEquals(-1, epub.contents.indexOf("unknown"))
                 assertEquals(first, epub.canonical("My Book/missing.xhtml"))
                 assertContains(epub.resource("My Book/missing.xhtml").second.decodeToString(), "Readable fallback")
             }

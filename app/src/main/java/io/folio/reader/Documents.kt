@@ -615,15 +615,17 @@ private fun EpubPages(
     message: (String) -> Unit,
 ) {
     val cache = remember(doc) { ArticleCache() }
-    var index by remember {
-        val requested = doc.chapters.indexOfFirst { it.first == page.path }
-        mutableIntStateOf(if (requested >= 0) requested else positions.restore(id).coerceIn(doc.chapters.indices))
+    var index by remember(doc, page.path) {
+        mutableIntStateOf(doc.contents.resume(page.path, positions.restoreChapter(id), positions.restore(id)))
     }
     var anchor by remember { mutableStateOf<String?>(null) }
     var lastQuery by remember(doc) { mutableStateOf(page.findPassage) }
     var passage by remember(doc) { mutableStateOf(page.findPassage) }
     var searchId by remember(doc) { mutableIntStateOf(0) }
     val chapter = doc.chapters[index]
+    LaunchedEffect(doc, index) {
+        positions.save(id, index, doc.chapters.lastIndex, chapter.first)
+    }
     ReportDocumentLocation(page, chapter.first, chapter.second)
     ReportDocumentText(doc, chapter.first, chapter.second) {
         withContext(Dispatchers.IO) {
@@ -635,7 +637,6 @@ private fun EpubPages(
         anchor = fragment
         passage = ""
         index = i
-        positions.save(id, i, doc.chapters.lastIndex)
     }
     Column(Modifier.fillMaxSize()) {
         if (!LocalReadingFocus.current)
@@ -650,7 +651,7 @@ private fun EpubPages(
             ) { select(it) }
         key(index, anchor, searchId) {
             val follow = referenceNavigation({ target ->
-                val i = doc.chapters.indexOfFirst { it.first == target.path.substringBefore('?') }
+                val i = doc.contents.indexOf(target.path.substringBefore('?'))
                 if (i < 0) message("This link is outside the book’s chapter list.")
                 else select(i, target.anchor)
             }) { path, fragment ->
