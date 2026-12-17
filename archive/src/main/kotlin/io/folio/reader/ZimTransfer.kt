@@ -46,7 +46,25 @@ internal fun https(url: String) =
         setRequestProperty("Accept-Encoding", "identity")
     }
 
-internal class Staging(val part: File) {
+private const val STORAGE_RESERVE = 16_000_000L
+
+internal class StorageShortfall(val missing: Long) :
+    IllegalStateException("Free at least ${(missing - 1) / 1_000_000 + 1} MB and retry")
+
+internal class Staging(
+    val part: File,
+    @Suppress("UsableSpace")
+    private val freeBytes: () -> Long = { part.absoluteFile.parentFile!!.usableSpace },
+) {
+    // Check the destination directory even when the partial file does not exist yet.
+    private fun requireSpace(remaining: Long, reclaimable: Long = 0) {
+        val free = freeBytes().coerceAtLeast(0)
+        val needed = (remaining - reclaimable).coerceAtLeast(0)
+        val deficit = needed - free
+        if (deficit > -STORAGE_RESERVE)
+            throw StorageShortfall(deficit.coerceAtMost(Long.MAX_VALUE - STORAGE_RESERVE) + STORAGE_RESERVE)
+    }
+
     private val validator = File(part.path + ".validator")
 
     fun clear() {
@@ -157,12 +175,12 @@ internal class Staging(val part: File) {
                         }
                         report(current, expected)
                         // The complete prefix matched. A new mirror may use a different validator.
-                        updateValidator(token)
+                        updateValidator(token, expected - current)
                         appendResponse(full, current, report)
                         return
                     }
                     currentCoroutineContext().ensureActive()
-                    updateValidator(token)
+                    updateValidator(token, length - current)
                     copyStream(full, false, report)
                     return
                 } finally {
@@ -174,7 +192,8 @@ internal class Staging(val part: File) {
         }
     }
 
-    private fun updateValidator(token: String?) {
+    private fun updateValidator(token: String?, remaining: Long) {
+        if (token != null) requireSpace(remaining.coerceAtLeast(0))
         validator.delete()
         if (token != null) validator.writeText(token)
     }
@@ -238,36 +257,44 @@ internal class Staging(val part: File) {
     }
 
     suspend fun copyStream(input: InputStream, append: Boolean, report: (Long, Long) -> Unit) {
-        val start = if (append) part.length() else 0
+        currentCoroutineContext().ensureActive()
+        val start = if (append) part.length() else 0L
+        val header = if (append) part.inputStream().use { it.readBytesExactly(80) }
+            else input.readBytesExactly(80)
+        val limit = zimLength(header)
+        if (start > limit) throw InvalidArchive("Unexpected data after archive")
+        // Check before truncating a previous attempt or consuming a large response.
+        requireSpace(limit - start, if (append) 0 else part.length())
         var total = start
-        var limit =
-            if (start >= 80) part.inputStream().use { zimLength(it.readBytesExactly(80)) } else 0L
         val buf = ByteArray(256 * 1024)
-        var nextCheck = 0L
-        FileOutputStream(part, append).use { out ->
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val n = input.read(buf)
-                if (n < 0) break
-                if (limit > 0 && n > limit - total)
-                    throw InvalidArchive("Unexpected data after archive")
-                out.write(buf, 0, n)
-                total += n
-                if (limit == 0L && total >= 80)
-                    limit = part.inputStream().use { zimLength(it.readBytesExactly(80)) }
-                if (total >= nextCheck) {
-                    // Require real free space, without evicting another app's cache to fit a ZIM.
-                    @Suppress("UsableSpace") val remaining = part.usableSpace
-                    check(remaining - 16_000_000 > limit - total) {
-                        "Not enough storage. Free space and retry."
-                    }
-                    nextCheck = total + 16_000_000
+        var checkedAt = start
+        try {
+            FileOutputStream(part, append).use { out ->
+                if (!append) {
+                    out.write(header)
+                    total += header.size
                 }
-                report(total, limit)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    if (n > limit - total) throw InvalidArchive("Unexpected data after archive")
+                    if (total - checkedAt >= STORAGE_RESERVE) {
+                        requireSpace(limit - total)
+                        checkedAt = total
+                    }
+                    out.write(buf, 0, n)
+                    total += n
+                    report(total, limit)
+                }
+                out.fd.sync()
             }
-            out.fd.sync()
+        } catch (e: IOException) {
+            // A concurrent writer can consume the reserve between samples.
+            if (e !is InvalidArchive) requireSpace((limit - part.length()).coerceAtLeast(0))
+            throw e
         }
-        if (limit == 0L || total != limit) throw EOFException("Incomplete archive")
+        if (total != limit) throw EOFException("Incomplete archive")
     }
 
     // One bounded pass checks the ZIM trailer and derives the same SHA-256 ID used by v0.1.

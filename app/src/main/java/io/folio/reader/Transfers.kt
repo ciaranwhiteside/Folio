@@ -413,7 +413,7 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                     queue.progress(t, "Waiting to resume")
                     throw e
                 } catch (e: Exception) {
-                    if (e is InvalidArchive || !t.remote) {
+                    if (e is InvalidArchive || (!t.remote && e !is StorageShortfall)) {
                         stage.clear()
                         queue.progress(t, "Stopping", done = 0)
                     }
@@ -427,6 +427,7 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                             when (e) {
                                 is InvalidArchive,
                                 is EditionUnavailable,
+                                is StorageShortfall,
                                 is EditionChanged -> e.message
                                 is IllegalStateException ->
                                     "Not enough space"
@@ -437,7 +438,8 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                                     else "Choose a complete local file"
                                 else -> "Cannot read this archive"
                             }
-                        if (t.remote) queue.progress(t, "Stopping", done = stage.part.length())
+                        if (t.remote || e is StorageShortfall)
+                            queue.progress(t, "Stopping", done = stage.part.length())
                         queue.fail(t, reason ?: "Transfer failed")
                         Result.failure()
                     }

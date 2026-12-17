@@ -12,6 +12,41 @@ class DesktopRecoveryTest {
         Listing("Climate", "https://example.invalid/climate.zim", source.length(), "")
 
     @Test
+    fun storagePauseSurvivesRestartAndFinishesWithoutLosingPrefix() = runBlocking<Unit> {
+        assumeTrue(source.isFile)
+        val dir = java.nio.file.Files.createTempDirectory("folio-pressure").toFile()
+        try {
+            val attempts = AtomicInteger()
+            val checkpoint = 310_000L
+            val first = DesktopTransfers(dir, { _, _ -> error("Premature registration") }) { stage, _, report ->
+                attempts.incrementAndGet()
+                source.inputStream().use { stage.part.writeBytes(it.readNBytes(checkpoint.toInt())) }
+                io.folio.reader.Staging(stage.part) { 0L }.copyLocal({ source.inputStream() }, report)
+            }
+            first.enqueue(item, false)
+            val paused = withTimeout(5000) { first.tasks.first { it.singleOrNull()?.paused == true }.single() }
+            assertEquals(1, attempts.get())
+            assertEquals(checkpoint, paused.retained)
+            assertTrue(paused.status.startsWith("Free at least "))
+            val progress = mutableListOf<Long>()
+            val installed = CompletableDeferred<File>()
+            val restarted = DesktopTransfers(dir, { file, _ -> installed.complete(file) }) { stage, _, report ->
+                stage.copyLocal({ source.inputStream() }) { done, size ->
+                    progress.add(done)
+                    report(done, size)
+                }
+            }
+            assertEquals(checkpoint, restarted.tasks.value.single().retained)
+            restarted.resume(item.url)
+            withTimeout(20000) { restarted.tasks.first { it.isEmpty() } }
+            assertEquals(checkpoint, progress.first())
+            assertEquals(source.length(), installed.await().length())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun completedPartialResumesWithLegacyOrNewRecord() =
         runBlocking<Unit> {
             assumeTrue(source.isFile)

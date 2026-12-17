@@ -181,6 +181,57 @@ class StagingTest {
     }
 
     @Test
+    fun lowSpaceKeepsLocalCheckpointAndResumesAfterFreeingSpace() {
+        val source = temp.newFile().apply { writeBytes(content) }
+        val prefix = content.copyOf(310_000)
+        val part = temp.newFile().apply { writeBytes(prefix) }
+        var free = 15_000_000L
+        val stage = Staging(part) { free }
+        val shortfall = assertThrows(StorageShortfall::class.java) {
+            runBlocking { stage.copyLocal({ source.inputStream() }) { _, _ -> } }
+        }
+        assertEquals(1_000_000L + content.size - prefix.size, shortfall.missing)
+        assertEquals("Free at least 2 MB and retry", shortfall.message)
+        assertArrayEquals(prefix, part.readBytes())
+        free += shortfall.missing
+        val progress = mutableListOf<Long>()
+        runBlocking { stage.copyLocal({ source.inputStream() }) { done, _ -> progress.add(done) } }
+        assertEquals(prefix.size.toLong(), progress.first())
+        assertArrayEquals(content, part.readBytes())
+    }
+
+    @Test
+    fun detectsPressureBeforeTruncatingOrReadingPastHeader() {
+        val part = temp.newFile().apply { writeBytes(content.copyOf(1234)) }
+        val input = content.inputStream()
+        assertThrows(StorageShortfall::class.java) {
+            runBlocking { Staging(part) { 0 }.copyStream(input, false) { _, _ -> } }
+        }
+        assertEquals(content.size - 80, input.available())
+        assertArrayEquals(content.copyOf(1234), part.readBytes())
+    }
+
+    @Test
+    fun concurrentStorageLossKeepsRemoteBytesInsteadOfRetryingNetwork() {
+        val file = temp.newFile()
+        var free = 20_000_000L
+        val stage = Staging(file) { free }
+        assertThrows(StorageShortfall::class.java) {
+            runBlocking {
+                stage.fetchFrom({ Reply(200, content) }) { _, _ ->
+                    free = 0
+                    throw IOException("No space left on device")
+                }
+            }
+        }
+        assertTrue(file.length() in 81L until content.size.toLong())
+        assertArrayEquals(content.copyOf(file.length().toInt()), file.readBytes())
+        free = 20_000_000L
+        runBlocking { stage.fetchFrom({ Reply(200, content) }) { _, _ -> } }
+        assertArrayEquals(content, file.readBytes())
+    }
+
+    @Test
     fun resumesAcrossBufferBoundary() {
         val file = stage()
         val boundary = 262_151

@@ -4,6 +4,8 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
+**In development** Large downloads and Android imports check the archive size against available storage before replacing partial data. If space runs low, the transfer shows how much to free, including a 16 MB reserve. Retry resumes compatible downloads and seekable local copies. Other document providers may restart from the beginning.
+
 **In development** If library search reports incomplete collections, Retry searches just those collections. Successful results stay available while Folio replaces partial matches and updates the ranking. Changing the query or scope starts a fresh search.
 
 **In development** Open Contents → Key passages in an article or EPUB chapter. Folio selects up to five excerpts locally using repeated vocabulary and section diversity. Desktop jumps to the source paragraph. Android searches the rendered page for the opening phrase, which can repeat or differ from the extracted text. The selection can omit important context. Choose Add to note to review the quoted passage alongside any existing note. Save note commits the draft. Repeated excerpts open the existing note. If a quote would exceed 4,000 characters, shorten the note first. Analysis stops after 1,500 candidate paragraphs or roughly 600,000 sampled characters.
