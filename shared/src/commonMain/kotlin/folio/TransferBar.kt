@@ -77,13 +77,8 @@ internal fun DownloadCenter(
     val tasks by queue.tasks.collectAsState()
     val colors = MaterialTheme.colorScheme
     var remove by remember { mutableStateOf<Transfer?>(null) }
-    val free by
-        produceState<Long?>(null, queue, tasks.size) {
-            while (true) {
-                value = withContext(Dispatchers.Default) { queue.available() }
-                delay(5000)
-            }
-        }
+    val space = rememberDownloadSpace(queue)
+    val free = space?.free
     val local =
         remember(archives) {
             archives.asSequence().filterNot { it.id.startsWith("link-") }.take(8).toList()
@@ -105,6 +100,17 @@ internal fun DownloadCenter(
                     Spacer(Modifier.width(6.dp))
                     Text("Explore")
                 }
+            }
+        }
+        if (space != null && space.summary.isNotEmpty()) item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(space.summary, style = MaterialTheme.typography.bodyMedium)
+                if (space.overBudget)
+                    Text("Low storage. Pause a download or free up space.",
+                        color = colors.error, style = MaterialTheme.typography.labelLarge)
+                else if (space.active > 0)
+                    Text("About ${space.available.sizeLabel()} free after active downloads",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
         if (tasks.isEmpty())

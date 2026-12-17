@@ -616,7 +616,9 @@ private fun EditionPicker(
 ) {
     val scope = rememberCoroutineScope()
     var submitting by remember { mutableStateOf(false) }
-    val space = remember(variants) { queue.available() }
+    var refreshSpace by remember { mutableIntStateOf(0) }
+    val budget = key(refreshSpace) { rememberDownloadSpace(queue) }
+    val space = budget?.available ?: 0L
     var b by remember(variants) { mutableStateOf(variants.first()) }
     var wifi by
         remember(b) { mutableStateOf(queue.supportsMeteredControl && b.bytes > 100_000_000) }
@@ -747,6 +749,9 @@ private fun EditionPicker(
                         "Downloads a separate copy. Your existing edition, notes and bookmarks stay in place.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                if (!have && budget != null && budget.summary.isNotEmpty())
+                    Text(budget.summary, style = MaterialTheme.typography.bodySmall,
+                        color = palette.onSurfaceVariant)
                 if (!have && b.bytes > 0 && space > 0)
                     LinearProgressIndicator(
                         { (b.bytes.toFloat() / space).coerceIn(0f, 1f) },
@@ -757,11 +762,21 @@ private fun EditionPicker(
                     when {
                         have -> "This edition is already saved on this device."
                         b.bytes <= 0 -> "Download size unavailable"
+                        budget == null -> "Checking storage…"
+                        !fits && budget.active > 0 -> "Not enough storage · ${space.sizeLabel()} available after active downloads"
                         !fits -> "Not enough storage · " + space.sizeLabel() + " free"
                         else -> "About " + (space - b.bytes).sizeLabel() + " free after download"
                     },
-                    color = if (have || fits) palette.onSurfaceVariant else palette.error,
+                    color = if (have || fits || budget == null) palette.onSurfaceVariant else palette.error,
                 )
+                if (!have && !fits && budget != null && !submitting) {
+                    val smaller = variants.filter { it.fits(space) && !installed.installed(it) }
+                        .minByOrNull { it.bytes }
+                    if (smaller != null)
+                        OutlinedButton({ b = smaller }, Modifier.fillMaxWidth()) {
+                            Text("Select smaller edition · ${smaller.amount()}")
+                        }
+                }
                 if (!have && queue.supportsMeteredControl)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Unmetered network only", Modifier.weight(1f))
@@ -776,10 +791,14 @@ private fun EditionPicker(
                 {
                     if (!submitting) {
                         submitting = true
+                        val edition = b
+                        val unmetered = wifi
                         scope.launch {
                             try {
-                                queue.enqueue(b, wifi)
-                                close()
+                                if (edition.fits(queue.readSpace().available)) {
+                                    queue.enqueue(edition, unmetered)
+                                    close()
+                                } else refreshSpace++
                             } finally {
                                 submitting = false
                             }

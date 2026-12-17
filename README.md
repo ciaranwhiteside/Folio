@@ -6,7 +6,9 @@ Maps support the library by displaying downloaded regions and helping readers lo
 
 Run `./gradlew :desktop:liveResume` to check live download recovery against two public Kiwix archive editions. The task interrupts each transfer twice, reports HTTP ranges, checks both ZIM trailers and pinned SHA-256 hashes, and removes its temporary files. The regular test suite stays offline.
 
-**In development** Resumed ZIM downloads reject inconsistent range lengths. If a mirror sends excess data, Folio rolls back that response and retries from the previous partial file on Android and desktop.
+**In development** Explore estimates remaining storage after active downloads and checks again before queuing an edition. When space is tight, the edition picker offers a smaller available edition if one fits. Downloads shows pending bytes and warns when space is low. Paused transfers and unknown sizes are listed separately and excluded from projections. Estimates do not reserve disk space.
+
+Resumed ZIM downloads reject inconsistent range lengths. If a mirror sends excess data, Folio rolls back that response and retries from the previous partial file on Android and desktop.
 
 In Saved, filter the pages you want and choose Export. Notebook (Markdown) includes private notes. References (RIS) writes one section record per saved page with its title and collection name. Notes, tags, archive paths and search terms are omitted. Review and supply missing details such as author and publication date before citing.
 

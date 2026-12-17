@@ -4,6 +4,30 @@ import kotlin.test.*
 
 class CatalogTest {
     @Test
+    fun storageBudgetCountsOnlyOutstandingActiveBytes() {
+        val active = Transfer("a", "Atlas", "Queued", total = 100_000_000, retained = 70_000_000)
+        val paused = active.copy(id = "b", paused = true)
+        val done = active.copy(id = "c", retained = 101_000_000)
+        val unknown = active.copy(id = "d", total = 0)
+        val space = downloadSpace(50_000_000, listOf(active, paused, done, unknown))
+        assertEquals(20_000_000L, space.available)
+        assertEquals(30_000_000L, space.paused)
+        assertEquals(1, space.unknown)
+        assertFalse(mini.fits(space.available))
+        assertTrue(mini.fits(downloadSpace(50_000_001, listOf(active)).available))
+        assertTrue(downloadSpace(50_000_000, listOf(active, paused.copy(paused = false))).overBudget)
+        assertFalse(downloadSpace(50_000_000, listOf(paused)).overBudget)
+    }
+
+    @Test
+    fun oversizedQueueCannotWrapBackToPositiveSpace() {
+        val huge = Transfer("a", "Atlas", "Queued", total = Long.MAX_VALUE)
+        val space = downloadSpace(Long.MAX_VALUE, listOf(huge, huge.copy(id = "b")))
+        assertEquals(0L, space.available)
+        assertTrue(space.overBudget)
+    }
+
+    @Test
     fun downloadedEditions() {
         fun item(file: String) = Listing("Same title", "https://mirror.invalid/$file.zim", 123, "")
         val index =
