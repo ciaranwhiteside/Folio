@@ -24,7 +24,10 @@ internal data class Scan(
         get() = position == total && total > 0
 }
 
-internal class SearchIndex(private val folder: File) {
+internal class SearchIndex(
+    private val folder: File,
+    val available: () -> Long = { (if (folder.isDirectory) folder else folder.absoluteFile.parentFile).usableSpace },
+) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val slot = Semaphore(1)
     private val jobs = ConcurrentHashMap<String, Job>()
@@ -34,7 +37,7 @@ internal class SearchIndex(private val folder: File) {
     fun updates(book: Book) = states.map { it[book.id] }
         .distinctUntilChanged().drop(1).filter { it != null && !it.active }.map { Unit }
 
-    private fun db(book: Book): File {
+    fun db(book: Book): File {
         require(book.id.matches(Regex("zim-[0-9a-f]{32}")))
         return File(folder, book.id + ".sqlite")
     }
@@ -77,7 +80,8 @@ internal class SearchIndex(private val folder: File) {
                 } catch (e: Exception) {
                     update(
                         inspect(file, book)
-                            .copy(problem = "Index paused. Check disk space and archive access.")
+                            .copy(problem = if (e is IndexSpaceLow) e.message.orEmpty()
+                                else "Index paused. Check disk space and archive access.")
                     )
                     return@launch
                 } finally {
@@ -107,6 +111,7 @@ internal class SearchIndex(private val folder: File) {
     }
 
     suspend fun build(file: File, book: Book, report: (Scan) -> Unit = {}) {
+        checkIndexSpace(available())
         folder.mkdirs()
         val fingerprint = stamp(file)
         val target = db(book)
@@ -133,9 +138,8 @@ internal class SearchIndex(private val folder: File) {
                         .use { save ->
                             while (!scan.done) {
                                 currentCoroutineContext().ensureActive()
-                                check(
-                                    folder.usableSpace > 256_000_000 && fingerprint == stamp(file)
-                                )
+                                checkIndexSpace(available())
+                                check(fingerprint == stamp(file))
                                 val end = minOf(scan.total, scan.position + 128)
                                 var count = scan.articles
                                 var errors = scan.skipped
@@ -251,11 +255,11 @@ internal fun IndexPanel(index: SearchIndex, file: File, book: Book, search: Bool
                             s.problem.isNotEmpty() -> s.problem
                             search && s.active -> "${s.articles} articles indexed · Results refresh when indexing stops"
                             search && s.position > 0 -> "Paused · ${s.articles} articles indexed"
-                            search -> "Build a local index to search inside articles. Uses extra disk space."
+                            search -> "Search inside articles. The index can be larger than the archive."
                             s.active || s.done || s.position > 0 ->
                                 "${s.articles} articles · ${if(s.done)"Ready" else if(s.active)"Indexing" else "Paused"}" +
                                     if (s.skipped > 0) " · ${s.skipped} skipped" else ""
-                            else -> "Find words inside articles. Uses additional disk space."
+                            else -> "Search inside articles. The index can be larger than the archive."
                         },
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -277,8 +281,9 @@ internal fun IndexPanel(index: SearchIndex, file: File, book: Book, search: Bool
                     )
                 }
             }
+            IndexSpaceLabel(index.db(book), s.active, s.done, index.available)
             if (!s.done && s.total > 0) {
-                LinearProgressIndicator({ s.position.toFloat() / s.total }, Modifier.fillMaxWidth())
+                LinearProgressIndicator({ s.position.toFloat() / s.total }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
                 if (!search && !s.active) TextButton({ confirm = true }) { Text("Discard partial index") }
             }
         }

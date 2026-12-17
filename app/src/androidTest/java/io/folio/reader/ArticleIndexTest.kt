@@ -9,6 +9,39 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ArticleIndexTest {
+    @Test fun storagePressure() = runBlocking<Unit> {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("indexSpace") == "yes")
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = ctx.filesDir.resolve("archives/noindex91.zim")
+        val folder = ctx.noBackupFilesDir.resolve("space-test")
+        val book = Book("noindex91", "Climate", "")
+        suspend fun runWith(space: () -> Long): IndexProgress {
+            val index = ArticleIndex(folder, space) { LocalZim(file) }
+            index.start(book)
+            return withTimeout(90000) {
+                index.states.mapNotNull { it[book.id] }.first { !it.active }
+            }
+        }
+        val reader = ArticleIndex(folder) { LocalZim(file) }
+        assertFalse(reader.exists(book))
+        val blocked = runWith { INDEX_RESERVE }
+        assertTrue(blocked.problem.contains("1 MB"))
+        assertFalse(reader.exists(book))
+        var samples = 0
+        val paused = runWith { if (++samples < 14) 1_000_000_000L else 250_000_000L }
+        assertTrue(paused.problem.contains("7 MB"))
+        assertTrue(paused.cursor > 0 && !paused.done)
+        assertEquals(paused.cursor, reader.inspect(book).cursor)
+        assertTrue(indexFootprint(reader.file(book)) > 0)
+        val resumed = runWith { 1_000_000_000L }
+        assertTrue(resumed.done)
+        assertEquals(3701, resumed.articles)
+        assertTrue(reader.search(book, "greenhouse gases", 20).isNotEmpty())
+        reader.remove(book)
+        withTimeout(10000) { reader.states.first { it[book.id] == IndexProgress() } }
+        assertEquals(0L, indexFootprint(reader.file(book)))
+    }
+
     @Test fun fullIndex() = runBlocking<Unit> {
         assumeTrue(InstrumentationRegistry.getArguments().getString("fullIndex") == "yes")
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext

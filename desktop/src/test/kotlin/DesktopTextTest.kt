@@ -43,7 +43,15 @@ class DesktopTextTest {
         val article = LocalZim(file).use { it.search("Climate change").first() }
         val phrase = "Future global temperatures"
         val request = article.copy(matchText = "… $phrase …").openSearchResult(phrase)
-        val scene = ImageComposeScene(width = 900, height = 720, density = Density(1f)) {
+        // Serialize the asynchronous article load and initial scroll with frame rendering.
+        val events = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
+        val dispatcher = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+                events.add(block)
+            }
+        }
+        val scene = ImageComposeScene(width = 900, height = 720, density = Density(1f),
+            coroutineContext = dispatcher) {
             MaterialTheme {
                 androidx.compose.runtime.CompositionLocalProvider(LocalDesktopTracking provides false) {
                     Surface { DesktopArticle(file, request, 100, {}) }
@@ -51,7 +59,7 @@ class DesktopTextTest {
             }
         }
         try {
-            with(ReaderControls(scene)) {
+            with(ReaderControls(scene) { while (true) (events.poll() ?: break).run() }) {
                 await("Clear highlights")
                 await(phrase, heading = true)
                 click("Clear highlights")

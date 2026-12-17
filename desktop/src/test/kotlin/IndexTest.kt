@@ -11,6 +11,38 @@ import kotlinx.coroutines.*
 
 class IndexTest {
     @Test
+    fun storagePressurePreservesCommittedRows() = runBlocking<Unit> {
+        val file = File("../build/climate.zim")
+        org.junit.Assume.assumeTrue(file.isFile)
+        val book = describeFile(file)
+        val folder = java.nio.file.Files.createTempDirectory("folio-space").toFile()
+        var free = INDEX_RESERVE
+        val index = SearchIndex(folder) { free }
+        try {
+            val failure = assertFailsWith<IndexSpaceLow> { index.build(file, book) }
+            assertContains(failure.message.orEmpty(), "1 MB")
+            assertFalse(index.db(book).exists())
+            free = 1000000000L
+            var last = Scan()
+            assertFailsWith<IndexSpaceLow> {
+                index.build(file, book) {
+                    last = it
+                    if (it.articles >= 10) free = INDEX_RESERVE - 500000L
+                }
+            }
+            assertEquals(last, index.inspect(file, book))
+            assertFalse(last.done)
+            assertTrue(indexFootprint(index.db(book)) > 0)
+            free = 1000000000L
+            index.build(file, book)
+            assertEquals(3701, index.inspect(file, book).articles)
+        } finally {
+            folder.listFiles()?.forEach { it.delete() }
+            folder.delete()
+        }
+    }
+
+    @Test
     fun coverageControlsAndSearchRefresh() = runBlocking<Unit> {
         val file = File("../build/climate.zim")
         org.junit.Assume.assumeTrue(file.isFile)

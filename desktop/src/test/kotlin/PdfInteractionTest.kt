@@ -200,7 +200,7 @@ class PdfInteractionTest {
     }
 }
 
-internal class ReaderControls(private val scene: ImageComposeScene) {
+internal class ReaderControls(private val scene: ImageComposeScene, private val beforeFrame: () -> Unit = {}) {
     fun nodes(n: SemanticsNode): List<SemanticsNode> =
         listOf(n) + n.children.flatMap { nodes(it) }
     fun labels(n: SemanticsNode) =
@@ -209,6 +209,7 @@ internal class ReaderControls(private val scene: ImageComposeScene) {
     fun await(label: String, heading: Boolean = false): SemanticsNode {
         var all = emptyList<SemanticsNode>()
         repeat(150) {
+            beforeFrame()
             scene.render().close()
             all = scene.semanticsOwners.flatMap { nodes(it.unmergedRootSemanticsNode) }
             all.firstOrNull {

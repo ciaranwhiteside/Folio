@@ -19,7 +19,7 @@ import org.jsoup.Jsoup
 
 internal data class IndexProgress(
     val cursor: Int = 0, val total: Int = 0, val articles: Int = 0, val skipped: Int = 0,
-    val active: Boolean = false, val problem: String = "",
+    val active: Boolean = false, val problem: String = "", val lowSpace: Boolean = false,
 ) {
     val done get() = total > 0 && cursor == total
 }
@@ -28,6 +28,9 @@ internal data class IndexProgress(
 // corresponding articles commit together so interrupted batches can be replayed.
 internal class ArticleIndex(
     private val folder: File,
+    val available: () -> Long = {
+        android.os.StatFs((if (folder.isDirectory) folder else folder.parentFile!!).path).availableBytes
+    },
     private val open: (Book) -> LocalZim,
 ) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -36,7 +39,7 @@ internal class ArticleIndex(
     val states = MutableStateFlow<Map<String, IndexProgress>>(emptyMap())
     fun updates(book: Book) = states.map { it[book.id] }.distinctUntilChanged()
         .drop(1).filter { it != null && !it.active }.map { Unit }
-    private fun file(book: Book) = File(folder, "${UUID.nameUUIDFromBytes(book.id.toByteArray())}.db")
+    fun file(book: Book) = File(folder, "${UUID.nameUUIDFromBytes(book.id.toByteArray())}.db")
     fun bytes() = folder.listFiles().orEmpty().sumOf { it.length() }
     fun exists(book: Book) = file(book).isFile
     private fun read(book: Book) = SQLiteDatabase.openDatabase(
@@ -84,15 +87,19 @@ internal class ArticleIndex(
         jobs[book.id] = scope.launch(start = CoroutineStart.ATOMIC) {
             update(book, inspect(book).copy(active = true, problem = ""))
             var error = ""
+            var lowSpace = false
             try {
                 slot.withPermit { ensureActive(); build(book) }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: IndexSpaceLow) {
+                lowSpace = true
+                error = e.message.orEmpty()
             } catch (_: Exception) {
                 error = "Index paused. Check storage and archive access."
             } finally {
                 val disk = inspect(book)
-                update(book, disk.copy(problem = disk.problem.ifEmpty { error }))
+                update(book, disk.copy(problem = disk.problem.ifEmpty { error }, lowSpace = lowSpace))
             }
         }
     }
@@ -111,6 +118,7 @@ internal class ArticleIndex(
     }
 
     private suspend fun build(book: Book) {
+        checkIndexSpace(available())
         folder.mkdirs()
         open(book).use { zim ->
             SQLiteDatabase.openOrCreateDatabase(file(book), null).use { db ->
@@ -121,7 +129,7 @@ internal class ArticleIndex(
                 db.compileStatement("INSERT INTO pages VALUES(?,?,?)").use { insert ->
                     while (!scan.done) {
                         currentCoroutineContext().ensureActive()
-                        check(android.os.StatFs(folder.path).availableBytes > 256_000_000)
+                        checkIndexSpace(available())
                         // Parse without holding SQLite's writer lock. Cap both the number of
                         // entries and the retained text, even on archives with very large pages.
                         val rows = ArrayList<Triple<String, String, String>>(64)
@@ -191,18 +199,19 @@ internal fun ArticleIndexPanel(index: ArticleIndex, book: Book, embedded: suspen
                 else -> "Titles only"
             }, style = MaterialTheme.typography.titleMedium)
             Text(scan.problem.ifEmpty {
-                if (scan.total == 0) "Build a private index to search article text. Uses extra storage."
+                if (scan.total == 0) "Search inside articles. The index can be larger than the archive."
                 else "${scan.articles} articles indexed · ${scan.skipped} skipped"
             }, style = MaterialTheme.typography.bodySmall)
+            IndexSpaceLabel(index.file(book), scan.active, scan.done, index.available)
             if (scan.total > 0 && !scan.done)
-                LinearProgressIndicator({ scan.cursor.toFloat() / scan.total }, Modifier.fillMaxWidth())
+                LinearProgressIndicator({ scan.cursor.toFloat() / scan.total }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
             FlowRow {
                 if (scan.active) TextButton({ index.pause(book) }) { Text("Pause indexing") }
                 else {
                     if (!scan.done) TextButton({ index.start(book) }) {
                         Text(if (scan.cursor == 0) "Build index" else "Resume indexing")
                     }
-                    if (scan.total > 0 || scan.problem.isNotEmpty())
+                    if (scan.total > 0 || (scan.problem.isNotEmpty() && !scan.lowSpace))
                         TextButton({ confirm = true }) { Text("Remove index") }
                 }
             }

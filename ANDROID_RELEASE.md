@@ -29,6 +29,12 @@ foreach ($phase in 'pause','resume','remove') {
 }
 ```
 
+On the same disposable emulator, use the following test to simulate low storage without filling the device. It checks that a blocked build creates no database, a partial build keeps its checkpoint, and resuming indexes all 3,701 articles. It also checks the index footprint after removal.
+
+```powershell
+adb -s $Serial shell am instrument -w -e indexSpace yes -e class io.folio.reader.ArticleIndexTest#storagePressure io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 ## Preview upgrade
 
 On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.26 to 0.27 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first.
