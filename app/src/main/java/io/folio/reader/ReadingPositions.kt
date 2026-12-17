@@ -7,7 +7,7 @@ internal class ReadingPositions(
     private val prefs: SharedPreferences,
     private val positions: SharedPreferences,
 ) {
-    private val enabled
+    val enabled
         get() = prefs.getString("track", null) != "false"
 
     fun restore(key: String) = if (enabled) positions.getInt(key, 0) else 0

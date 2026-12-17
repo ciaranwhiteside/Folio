@@ -18,20 +18,75 @@ class OfflinePlayerTest {
         requireNotNull(device.wait(Until.findObject(selector), 8000)) { "Missing $selector" }
 
     @Test
-    fun pausedSpeedAndSeek() {
+    fun pausedSpeedAndSeek() = withPlayer(false) {
+        find(By.desc("Pause")).click()
+        find(By.desc("Play"))
+        val elapsed = find(By.textEndsWith(" / 1:00")).text
+        find(By.desc("Playback speed")).click()
+        find(By.text("1.5×")).click()
+        find(By.desc("Play"))
+        Thread.sleep(1200)
+        check(find(By.textEndsWith(" / 1:00")).text == elapsed)
+        find(By.desc("Forward 10 seconds")).click()
+        val seek = find(By.textStartsWith("0:1")).text
+        find(By.desc("Play")).click()
+        find(By.desc("Pause"))
+        check(device.wait(Until.gone(By.text(seek)), 3000))
+        find(By.text("1.5×"))
+        check(!device.hasObject(By.textContains("Speed unavailable")))
+    }
+
+    private val prefs = context.getSharedPreferences("media-test", 0)
+
+    @Test
+    fun playbackRecovery() {
+        val phase = InstrumentationRegistry.getArguments().getString("recoveryPhase")
+        org.junit.Assume.assumeTrue(phase != null)
+        if (phase == "save") {
+            prefs.edit().clear().putInt("pid", android.os.Process.myPid()).apply()
+            withPlayer(true) {
+                find(By.desc("Pause")).click()
+                repeat(3) { find(By.desc("Forward 10 seconds")).click() }
+                find(By.textStartsWith("0:3"))
+                find(By.desc("Play")).click()
+                find(By.desc("Pause"))
+                device.pressHome()
+                device.waitForIdle()
+                check(prefs.getInt("wav", 0) in 30000..39999)
+            }
+        } else {
+            check(prefs.getInt("pid", -1) != android.os.Process.myPid())
+            val saved = prefs.getInt("wav", 0)
+            check(saved in 30000..39999)
+            withPlayer(false) {
+                find(By.desc("Pause")).click()
+                find(By.textStartsWith("0:0"))
+                // Force the privacy setting to change before the old player disposes.
+                prefs.edit().putString("track", "true").apply()
+            }
+            run.waitForIdleSync()
+            check(prefs.getInt("wav", 0) == saved)
+            withPlayer(true) {
+                find(By.textStartsWith("0:3"))
+                find(By.desc("Pause")).click()
+                find(By.desc("Play"))
+            }
+        }
+    }
+
+    private fun withPlayer(tracking: Boolean, verify: () -> Unit) {
         val source = object : ArticleSource {
             override fun canonical(path: String) = path
             override fun mime(path: String) = "audio/wav"
             override fun resource(path: String) = mime(path) to
-                ByteBuffer.allocate(320044).order(ByteOrder.LITTLE_ENDIAN)
-                    .put("RIFF".toByteArray()).putInt(320036)
+                ByteBuffer.allocate(960044).order(ByteOrder.LITTLE_ENDIAN)
+                    .put("RIFF".toByteArray()).putInt(960036)
                     .put("WAVEfmt ".toByteArray()).putInt(16)
                     .putShort(1).putShort(1).putInt(8000).putInt(16000)
-                    .putShort(2).putShort(16).put("data".toByteArray()).putInt(320000)
+                    .putShort(2).putShort(16).put("data".toByteArray()).putInt(960000)
                     .array()
         }
-        val prefs = context.getSharedPreferences("media-test", 0)
-        prefs.edit().putString("track", "false").apply()
+        prefs.edit().putString("track", tracking.toString()).apply()
         val activity = run.startActivitySync(
             Intent(context, WorkspaceActivity::class.java).putExtra("tab", 2)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -44,21 +99,7 @@ class OfflinePlayerTest {
                     }
                 }
             }
-            find(By.desc("Pause")).click()
-            find(By.desc("Play"))
-            val elapsed = find(By.textEndsWith(" / 0:20")).text
-            find(By.desc("Playback speed")).click()
-            find(By.text("1.5×")).click()
-            find(By.desc("Play"))
-            Thread.sleep(1200)
-            check(find(By.textEndsWith(" / 0:20")).text == elapsed)
-            find(By.desc("Forward 10 seconds")).click()
-            val seek = find(By.textStartsWith("0:1")).text
-            find(By.desc("Play")).click()
-            find(By.desc("Pause"))
-            check(device.wait(Until.gone(By.text(seek)), 3000))
-            find(By.text("1.5×"))
-            check(!device.hasObject(By.textContains("Speed unavailable")))
+            verify()
         } finally {
             run.runOnMainSync { activity.finish() }
         }

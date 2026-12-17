@@ -22,8 +22,8 @@ foreach ($apk in 'debug/app-debug.apk','androidTest/debug/app-debug-androidTest.
     $installed = Invoke-TestAdb install "app/build/outputs/apk/$apk"
     if ($installed -notcontains 'Success') { throw "Install failed for $apk ($installed)" }
 }
-foreach ($test in 'StoragePlanningTest#recoverCombinedFilters','DocumentReaderTest#formattedEpubMatch','DocumentReaderTest#pdfPaging','OfflinePlayerTest#pausedSpeedAndSeek','NotebookFlowTest#exportSelectedCitations') {
-    $class, $method = $test.Split('#')
+foreach ($test in 'StoragePlanningTest#recoverCombinedFilters','DocumentReaderTest#formattedEpubMatch','DocumentReaderTest#pdfPaging','OfflinePlayerTest#pausedSpeedAndSeek','OfflinePlayerTest#playbackRecovery#save','OfflinePlayerTest#playbackRecovery#restore','NotebookFlowTest#exportSelectedCitations') {
+    $class, $method, $phase = $test.Split('#')
     $scale = switch ($class) {
         'StoragePlanningTest' { '2.0' }
         'NotebookFlowTest' { '1.0' }
@@ -34,8 +34,14 @@ foreach ($test in 'StoragePlanningTest#recoverCombinedFilters','DocumentReaderTe
     if ((Invoke-TestAdb shell settings get system font_scale) -ne $scale) { throw 'Text scale unavailable' }
     Write-Output "Running $test at $scale"
     $options = if ($method -eq 'exportSelectedCitations') { @('-e', 'exportCsl', 'yes') } else { @() }
+    $reportName = $method
+    if ($method -eq 'playbackRecovery') {
+        $options = @('-e', 'recoveryPhase', $phase)
+        $reportName = "$method-$phase"
+        $test = "$class#$method"
+    }
     $result = Invoke-TestAdb shell am instrument -w -r @options -e class "io.folio.reader.$test" io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
-    $result | Set-Content "$report/$method.txt"
+    $result | Set-Content "$report/$reportName.txt"
     $codes = @($result -match '^INSTRUMENTATION_STATUS_CODE:')
     if ($result -notcontains "INSTRUMENTATION_STATUS: test=$method" -or
         $codes -notcontains 'INSTRUMENTATION_STATUS_CODE: 1' -or

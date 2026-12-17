@@ -74,8 +74,10 @@ internal fun OfflinePlayer(
     var length by remember { mutableIntStateOf(1) }
     var dragging by remember { mutableStateOf(false) }
     var disposed by remember { mutableStateOf(false) }
+    // Disposal may run after the next session has re-enabled tracking.
+    val trackSession = remember(player) { positions.enabled }
     fun checkpoint() {
-        if (ready && !failed && !dragging)
+        if (trackSession && ready && !failed && !dragging)
             positions.save(positionKey, if (time >= length - 5000) 0 else time)
     }
     DisposableEffect(player) {
@@ -103,8 +105,11 @@ internal fun OfflinePlayer(
             if (!disposed) {
                 length = it.duration.coerceAtLeast(1)
                 ready = true
-                val last = positions.restore(positionKey)
-                if (last in 20000 until length - 5000) it.seekTo(last)
+                val last = if (trackSession) positions.restore(positionKey) else 0
+                if (last in 20000 until length - 5000) {
+                    time = last
+                    it.seekTo(last.toLong(), MediaPlayer.SEEK_CLOSEST)
+                }
                 if (!stopped) it.start()
             }
         }
