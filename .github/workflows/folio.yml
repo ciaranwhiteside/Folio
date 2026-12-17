@@ -51,6 +51,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android release toolchain
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0" "ndk;28.2.13676358"'
       - run: bash gradlew :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintRelease :app:assemblePreview :app:nativeInventory
       - name: Verify APK and bundle native libraries
         shell: pwsh

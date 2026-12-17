@@ -7,6 +7,8 @@ plugins {
     kotlin("plugin.compose")
 }
 android {
+    ndkVersion = "28.2.13676358"
+    buildToolsVersion = "37.0.0"
     namespace = "io.folio.reader"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {

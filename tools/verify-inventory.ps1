@@ -5,6 +5,13 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $build = "$PSScriptRoot/../app/build"
+$baseline = Get-Content -LiteralPath "$PSScriptRoot/../gradle/android-runtime.tsv"
+$actual = Get-Content -LiteralPath "$build/reports/release-inventory.tsv"
+$changes = Compare-Object -CaseSensitive $baseline $actual
+if ($changes) {
+    $changes | Format-Table -AutoSize | Out-String | Write-Warning
+    throw 'Android runtime dependencies changed. Review release-inventory.tsv against gradle/android-runtime.tsv before packaging.'
+}
 $merged = "$build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib"
 $stripped = "$build/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib"
 $expected = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
