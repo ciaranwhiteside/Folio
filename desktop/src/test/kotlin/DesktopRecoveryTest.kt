@@ -178,6 +178,37 @@ class DesktopRecoveryTest {
     }
 
     @Test
+    fun busyMirrorsLeaveSlotsForOtherDownloads() = runBlocking<Unit> {
+        assumeTrue(source.isFile)
+        val dir = java.nio.file.Files.createTempDirectory("folio-busy").toFile()
+        try {
+            val busy = AtomicInteger()
+            val gate = CompletableDeferred<Unit>()
+            val installed = CompletableDeferred<File>()
+            val queue = DesktopTransfers(dir, { file, _ -> installed.complete(file) }) { stage, id, report ->
+                if (id != item.url) {
+                    if (busy.incrementAndGet() == 2) gate.complete(Unit)
+                    gate.await()
+                    source.inputStream().use { stage.part.writeBytes(it.readNBytes(100000)) }
+                    throw io.folio.reader.MirrorBusy(180)
+                }
+                stage.copyLocal({ source.inputStream() }, report)
+            }
+            for (n in 1..2) queue.enqueue(item.copy(url = "https://example.invalid/$n.zim"), false)
+            withTimeout(5000) { gate.await() }
+            queue.enqueue(item, false)
+            assertEquals(source.length(), withTimeout(15000) { installed.await() }.length())
+            val paused = withTimeout(5000) {
+                queue.tasks.first { rows -> rows.size == 2 && rows.all { it.paused } }
+            }
+            assertEquals(2, busy.get())
+            assertTrue(paused.all { it.status.startsWith("Server busy") && it.retained == 100000L })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun storagePauseSurvivesRestartAndFinishesWithoutLosingPrefix() = runBlocking<Unit> {
         assumeTrue(source.isFile)
         val dir = java.nio.file.Files.createTempDirectory("folio-pressure").toFile()

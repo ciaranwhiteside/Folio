@@ -226,6 +226,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
             val request =
                 OneTimeWorkRequestBuilder<TransferWorker>()
                     .setInputData(workDataOf("key" to t.id, "generation" to t.generation))
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30L, java.util.concurrent.TimeUnit.SECONDS)
                     .setConstraints(
                         Constraints.Builder()
                             .apply {
@@ -561,14 +562,18 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                         queue.progress(t, "Stopping", done = 0)
                     }
                     if (
-                        e is IOException && e !is InvalidArchive && t.remote && runAttemptCount < 5
+                        e is IOException && e !is InvalidArchive && t.remote && runAttemptCount < 5 &&
+                            (e !is MirrorBusy || e.waitSeconds <= (30L shl runAttemptCount))
                     ) {
-                        queue.waiting(t, "Connection interrupted · Retrying", stage.part.length())
+                        val status = if (e is MirrorBusy) "Server busy · Retrying" else "Connection interrupted · Retrying"
+                        queue.waiting(t, status, stage.part.length())
                         Result.retry()
                     } else {
                         val reason =
                             when (e) {
                                 is InvalidArchive,
+                                is MirrorRejected,
+                                is MirrorBusy,
                                 is EditionUnavailable,
                                 is StorageShortfall,
                                 is EditionChanged -> e.message

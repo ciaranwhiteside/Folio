@@ -11,6 +11,28 @@ import kotlinx.coroutines.*
 internal class EditionUnavailable :
     IllegalStateException("This edition is unavailable. Choose a newer one.")
 
+internal class MirrorRejected(code: Int) :
+    IllegalStateException("Server refused the download (HTTP $code). Check Explore for another edition.")
+
+internal class MirrorBusy(val waitSeconds: Long) : IOException(
+    if (waitSeconds == 0L) "Server busy. Try again later."
+    else "Server busy. Retry after " + java.text.DateFormat.getDateTimeInstance(
+        java.text.DateFormat.SHORT, java.text.DateFormat.MEDIUM
+    ).format(java.util.Date(System.currentTimeMillis() + waitSeconds * 1000))
+)
+
+internal fun retryAfterSeconds(value: String?, now: java.time.Instant = java.time.Instant.now()): Long {
+    val raw = value?.trim()?.takeIf { it.length in 1..64 } ?: return 0
+    val maximum = 365L * 86400
+    if (raw.all { it in '0'..'9' }) return raw.toLongOrNull()?.coerceAtMost(maximum) ?: maximum
+    return try {
+        val deadline = java.time.ZonedDateTime.parse(raw, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+        (deadline.toEpochSecond() - now.epochSecond).coerceIn(0, maximum)
+    } catch (_: java.time.DateTimeException) {
+        0
+    }
+}
+
 internal class EditionChanged :
     IllegalStateException("The archive changed. Remove this transfer and download again.")
 
@@ -160,7 +182,9 @@ internal class Staging(
                     403,
                     404,
                     410 -> throw EditionUnavailable()
-                    else -> throw IOException("HTTP $response")
+                    429, 503 -> throw MirrorBusy(retryAfterSeconds(connection.getHeaderField("Retry-After")))
+                    408, 425, in 500..599 -> throw IOException("HTTP $response")
+                    else -> throw MirrorRejected(response)
                 }
                 val input = connection.inputStream
                 try {

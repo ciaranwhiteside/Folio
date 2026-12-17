@@ -211,10 +211,13 @@ internal class DesktopTransfers(
                     } catch (e: java.io.IOException) {
                         ensureActive()
                         if (e is InvalidArchive || attempts >= 4) throw e
-                        val seconds = 3L shl attempts++
+                        val wait = (e as? MirrorBusy)?.waitSeconds ?: 0L
+                        if (wait > 120) throw e
+                        val seconds = maxOf(wait, 3L shl attempts++)
+                        val reason = if (e is MirrorBusy) "Server busy" else "Interrupted"
                         change(id) {
                             it.copy(
-                                status = "Interrupted · Retrying in ${seconds}s",
+                                status = "$reason · Retrying in ${seconds}s",
                                 retained = staging.part.length(),
                             )
                         }

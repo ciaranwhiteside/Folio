@@ -43,6 +43,38 @@ class StagingTest {
         assertEquals(0L, stage.part.length())
     }
 
+    @Test
+    fun mirrorRetryHintsSupportSecondsAndHttpDates() {
+        val now = java.time.Instant.parse("2026-12-17T10:00:00Z")
+        assertEquals(45L, retryAfterSeconds(" 45 ", now))
+        assertEquals(90L, retryAfterSeconds("Thu, 17 Dec 2026 10:01:30 GMT", now))
+        assertEquals(0L, retryAfterSeconds("Thu, 17 Dec 2026 09:59:59 GMT", now))
+        for (bad in listOf(null, "", "-1", "tomorrow")) assertEquals(0L, retryAfterSeconds(bad, now))
+        assertEquals(31536000L, retryAfterSeconds("9".repeat(32), now))
+    }
+
+    @Test
+    fun serverBackoffAndPermanentRefusalsKeepSavedBytes() {
+        val stage = Staging(temp.newFile())
+        val prefix = content.copyOf(150000)
+        stage.part.writeBytes(prefix)
+        for (status in listOf(429, 503, 401, 400, 410, 408, 502)) {
+            val reply = object : Reply(status, byteArrayOf()) {
+                override fun getHeaderField(name: String?) = if (name == "Retry-After") "180" else null
+            }
+            val error = assertThrows(Exception::class.java) {
+                runBlocking { stage.fetchFrom({ reply }) { _, _ -> fail() } }
+            }
+            when (status) {
+                429, 503 -> assertEquals(180L, (error as MirrorBusy).waitSeconds)
+                401, 400 -> assertTrue(error is MirrorRejected)
+                410 -> assertTrue(error is EditionUnavailable)
+                else -> assertEquals(IOException::class.java, error.javaClass)
+            }
+            assertArrayEquals(prefix, stage.part.readBytes())
+        }
+    }
+
     private open class Reply(val code: Int, val bytes: ByteArray, val range: String? = null, val declared: Long = -1L) :
         java.net.HttpURLConnection(java.net.URL("https://example.invalid/test")) {
         override fun connect() {}
