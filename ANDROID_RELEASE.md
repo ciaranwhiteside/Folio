@@ -95,6 +95,8 @@ foreach ($phase in 'link','pause','copy') {
 
 The first phase uses Android Files. The second pauses an import of the same URI before unlinking. The third checks the pause survived, releases the fixture grant, picks the file again in Android Files and checks the original ticket resumes with its filename and a renewed grant. After the copy it checks grant release and opens a random article. Compare the private copy and original file hashes. This does not test removable storage or third-party file providers.
 
+For the separate moved-file test, use a fresh emulator with the same original, another copy named MovedBook.zim and the Gutenberg fixture (SHA-256 d7df6be6da500ea4f3bb3156d52fb8be7edd6860973c12d3c5a2b177c1884bd5) named WrongBook.zim in Downloads. Scan the three files before running the loop with phases 'link','reconnect'. The second phase revokes the original grant and checks wrong-file rejection, permission cleanup, archive identity and opening the replacement. This passed on Android 16 x86_64 on 17 December 2026. The replacement also rendered the illustrated main page after a cold restart.
+
 On 17 December 2026, the API 36 x86_64 emulator passed all three phases with the climate fixture above. Android Files restored the same transfer ID after permission loss. Both the private copy and original returned the pinned SHA-256 from Android's sha256sum. This exercised the debug build after 0.35.
 
 ## Download controls across restarts

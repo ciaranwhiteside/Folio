@@ -16,7 +16,7 @@ class LinkedImportTest {
     @Test
     fun sharedGrant() {
         val phase = InstrumentationRegistry.getArguments().getString("grantPhase")
-        assumeTrue(phase in listOf("link", "pause", "copy"))
+        assumeTrue(phase in listOf("link", "pause", "copy", "reconnect"))
         val inst = InstrumentationRegistry.getInstrumentation()
         val context = inst.targetContext
         val device = UiDevice.getInstance(inst)
@@ -40,21 +40,59 @@ class LinkedImportTest {
         runBlocking {
             withTimeout(90000) {
                 library.ready.await()
-                fun pickFixture() {
+                fun launchLibrary() {
                     context.startActivity(
                         Intent(context, MainActivity::class.java).addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                         )
                     )
-                    find(By.desc("Add ZIM, PDF or EPUB")).click()
-                    val file = By.textStartsWith("FolioGrantFixture")
+                }
+                fun choose(name: String) {
+                    val file = By.textStartsWith(name)
                     if (!device.wait(Until.hasObject(file), 3000)) {
                         tapPicker(By.desc("Show roots"))
-                        device.waitForIdle()
-                        tapPicker(By.text("Downloads"))
+                        val drawer = By.text("Open from")
+                        find(drawer)
+                        repeat(3) {
+                            if (device.hasObject(drawer)) {
+                                device.waitForIdle()
+                                tapPicker(By.text("Downloads"))
+                                device.wait(Until.gone(drawer), 2000)
+                            }
+                        }
                     }
                     device.waitForIdle()
                     tapPicker(file)
+                }
+                fun pickFixture() {
+                    launchLibrary()
+                    find(By.desc("Add ZIM, PDF or EPUB")).click()
+                    choose("FolioGrantFixture")
+                }
+                if (phase == "reconnect") {
+                    val book = library.archives.value.single()
+                    val old = resolver.persistedUriPermissions.single().uri
+                    resolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    launchLibrary()
+                    val title = By.text(book.title)
+                    repeat(4) {
+                        if (!device.wait(Until.hasObject(title), 1200))
+                            device.swipe(500, 1500, 500, 850, 30)
+                    }
+                    find(title).click()
+                    find(By.text("File access lost"))
+                    val reconnect = By.text(Pattern.compile("(?i)reconnect file"))
+                    find(reconnect).click()
+                    choose("WrongBook")
+                    find(By.textStartsWith("That file doesn"))
+                    assertTrue(resolver.persistedUriPermissions.isEmpty())
+                    find(reconnect).click()
+                    choose("MovedBook")
+                    while (!library.linked.hasGrant(book.id)) delay(100)
+                    assertNotEquals(old, resolver.persistedUriPermissions.single().uri)
+                    library.linked.open(book.id).use { it.canonical("") }
+                    assertEquals(book.id, library.linked.books().single().id)
+                    return@withTimeout
                 }
                 if (phase == "link") {
                     assertTrue(library.archives.value.isEmpty() && queue.tasks.value.isEmpty())

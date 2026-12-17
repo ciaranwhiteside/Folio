@@ -40,18 +40,17 @@ internal fun ReconnectFile(book: Book, links: LinkedArchives, restored: () -> Un
             }
         }
     }
-    if (missing != null) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    if (missing != null && (missing == true || !book.id.startsWith("link-doc-") || error != null)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (missing == true) {
                 Text("File access lost", style = MaterialTheme.typography.titleMedium)
                 Text("Select the original file to keep your notes and reading position.",
                     style = MaterialTheme.typography.bodyMedium)
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (missing == true || !book.id.startsWith("link-doc-") || error != null) {
-                OutlinedButton({ picker.launch(arrayOf("*/*")) }, enabled = !checking) {
-                    Text(if (checking) "Checking file…" else "Reconnect file")
-                }
+            OutlinedButton({ picker.launch(arrayOf("*/*")) }, enabled = !checking) {
+                Text(if (checking) "Checking file…" else "Reconnect file")
             }
         }
     }
