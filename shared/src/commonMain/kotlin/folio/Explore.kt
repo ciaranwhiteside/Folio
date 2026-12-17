@@ -177,7 +177,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var cached by remember(term, lang, browse, offline) { mutableStateOf(false) }
     var repeated by remember(term, lang, browse, offline) { mutableStateOf(false) }
     var more by remember(term, lang, browse, offline) { mutableStateOf(false) }
-    var error by remember(term, lang, browse, offline) { mutableStateOf(false) }
+    var pageError by remember(term, lang, browse, offline) { mutableStateOf(false) }
     LaunchedEffect(term, browse, offline, lang, source) { state.scrollToItem(0) }
     LaunchedEffect(
         term,
@@ -190,12 +190,12 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         offline && ready,
         source,
     ) {
-        error = false
+        pageError = false
         loading = true
         if (offline) {
             if (!ready) return@LaunchedEffect
             val saved = copy
-            error = saved == null
+            pageError = saved == null
             books =
                 withContext(Dispatchers.Default) {
                     saved?.items.orEmpty().localCatalogSearch(term, lang, source) { ensureActive() }
@@ -221,7 +221,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            error = true
+            ensureActive()
+            pageError = true
         }
         loading = false
     }
@@ -240,6 +241,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var updatesOnly by remember(term, lang, browse, offline) { mutableStateOf(false) }
     val scanKeys = listOf(term, lang, browse, offline, small, images, indexed, fits, updatesOnly)
     var interrupted by remember(scanKeys) { mutableStateOf(false) }
+    val error = pageError || interrupted
     var scanning by remember(scanKeys) { mutableStateOf(false) }
     var scanProgress by remember(scanKeys) { mutableStateOf<CatalogProgress?>(null) }
     LaunchedEffect(scanKeys, scanning) {
@@ -259,10 +261,10 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            ensureActive()
             interrupted = true
-            error = true
         } finally {
-            scanning = false
+            if (isActive) scanning = false
         }
     }
     val snapshot = books
@@ -492,7 +494,17 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         if (error)
-                            TextButton({ if (offline) managing = true else if (interrupted) { error = false; scanning = true } else { start = next; scanProgress = null; retry++ } }) {
+                            TextButton({
+                                when {
+                                    offline -> managing = true
+                                    interrupted -> scanning = true
+                                    else -> {
+                                        start = next
+                                        scanProgress = null
+                                        retry++
+                                    }
+                                }
+                            }) {
                                 Text(if (offline) "Manage" else "Retry")
                             }
                     }

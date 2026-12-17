@@ -76,7 +76,14 @@ class ExploreFilterTest {
         } finally { scene.close() }
     }
 
-    @Test fun searchPastEmptyFilteredPages() {
+    @Test fun searchPastEmptyFilteredPages() = interruptedScan(false)
+
+    @Test fun switchingFiltersAfterFailureKeepsLoadedPages() = interruptedScan(true)
+
+    @Test fun stopDuringNetworkReadDoesNotReplaceResultsWithAnError() =
+        interruptedScan(changeFilter = false, stop = true)
+
+    private fun interruptedScan(changeFilter: Boolean, stop: Boolean = false) {
         val offsets = mutableListOf<Int>()
         val platform = object : Platform by Desktop {
             override val archives = MutableStateFlow(emptyList<Book>())
@@ -87,7 +94,16 @@ class ExploreFilterTest {
             override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) = Unit
             override suspend fun catalog(query: String, language: String, start: Int): List<Listing> {
                 offsets.add(start)
-                if (start == 60 && offsets.size == 3) error("Disconnected")
+                if (start == 60 && offsets.size == 3) {
+                    if (stop) {
+                        try {
+                            kotlinx.coroutines.awaitCancellation()
+                        } finally {
+                            throw java.io.IOException("Socket closed")
+                        }
+                    }
+                    error("Disconnected")
+                }
                 if (start <= 60) {
                     val base = if (start == 60) 0 else start
                     val xml = buildString {
@@ -114,7 +130,17 @@ class ExploreFilterTest {
                 await("No matches in loaded editions")
                 click("Find more matches · Up to 10 pages")
                 await("0 of 58 editions match")
-                click("Retry")
+                if (stop) {
+                    click("Stop search")
+                    await("Find more matches · Up to 10 pages")
+                } else await("Couldn’t load more results.")
+                if (changeFilter) {
+                    click("With images")
+                    await("58 editions loaded")
+                    click("With images")
+                    await("No matches in loaded editions")
+                    click("Find more matches · Up to 10 pages")
+                } else click(if (stop) "Find more matches · Up to 10 pages" else "Retry")
                 await("4 of 62 editions match")
                 click("With images")
                 await("62 editions loaded")
