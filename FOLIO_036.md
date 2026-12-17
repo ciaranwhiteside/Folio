@@ -1,0 +1,38 @@
+# Folio 0.36 preview
+
+## Reading and search
+
+Find in PDF and EPUB now lists up to 960 matching pages or chapters on Android and Windows. On Android, First and Last jump through the results. Android PDF text search requires Android 15 or later. Whole, seekable linked PDFs open directly. Embedded documents and provider streams can still require temporary space.
+
+On Windows, matches appear during the PDF scan. PDFs that restrict text extraction are marked incomplete in library search. Select **Review sources** to see which collections could not be searched completely. **Retry** keeps results from successful sources.
+
+## Recovering files
+
+On Android, reselect the original document and choose **Copy into Folio** to resume a stopped import. For a linked ZIM, use **Reconnect file** in the collection. Folio checks the archive UUID before changing the link.
+
+On Windows, reconnect an external drive and choose **Check again** in the library. **Show files** lists the missing documents. Let existing PDFs and EPUBs load once before moving them so Folio can record their fingerprints. Open the moved file again to reconnect it. A changed document gets a separate identity.
+
+## Installation
+
+Use the universal Android APK for the broadest device support or the smaller ARM64 APK for a compatible phone. Both are preview-signed. Keep the existing app installed when upgrading from 0.35 to retain its data. The unsigned bundle is for release preparation only.
+
+Extract the full Windows x64 ZIP before launching Folio.exe. This portable preview includes its Java runtime and component notices. Keep the original archives available at their saved paths.
+
+## Verification on 17 December 2026
+
+The local Gradle run passed 85 Android unit tests, 106 shared JVM tests and 180 desktop tests. The opt-in desktop restore benchmark was skipped. EPUB validation passed. Android release lint reported zero errors and one available update for the test-only JSON dependency.
+
+Both APKs passed signature continuity, ABI, alignment, inventory and mapping checks. The universal APK includes ARM64, ARMv7, x86 and x86_64. The smaller build contains ARM64 only. On an Android 16 x86_64 emulator, the universal upgrade from 0.35 to 0.36 retained the saved note. Filtering, reopening the note and reaching the export review screen passed. The test stopped before writing an export.
+
+On Windows, run `./tools/verify-windows-preview.ps1` with the corresponding build image and ZIP present. The extracted package matched all 313 files. Its test mode verified SQLite FTS5, FFmpeg, WebM audio and video decoding, Zstandard, XZ, narration, PDF rendering and search, and the interactive runtime.
+
+## SHA-256
+
+| Package | Digest |
+| --- | --- |
+| Folio-arm64.apk | `669594913C26F638490B540C4CFE22D16326AC98DAE5556CA3154742BD937594` |
+| Folio.apk | `2C24A2B0AE09FEF85F0DD90931C1C57C156648E78E9D623DABE6035D3EEF0BC4` |
+| Folio-unsigned.aab | `58889ED278FCC0EEC194E02EF6AD7776FD364E7FE1B1F4D58F440EF2A7698F55` |
+| Folio-Windows-0.36-x64.zip | `8D4A89DF771AFA262594CC6B4FDCB0DF3BDF499BFDA661883AA75DEBBF6F3EA7` |
+
+Production signing, physical Android hardware testing and distribution review remain open. The Windows inventory found 29 of 74 JARs without recognized embedded notices. Review their licensing alongside the native dependencies before redistribution.

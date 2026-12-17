@@ -8,6 +8,8 @@ Maps support the library by displaying downloaded regions and helping readers lo
 
 In the desktop media player, click the video to play or pause. Space or K toggles playback, J and L skip ten seconds, M toggles mute and Home returns to the start. Left and right arrows also skip when the player surface has focus.
 
+**[Android and Windows 0.36 preview](FOLIO_036.md)** Reconnect moved files, review incomplete searches and find passages across long PDFs and EPUBs.
+
 **Android 0.35 preview** adds nearby browser reading and search, playback speed controls and deeper search results. See [Android checks](ANDROID_RELEASE.md) for packaging and upgrade tests.
 
 **[0.34 preview](FOLIO_034.md)** Jump between PDF passages, recover hidden Explore results and review citations before exporting.

@@ -69,7 +69,8 @@ internal class LocalShare(
         timer.schedule({ close() }, minutes.toLong(), TimeUnit.MINUTES)
         // Read timeouts cannot interrupt a stalled socket write. One timer per
         // session also avoids accumulating scheduled jobs for short range requests.
-        timer.scheduleAtFixedRate({
+        // Avoid replaying missed sweeps in a burst when Android unfreezes the process.
+        timer.scheduleWithFixedDelay({
             for ((socket, activity) in transfers) {
                 if (System.nanoTime() - activity.get() > TimeUnit.SECONDS.toNanos(60))
                     runCatching { socket.close() }

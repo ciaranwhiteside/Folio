@@ -236,6 +236,6 @@ val provenance = tasks.register("desktopProvenance") {
 }
 tasks.matching { it.name == "createDistributable" }.configureEach { dependsOn(provenance) }
 
-compose.desktop { application { mainClass = "MainKt"; nativeDistributions { packageName = "Folio"; packageVersion = "1.0.34"; modules("java.prefs","jdk.unsupported","jdk.crypto.ec","java.logging","java.xml","java.management","java.sql","java.net.http","jdk.zipfs","java.naming","java.instrument") } } }
+compose.desktop { application { mainClass = "MainKt"; nativeDistributions { packageName = "Folio"; packageVersion = "1.0.36"; modules("java.prefs","jdk.unsupported","jdk.crypto.ec","java.logging","java.xml","java.management","java.sql","java.net.http","jdk.zipfs","java.naming","java.instrument") } } }
 
 
