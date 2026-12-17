@@ -12,10 +12,13 @@ tasks.processResources {
 }
 tasks.test {
     val fixtures = listOf("climate.zim","nopic15.zim","top.zim","catalog15.xml","gutenberg17.zim","map18.zim").map { rootProject.file("build/$it") }
+    val replay = rootProject.file("build/catalog-replay20")
+    inputs.files(rootProject.fileTree(replay) { include("*.xml") })
     inputs.files(fixtures.filter { it.isFile })
     val strict = providers.gradleProperty("requireArchives").orNull == "true"
     inputs.property("requireArchives", strict)
     doFirst {
+        if (strict) check(replay.resolve("0.xml").isFile) { "Missing catalog replay. Run tools/test-archives.ps1 -Fetch" }
         if (strict) check(fixtures.all { it.isFile }) { "Missing archive fixtures: " + fixtures.filterNot { it.isFile }.joinToString() }
     }
 }
