@@ -7,6 +7,37 @@ import kotlinx.coroutines.flow.*
 
 class SearchStressTest {
     @Test
+    fun partialFailureDoesNotLoseResults() = runBlocking {
+        val books = listOf("ok", "missing", "timeout").map { Book(it, it, "") }
+        val last =
+            withTimeout(5000) {
+                searchLibrary(books, "River") { book, q ->
+                        when (book.id) {
+                            "missing" -> error("Volume removed")
+                            "timeout" -> throw CancellationException("local timeout")
+                            else -> listOf(Page(book.id, "1", q))
+                        }
+                    }
+                    .last()
+            }
+        assertEquals(3, last.scanned)
+        assertEquals(2, last.failures)
+        assertEquals("ok", last.pages.single().book)
+    }
+
+    @Test
+    fun noteMatchesRespectScopeAndKeepTitle() {
+        val p = Page("first", "A", "Glacier")
+        val other = Page("second", "B", "River")
+        val notes = mapOf(("first" to "A") to p.copy(title = "x".repeat(200) + " #River delta"))
+        val hits = personalMatches(listOf(other, p), notes, setOf("first", "second"), null, "river")
+        assertEquals(listOf(p, other), hits.map { it.page })
+        assertTrue(hits.first().excerpt!!.contains("#River"))
+        assertTrue(personalMatches(listOf(p), notes, setOf("first"), "second", "river").isEmpty())
+        assertTrue(personalMatches(listOf(p), notes, emptySet(), null, "river").isEmpty())
+    }
+
+    @Test
     fun titlesArriveBeforeCompletion() = runBlocking {
         val book = Book("a", "Collection", "")
         val title = Page("a", "1", "London")

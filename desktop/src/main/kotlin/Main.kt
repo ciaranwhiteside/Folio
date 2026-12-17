@@ -61,7 +61,8 @@ internal object Desktop : Platform {
         query: String,
         early: suspend (List<Page>) -> Unit,
     ): List<Page> {
-        val titles = search(book, query)
+        val titles =
+            withContext(Dispatchers.IO) { findDocument(File(paths.get(book.id, "")), book, query) }
         if (!book.id.startsWith("zim-")) return titles
         if (titles.isNotEmpty()) early(titles)
         return withContext(Dispatchers.IO) {

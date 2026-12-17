@@ -730,6 +730,8 @@ fun Folio(
                                         onlyCollections,
                                         { onlyCollections = it },
                                         savedKeys,
+                                        saved,
+                                        annotations,
                                         { toggle(it) },
                                         if (tracking)
                                             history
@@ -1762,6 +1764,8 @@ private fun Results(
     onlyCollections: Boolean,
     setCollections: (Boolean) -> Unit,
     savedKeys: Set<Pair<String, String>>,
+    saved: List<Page>,
+    annotations: Map<Pair<String, String>, Page>,
     toggle: (Page) -> Unit,
     recent: List<Page>,
     select: (Book) -> Unit,
@@ -1772,11 +1776,18 @@ private fun Results(
     val sources = scoped?.let { listOf(it) } ?: books
     var picking by remember { mutableStateOf(false) }
     val browse = books.size > 1 && onlyCollections
+    val notebook =
+        remember(saved, annotations, titles, scoped, query, browse) {
+            if (browse) emptyList()
+            else personalMatches(saved, annotations, titles.keys, scoped?.id, query)
+        }
+    var retry by remember { mutableIntStateOf(0) }
+    var personalLimit by remember(query, searchBook) { mutableIntStateOf(2) }
     val scope = rememberCoroutineScope()
     var limit by remember(query, searchBook) { mutableIntStateOf(120) }
     var result by remember(sources, query) { mutableStateOf(Batch(emptyList(), 0, false)) }
     val loading = query.isNotBlank() && result.scanned < sources.size
-    LaunchedEffect(sources, query, browse) {
+    LaunchedEffect(sources, query, browse, retry) {
         if (query.isBlank() || browse) return@LaunchedEffect
         // Single-volume title lookups should respond at typing speed.
         if (sources.size > 8 || query.trim().length < 3) delay(140)
@@ -1853,6 +1864,8 @@ private fun Results(
             !browse &&
                 !loading &&
                 result.pages.isEmpty() &&
+                notebook.isEmpty() &&
+                result.failures == 0 &&
                 collections.isEmpty() &&
                 query.isNotBlank()
         )
@@ -1921,6 +1934,63 @@ private fun Results(
                             style = MaterialTheme.typography.bodySmall,
                         )
                 }
+            if (!browse && result.failures > 0 && !loading)
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Couldn’t finish searching ${result.failures} " +
+                                if (result.failures == 1) "collection" else "collections",
+                            Modifier.weight(1f),
+                        )
+                        TextButton({
+                            result = Batch(emptyList(), 0, false)
+                            retry++
+                        }) {
+                            Text("Retry")
+                        }
+                    }
+                }
+            if (notebook.isNotEmpty()) {
+                item { ShelfHeading("From your notebook · ${notebook.size}") }
+                items(notebook.take(personalLimit)) { hit ->
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clickable { open(hit.page) }
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            highlight(hit.page.title, query),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (hit.excerpt != null)
+                            Text(
+                                highlight(hit.excerpt, query),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        Text(
+                            (if (hit.excerpt != null) "Note" else "Bookmark") +
+                                " · " +
+                                titles[hit.page.book].orEmpty(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary,
+                        )
+                    }
+                }
+                if (notebook.size > personalLimit)
+                    item {
+                        TextButton({ personalLimit += 20 }, Modifier.padding(horizontal = 10.dp)) {
+                            Text("More from your notebook")
+                        }
+                    }
+                if (result.pages.isNotEmpty()) item { ShelfHeading("In your library") }
+            }
             items(collections) { b ->
                 Entry(b.title, "Collection · " + b.info, Icons.Outlined.LocalLibrary) { select(b) }
             }

@@ -568,6 +568,7 @@ class Library(private val app: Application, private val directory: String = "arc
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    if (early != null) throw e
                     emptyList()
                 } finally {
                     temporary?.dispose()

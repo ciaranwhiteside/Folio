@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 
-data class Batch(val pages: List<Page>, val scanned: Int, val more: Boolean)
+data class Batch(val pages: List<Page>, val scanned: Int, val more: Boolean, val failures: Int = 0)
 
 // Pages are ranked within each collection. Keep bounded lanes for exact, prefix and other matches.
 // Each worker owns at most one native search, even for libraries with thousands of books.
@@ -17,7 +17,7 @@ fun searchLibrary(
     search: suspend (Book, String) -> List<Page>,
 ) = searchProgressively(books, query, limit) { book, q, _ -> search(book, q) }
 
-private data class Hits(val pages: List<Page>, val complete: Boolean)
+private data class Hits(val pages: List<Page>, val complete: Boolean, val failed: Boolean = false)
 
 fun searchProgressively(
     books: List<Book>,
@@ -32,6 +32,7 @@ fun searchProgressively(
             val buckets = List(4) { mutableListOf<Page>() }
             var count = 0
             var scanned = 0
+            var failures = 0
             coroutineScope {
                 val tasks = Channel<Book>(3)
                 val completed = Channel<Hits>(3)
@@ -45,7 +46,15 @@ fun searchProgressively(
                             ensureActive()
                             val pages =
                                 if (book.pages.isEmpty())
-                                    search(book, q) { early -> completed.send(Hits(early, false)) }
+                                    try {
+                                        search(book, q) { early ->
+                                            completed.send(Hits(early, false))
+                                        }
+                                    } catch (_: Exception) {
+                                        ensureActive()
+                                        completed.send(Hits(emptyList(), true, true))
+                                        continue
+                                    }
                                 else
                                     book.pages.filter {
                                         it.title.contains(q, true) || it.body.contains(q, true)
@@ -67,6 +76,7 @@ fun searchProgressively(
                         if (buckets[i].size < limit) buckets[i].add(p)
                         count++
                     }
+                    if (found.failed) failures++
                     if (found.complete) scanned++
                     if (scanned <= 3 || scanned % 16 == 0 || scanned == books.size) {
                         emit(
@@ -74,6 +84,7 @@ fun searchProgressively(
                                 buckets.asSequence().flatten().take(limit).toList(),
                                 scanned,
                                 count > limit,
+                                failures,
                             )
                         )
                     }
