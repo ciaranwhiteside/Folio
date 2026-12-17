@@ -3,6 +3,7 @@ package io.folio.reader
 import android.content.Intent
 import folio.Page
 import folio.encode
+import folio.decode
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
 import java.util.regex.Pattern
@@ -84,14 +85,28 @@ class LinkedImportTest {
                     val linked = library.linked
                     val path = "document.$format"
                     val key = doc.id + ":" + path + ":document"
-                    val note = listOf(Page(doc.id, path, "Fixture", "Keep this note")).encode()
+                    val note = listOf(Page(doc.id, path, "Keep this note")).encode()
+                    val annotated = InstrumentationRegistry.getArguments().getString("annotated") == "yes"
+                    fun checkAnnotation() {
+                        val saved = library.read("saved").orEmpty().decode(emptyList()).single()
+                        val annotation = library.read("notes").orEmpty().decode(emptyList()).single()
+                        assertEquals(doc.id, saved.book)
+                        assertEquals(doc.id, annotation.book)
+                        assertEquals(saved.path, annotation.path)
+                        assertEquals("Legacy reader annotation", annotation.title)
+                    }
                     val prefs = context.getSharedPreferences("folio", 0)
                     val positions = context.getSharedPreferences("positions", 0)
                     val reader = ReadingPositions(prefs, positions, doc.id)
                     if (phase == "legacy") {
-                        library.write("notes", note)
-                        reader.save(key, 1, 3)
-                        assertTrue(positions.edit().commit() && prefs.edit().commit())
+                        if (annotated) {
+                            checkAnnotation()
+                            assertEquals(1, reader.restore(key))
+                        } else {
+                            library.write("notes", note)
+                            reader.save(key, 1, 3)
+                            assertTrue(positions.edit().commit() && prefs.edit().commit())
+                        }
                         assertFalse(linked.canMoveDocument(doc.id))
                         val grant = resolver.persistedUriPermissions.single().uri
                         launchLibrary()
@@ -134,10 +149,15 @@ class LinkedImportTest {
                         while (!linked.hasGrant(doc.id)) delay(100)
                         assertNotEquals(old, resolver.persistedUriPermissions.single().uri)
                         find(if (format == "pdf") By.textStartsWith("Page 2 of") else By.textContains("2/2"))
+                        if (annotated) {
+                            find(By.desc("Unsave"))
+                            find(By.desc("Article note")).click()
+                            find(By.text("Legacy reader annotation"))
+                        }
                     }
                     assertEquals(doc.id, linked.books().single().id)
                     assertTrue(linked.hasGrant(doc.id))
-                    assertEquals(note, library.read("notes"))
+                    if (annotated) checkAnnotation() else assertEquals(note, library.read("notes"))
                     assertEquals(1, reader.restore(key))
                     val source = linked.document(doc.id)
                     if (format == "pdf") {
