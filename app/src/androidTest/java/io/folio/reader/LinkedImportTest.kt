@@ -25,6 +25,18 @@ class LinkedImportTest {
         val resolver = context.contentResolver
         fun find(by: BySelector) =
             requireNotNull(device.wait(Until.findObject(by), 15000)) { "Missing $by" }
+        // DocumentsUI refreshes its roots and rows asynchronously while the drawer opens.
+        fun tapPicker(selector: BySelector) {
+            repeat(3) {
+                try {
+                    find(selector).click()
+                    return
+                } catch (_: StaleObjectException) {
+                    device.waitForIdle()
+                }
+            }
+            error("Picker kept replacing $selector")
+        }
         runBlocking {
             withTimeout(90000) {
                 library.ready.await()
@@ -37,12 +49,12 @@ class LinkedImportTest {
                     find(By.desc("Add ZIM, PDF or EPUB")).click()
                     val file = By.textStartsWith("FolioGrantFixture")
                     if (!device.wait(Until.hasObject(file), 3000)) {
-                        find(By.desc("Show roots")).click()
+                        tapPicker(By.desc("Show roots"))
                         device.waitForIdle()
-                        find(By.text("Downloads")).click()
+                        tapPicker(By.text("Downloads"))
                     }
                     device.waitForIdle()
-                    find(file).click()
+                    tapPicker(file)
                 }
                 if (phase == "link") {
                     assertTrue(library.archives.value.isEmpty() && queue.tasks.value.isEmpty())

@@ -68,7 +68,7 @@ adb -s $Serial shell am instrument -w -e indexSpace yes -e class io.folio.reader
 
 ## Preview upgrade
 
-On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.34 to 0.35 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first.
+On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.34 to 0.35 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first. The staged universal 0.34 and 0.35 previews passed this upgrade on 17 December 2026 on API 36 x86_64 with no pre-existing Folio installation. The note remained accessible after upgrading and reopening the article. Export was checked through the reference review screen and its Choose file action. No file was written.
 
 ## Large notebook restart
 
@@ -94,6 +94,8 @@ foreach ($phase in 'link','pause','copy') {
 ```
 
 The first phase uses Android Files. The second pauses an import of the same URI before unlinking. The third checks the pause survived, releases the fixture grant, picks the file again in Android Files and checks the original ticket resumes with its filename and a renewed grant. After the copy it checks grant release and opens a random article. Compare the private copy and original file hashes. This does not test removable storage or third-party file providers.
+
+On 17 December 2026, the API 36 x86_64 emulator passed all three phases with the climate fixture above. Android Files restored the same transfer ID after permission loss. Both the private copy and original returned the pinned SHA-256 from Android's sha256sum. This exercised the debug build after 0.35.
 
 ## Download controls across restarts
 
