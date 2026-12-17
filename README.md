@@ -46,7 +46,7 @@ Run `./gradlew :desktop:liveResume` to check live download recovery against two 
 
 Resumed ZIM downloads reject inconsistent range lengths. If a mirror sends excess data, Folio rolls back that response and retries from the previous partial file on Android and desktop.
 
-In Saved, filter the pages you want and choose Export. Notebook (Markdown) includes private notes. References (RIS) writes one section record per saved page with its title and collection name. Notes, tags, archive paths and search terms are omitted. Review and supply missing details such as author and publication date before citing.
+In Saved, filter the pages you want and choose Export. Notebook (Markdown) includes private notes. References exports one record per saved page in RIS (section) or BibTeX (`@misc`) format with its title and collection name. Notes, tags, archive paths and search terms are omitted. Review and supply missing details such as author and publication date before citing.
 
 Android and desktop read UTF-16 EPUB package files, tables of contents and chapters, including searchable text. Original files stay unchanged. When library search reaches 30 matches in a document, choose that source to see up to 960 matching pages or chapters. On Android, enable Search linked documents again after choosing the source. Library search shows EPUB matches as they arrive. If a chapter exceeds the reader limit or fails to open, search continues and marks the book Incomplete in the source picker.
 

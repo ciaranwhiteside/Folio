@@ -48,3 +48,39 @@ internal fun List<Clip>.writeReferences(out: Appendable) {
         out.append("ER  -\r\n\r\n")
     }
 }
+
+private fun Appendable.bibLiteral(text: String) {
+    for (ch in text) {
+        when (ch) {
+            '\\' -> append("\\textbackslash{}")
+            '^' -> append("\\textasciicircum{}")
+            '~' -> append("\\textasciitilde{}")
+            '{' -> append("\\textbraceleft{}")
+            '}' -> append("\\textbraceright{}")
+            '#', '$', '%', '&', '_' -> append('\\').append(ch)
+            else -> append(if (ch.isISOControl() || ch == '\u2028' || ch == '\u2029') ' ' else ch)
+        }
+    }
+}
+
+// Keys depend only on exported fields, so filtering unrelated pages preserves citations.
+internal fun List<Clip>.writeBibTeX(out: Appendable) {
+    val occurrences = mutableMapOf<String, Int>()
+    for (clip in this) {
+        val title = clip.displayTitle.ifBlank { "Untitled" }
+        val key = title.hashCode().toUInt().toString(16) + "-" + clip.source.hashCode().toUInt().toString(16)
+        val ordinal = (occurrences[key] ?: 0) + 1
+        occurrences[key] = ordinal
+        out.append("@misc{folio-").append(key)
+        if (ordinal > 1) out.append("-").append(ordinal.toString())
+        out.append(",\n  title = {{")
+        out.bibLiteral(title)
+        out.append("}}")
+        if (clip.source.isNotBlank()) {
+            out.append(",\n  howpublished = {")
+            out.bibLiteral(clip.source)
+            out.append("}")
+        }
+        out.append("\n}\n\n")
+    }
+}

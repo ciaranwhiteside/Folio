@@ -3,6 +3,28 @@ package folio
 import kotlin.test.*
 
 class NotebookTest {
+    @Test fun citationExportsKeepNotesAndStorageIdentifiersPrivate() {
+        val clip = Clip(Page("private", "/secret", "海 & 50%"), "A_B", "#confidential")
+        val rows = listOf(clip, clip.copy(note = "private"))
+        val bib = buildString { rows.writeBibTeX(this) }
+        val ris = buildString { rows.writeReferences(this) }
+        for (word in listOf("private", "secret", "confidential")) {
+            assertFalse(word in bib || word in ris)
+        }
+        assertContains(bib, "title = {{海 \\& 50\\%}}")
+        assertContains(bib, "howpublished = {A\\_B}")
+        val keys = bib.lines().filter { it.startsWith("@misc") }
+        assertEquals(2, keys.distinct().size)
+        assertEquals(keys.first(), buildString { rows.takeLast(1).writeBibTeX(this) }.lines().first())
+    }
+
+    @Test fun bibtexNeutralizesCommandsAndFieldBreakouts() {
+        val clip = Clip(Page("id", "path", "}\n@misc{\\input^~"), "", "")
+        val bib = buildString { listOf(clip).writeBibTeX(this) }
+        assertContains(bib, "\\textbraceright{} @misc\\textbraceleft{}\\textbackslash{}input\\textasciicircum{}\\textasciitilde{}")
+        assertFalse("howpublished" in bib)
+    }
+
     @Test fun passageDraftDoesNotTruncateOrRepeatQuotes() {
         val draft = PassageNotes("My note #sky") {}.draft("A bright comet.")
         assertEquals("My note #sky\n\n“A bright comet.”", draft)

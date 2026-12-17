@@ -135,10 +135,11 @@ internal fun Notebook(
     val rows = remember(entries, search, selected) { entries.filter { it.matches(search, selected) } }
     val save = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Markdown)
     val references = if (history) null else platform.rememberNotebookSaver(NotebookFormat.References)
+    val bib = if (history) null else platform.rememberNotebookSaver(NotebookFormat.BibTeX)
     var selection by remember { mutableStateOf<List<Clip>?>(null) }
     val snapshot = selection
     if (snapshot != null && save != null) {
-        var ris by remember { mutableStateOf(false) }
+        var format by remember { mutableStateOf(NotebookFormat.Markdown) }
         AlertDialog(
             onDismissRequest = { selection = null },
             title = { Text("Export " + clipCount(snapshot.size)) },
@@ -151,20 +152,21 @@ internal fun Notebook(
                         else -> " plus $notes private notes"
                     }
                 Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                    for (option in listOf(false, true)) {
-                        if (option && references == null) continue
+                    for (option in NotebookFormat.entries) {
+                        if (option == NotebookFormat.References && references == null) continue
+                        if (option == NotebookFormat.BibTeX && bib == null) continue
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                                .selectable(ris == option, role = Role.RadioButton) { ris = option },
+                                .selectable(format == option, role = Role.RadioButton) { format = option },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RadioButton(ris == option, onClick = null)
+                            RadioButton(format == option, onClick = null)
                             Spacer(Modifier.width(12.dp))
-                            Text(if (option) "References (RIS)" else "Notebook (Markdown)")
+                            Text(if (option == NotebookFormat.Markdown) "Notebook (Markdown)" else "References (${option.label})")
                         }
                     }
                     Text(
-                        if (ris) "Page and collection titles only. Private notes and tags stay in Folio. Check authors and dates before citing."
+                        if (format != NotebookFormat.Markdown) "Page and collection titles only. Private notes and tags stay in Folio. Check authors and dates before citing."
                         else "Includes page titles and collection names$detail.",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 12.dp),
@@ -174,8 +176,11 @@ internal fun Notebook(
             confirmButton = {
                 TextButton({
                     selection = null
-                    if (ris && references != null) references { out -> snapshot.writeReferences(out) }
-                    else save { out -> snapshot.writeMarkdown(out) }
+                    when (format) {
+                        NotebookFormat.Markdown -> save { out -> snapshot.writeMarkdown(out) }
+                        NotebookFormat.References -> references?.invoke { out -> snapshot.writeReferences(out) }
+                        NotebookFormat.BibTeX -> bib?.invoke { out -> snapshot.writeBibTeX(out) }
+                    }
                 }) {
                     Text("Choose file")
                 }
