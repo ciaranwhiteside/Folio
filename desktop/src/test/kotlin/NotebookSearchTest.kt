@@ -11,6 +11,38 @@ import kotlin.test.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class NotebookSearchTest {
+    @Test fun expandedPreviewFollowsArticleWhenLateExactMatchArrives() {
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val book = Book("zim-test", "Atlas", "")
+        val platform = object : Platform by Desktop {
+            override val archives = MutableStateFlow(listOf(book))
+            override fun read(key: String): String? = null
+            override suspend fun excerpt(page: Page) = "Preview for ${page.path}"
+            override suspend fun cover(page: Page) = null
+            override suspend fun searchInStages(book: Book, query: String,
+                early: suspend (List<Page>) -> Unit): List<Page> {
+                early(listOf(Page(book.id, "a", "River banks"), Page(book.id, "b", "River deltas")))
+                release.await()
+                return listOf(Page(book.id, "c", "River"))
+            }
+        }
+        val scene = ImageComposeScene(width = 410, height = 1100, density = Density(1f)) {
+            Folio(platform, initial = Destination(search = true))
+        }
+        try {
+            with(ReaderControls(scene)) {
+                assertTrue(await("input").config[SemanticsActions.SetText].action!!(AnnotatedString("River")))
+                click("Preview River deltas")
+                await("Preview for b")
+                release.complete(Unit)
+                await("Preview for c")
+                await("Preview for b")
+                click("Hide preview")
+                await("Preview River deltas")
+            }
+        } finally { release.cancel(); scene.close() }
+    }
+
     @Test fun changeQueryInLargeLibrary() = exerciseSearch(820)
     @Test fun editNoteAtPhoneWidth() = exerciseSearch(360)
 

@@ -1926,12 +1926,17 @@ private fun SearchLead(
     toggle: () -> Unit,
     open: (Page) -> Unit,
 ) {
-    var snippet by remember(page) { mutableStateOf(page.matchText) }
-    var photo by remember(page) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(page) {
-        delay(105)
-        if (snippet.isBlank()) snippet = platform.excerpt(page)
-        delay(130)
+    var fallback by remember(page.book, page.path) { mutableStateOf("") }
+    var photo by remember(page.book, page.path) { mutableStateOf<ImageBitmap?>(null) }
+    val snippet = page.matchText.ifBlank { fallback }
+    LaunchedEffect(page.book, page.path, page.matchText) {
+        if (snippet.isBlank()) {
+            delay(105)
+            fallback = platform.excerpt(page)
+        }
+    }
+    LaunchedEffect(page.book, page.path) {
+        delay(235)
         photo = platform.cover(page)
     }
     Column(
@@ -2049,6 +2054,17 @@ private fun Results(
     val scope = rememberCoroutineScope()
     var limit by remember(query, searchBook) { mutableIntStateOf(120) }
     var result by remember(sources, query, browse, deeper, revision) { mutableStateOf(Batch(emptyList(), 0, false)) }
+    // Android lazy keys must be saveable. Length-prefix the book ID and distinguish
+    // repeated paths from providers that return more than one hit per article.
+    val visibleHits = remember(result.pages, limit) {
+        val occurrences = mutableMapOf<Pair<String, String>, Int>()
+        result.pages.take(limit).map { page ->
+            val identity = page.book to page.path
+            val occurrence = occurrences[identity] ?: 0
+            occurrences[identity] = occurrence + 1
+            "hit:$occurrence:${page.book.length}:${page.book}${page.path}" to page
+        }
+    }
     val loading = personal == null || (query.isNotBlank() && result.scanned < sources.size)
     comparison?.let { session ->
         ComparePassages(session.pages, query, titles, { setComparison(null) }, open, session) {
@@ -2404,9 +2420,9 @@ private fun Results(
                 Entry(b.title, "Collection · " + b.info, Icons.Outlined.LocalLibrary) { select(b) }
             }
             if (!browse) {
-                val first = result.pages.firstOrNull()
+                val first = visibleHits.firstOrNull()?.second
                 if (first != null)
-                    item {
+                    item(key = visibleHits.first().first) {
                         SearchLead(
                             platform,
                             first,
@@ -2417,7 +2433,7 @@ private fun Results(
                             open,
                         )
                     }
-                items(result.pages.take(limit).drop(1)) { page ->
+                items(visibleHits.drop(1), key = { it.first }) { (_, page) ->
                     ResultRow(
                         platform,
                         page,

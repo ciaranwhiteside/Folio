@@ -162,7 +162,7 @@ internal fun ResultRow(
 ) {
     val c = MaterialTheme.colorScheme
     val openResult = { open(page.openSearchResult(query)) }
-    var expanded by remember(page, query) { mutableStateOf(false) }
+    var expanded by remember(page.book, page.path, query) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(
