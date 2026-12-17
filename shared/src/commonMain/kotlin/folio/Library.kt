@@ -123,16 +123,22 @@ data class CatalogCopy(val items: List<Listing>, val date: String)
 
 typealias NotebookMerge = suspend (List<Page>, List<Page>, Map<String, String>) -> Unit
 
-class NotebookSnapshot(saved: List<Page>, notes: List<Page>, sources: Map<String, String>) {
-    val entries = mapOf(
-        "saved" to saved.encode(),
-        "notes" to notes.encode(),
-        "saved-sources" to sources.map { Page(it.key, "", it.value) }.encode(),
+class NotebookSnapshot private constructor(val entries: Map<String, String>) {
+    constructor(saved: List<Page>, notes: List<Page>, sources: Map<String, String>) : this(
+        mapOf(
+            "saved" to saved.encode(),
+            "notes" to notes.encode(),
+            "saved-sources" to sources.map { Page(it.key, "", it.value) }.encode(),
+        )
     )
+
+    companion object {
+        fun notesOnly(notes: List<Page>) = NotebookSnapshot(mapOf("notes" to notes.encode()))
+    }
 }
 
 interface Platform {
-    // Called off the UI thread. Return only once the import is durable.
+    // Called off the UI thread. Return only once the supplied keys are durable.
     fun commitNotebook(snapshot: NotebookSnapshot)
 
     val offlineCatalog: OfflineCatalog?

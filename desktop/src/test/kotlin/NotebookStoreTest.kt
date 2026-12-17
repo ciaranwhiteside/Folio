@@ -3,6 +3,22 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class NotebookStoreTest {
+    @Test fun editingOnlyNotesPreservesSavedAndSourcesAcrossRestart() {
+        val root = Files.createTempDirectory("folio-edit").toFile()
+        try {
+            val pages = List(20000) { Page("a", "$it", "Title $it") }
+            val initial = NotebookSnapshot(pages, emptyList(), mapOf("a" to "Archive"))
+            NotebookStore(root).commit(initial)
+            val edits = NotebookSnapshot.notesOnly(listOf(pages.last().copy(title = "New note")))
+            assertEquals(setOf("notes"), edits.entries.keys)
+            NotebookStore(root).commit(edits)
+            val restarted = NotebookStore(root)
+            for ((key, value) in initial.entries + edits.entries) assertEquals(value, restarted.read(key))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun interruptedPublicationResumesAtEveryBoundary() {
         val pages = List(20000) { Page("volume", "$it", "Ocean $it") }
         val snapshot = NotebookSnapshot(pages, pages.map { it.copy(title = "海 🌊\n${it.path}") },

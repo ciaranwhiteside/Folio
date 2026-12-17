@@ -10,16 +10,23 @@ import kotlin.test.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class PassageNotesTest {
-    @Test fun reviewDiscardAndSaveWithExistingNote() {
+    @Test fun reviewDiscardAndSaveWithExistingNote() = reviewPassage(true)
+    @Test fun saveFirstNoteAndBookmarkTogether() = reviewPassage(false)
+
+    private fun reviewPassage(existing: Boolean) {
         val page = Page("fixture", "A/sky", "Sky")
-        val original = "Observations #night"
+        val original = if (existing) "Observations #night" else ""
         val excerpt = "The northern lights appear across the night sky when charged particles reach the atmosphere."
         val body = readingBlocks(page.path, "<p>$excerpt</p>".encodeToByteArray())
         val prefs = mutableMapOf(
-            "saved" to listOf(page).encode(),
-            "notes" to listOf(page.copy(title = original)).encode(),
+            "saved" to if (existing) listOf(page).encode() else "",
+            "notes" to if (existing) listOf(page.copy(title = original)).encode() else "",
         )
         val fake = object : Platform by Desktop {
+            override fun commitNotebook(snapshot: NotebookSnapshot) {
+                if (!existing) check(snapshot.entries.keys == setOf("saved", "notes", "saved-sources"))
+                prefs.putAll(snapshot.entries)
+            }
             override fun read(key: String) = prefs[key]
             override fun write(key: String, value: String) { prefs[key] = value }
             override val archives = MutableStateFlow(listOf(Book("fixture", "Field guide", "")))
@@ -32,8 +39,8 @@ class PassageNotesTest {
         val scene = ImageComposeScene(width = 700, height = 800, density = Density(1f)) {
             Folio(fake, initial = Destination(page = page))
         }
-        val expected = "$original\n\n“$excerpt”"
-        fun stored() = prefs.getValue("notes").decode(emptyList()).single().title
+        val expected = if (existing) "$original\n\n“$excerpt”" else "“$excerpt”"
+        fun stored() = prefs.getValue("notes").decode(emptyList()).singleOrNull()?.title.orEmpty()
         try {
             with(ReaderControls(scene)) {
                 repeat(2) { i ->
@@ -57,9 +64,18 @@ class PassageNotesTest {
                         assertEquals(original, stored())
                     } else click("Save note")
                 }
+                // The reader remains behind the modal until the durable write finishes.
+                val deadline = System.nanoTime() + 5_000_000_000L
+                do {
+                    scene.render().close()
+                    check(System.nanoTime() < deadline) { "Note editor did not close after saving" }
+                    Thread.sleep(10)
+                } while (scene.semanticsOwners.flatMap { nodes(it.unmergedRootSemanticsNode) }
+                        .any { "Private note" in labels(it) || "Saving…" in labels(it) || "Save note" in labels(it) })
                 click("Read passages")
                 await("View in note")
                 assertEquals(expected, stored())
+                assertEquals("Field guide", prefs.getValue("saved-sources").decode(emptyList()).single().title)
                 assertEquals(listOf(page), prefs.getValue("saved").decode(emptyList()))
             }
         } finally {

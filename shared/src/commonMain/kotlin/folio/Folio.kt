@@ -145,8 +145,11 @@ fun Folio(
             }
         )
     }
-    LaunchedEffect(saved, byId) {
-        val moves = reconnectPages(saved, byId)
+    LaunchedEffect(saved, byId, editing) {
+        if (editing != null) return@LaunchedEffect
+        val current = saved
+        val moves = withContext(Dispatchers.Default) { reconnectPages(current, byId) }
+        if (current !== saved || editing != null) return@LaunchedEffect
         if (moves.isNotEmpty()) {
             fun move(rows: List<Page>) =
                 rows.map { p -> moves[p.book to p.path]?.let { p.copy(book = it) } ?: p }
@@ -155,7 +158,10 @@ fun Folio(
             platform.write("saved", saved.encode())
             platform.write("notes", notes.encode())
         }
-        val sources = savedSources(saved, byId, previousSources)
+        val pages = saved
+        val previous = previousSources
+        val sources = withContext(Dispatchers.Default) { savedSources(pages, byId, previous) }
+        if (pages !== saved || editing != null) return@LaunchedEffect
         if (sources != previousSources) {
             platform.write("saved-sources", sources.map { Page(it.key, "", it.value) }.encode())
             previousSources = sources
@@ -1135,10 +1141,48 @@ fun Folio(
                 mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initialText, TextRange(initialText.length)))
             }
             val draft = field.text
+            var saving by remember(target) { mutableStateOf(false) }
+            var saveFailed by remember(target) { mutableStateOf(false) }
+            fun commitDraft() {
+                if (saving) return
+                saving = true
+                saveFailed = false
+                val before = saved
+                val beforeNotes = notes
+                val sources = previousSources
+                val booksAtSave = byId
+                val bookmarked = (target.book to target.path) in savedKeys
+                scope.launch {
+                    try {
+                        val next = withContext(Dispatchers.Default) {
+                            val updatedNotes = beforeNotes.updated(target.copy(title = draft.trim()))
+                            if (bookmarked) {
+                                platform.commitNotebook(NotebookSnapshot.notesOnly(updatedNotes))
+                                Triple(before, updatedNotes, sources)
+                            } else {
+                                val pages = listOf(target) + before
+                                val names = savedSources(pages, booksAtSave, sources)
+                                platform.commitNotebook(NotebookSnapshot(pages, updatedNotes, names))
+                                Triple(pages, updatedNotes, names)
+                            }
+                        }
+                        saved = next.first
+                        notes = next.second
+                        previousSources = next.third
+                        editing = null
+                    } catch (failure: Exception) {
+                        if (failure is CancellationException) throw failure
+                        saveFailed = true
+                    } finally {
+                        saving = false
+                    }
+                }
+            }
             var tooLarge by remember(target) { mutableStateOf(false) }
             LaunchedEffect(target) { incomingDraft = null }
             var discarding by rememberSaveable(target) { mutableStateOf(false) }
             fun cancelEdit() {
+                if (saving) return
                 if (draft == note(target)) editing = null else discarding = true
             }
             val density = androidx.compose.ui.platform.LocalDensity.current
@@ -1165,6 +1209,7 @@ fun Folio(
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             OutlinedTextField(
                                 value = field,
+                                readOnly = saving,
                                 onValueChange = {
                                     if (it.text != draft) {
                                         tooLarge = it.text.length > NOTE_LIMIT * 2 && it.text.length > draft.length
@@ -1189,12 +1234,17 @@ fun Folio(
                                 minLines = if (compactEditor) 1 else 3,
                                 maxLines = if (compactEditor) 4 else 8,
                             )
+                            if (saveFailed) Text(
+                                "Couldn’t save. Check available storage and try again.",
+                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                color = colors.error,
+                            )
                             if (!compactEditor) Text(
                                 "Saved on this device with your bookmark. Use #tags to group notes.",
                                 Modifier.padding(top = 8.dp),
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            if (note(target).isNotBlank())
+                            if (!saving && note(target).isNotBlank())
                                 TextButton({
                                     deleteNote(target)
                                     editing = null
@@ -1205,17 +1255,14 @@ fun Folio(
                     },
                     confirmButton = {
                         TextButton(
-                            {
-                                saveNote(target, draft)
-                                editing = null
-                            },
-                            enabled = draft.isNotBlank() && draft.length <= NOTE_LIMIT,
+                            ::commitDraft,
+                            enabled = !saving && draft.isNotBlank() && draft.length <= NOTE_LIMIT,
                         ) {
-                            Text("Save note")
+                            Text(if (saving) "Saving…" else "Save note")
                         }
                     },
                     properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !compactEditor),
-                    dismissButton = { TextButton(::cancelEdit) { Text("Cancel") } },
+                    dismissButton = { TextButton(::cancelEdit, enabled = !saving) { Text("Cancel") } },
                 )
         }
         if (about) Notices(notices) { about = false }

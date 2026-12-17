@@ -20,8 +20,14 @@ class NotebookSearchTest {
         val notes = listOf(saved[110].copy(title = "A river near home"), saved[150].copy(title = "A mountain lake"))
         val prefs = mutableMapOf("saved" to saved.encode(), "notes" to notes.encode())
         val book = Book("atlas", "River and lake atlas", "", listOf(Page("atlas", "index", "Contents")))
+        var attempts = 0
         val platform = object : Platform by Desktop {
             override val archives = MutableStateFlow(listOf(book))
+            override fun commitNotebook(snapshot: NotebookSnapshot) {
+                check(snapshot.entries.keys == setOf("notes"))
+                if (attempts++ == 0) throw java.io.IOException("disk full")
+                prefs.putAll(snapshot.entries)
+            }
             override fun read(key: String) = prefs[key]
             override fun write(key: String, value: String) { prefs[key] = value }
         }
@@ -46,7 +52,11 @@ class NotebookSearchTest {
                     .single { it.config.getOrNull(SemanticsProperties.EditableText)?.text == "A mountain lake" }
                 assertTrue(field.config[SemanticsActions.SetText].action!!(AnnotatedString("A glacial lake")))
                 click("Save note")
+                await("Couldn’t save. Check available storage and try again.")
+                assertEquals(notes.encode(), prefs["notes"])
+                click("Save note")
                 await("A glacial lake")
+                assertEquals(saved.encode(), prefs["saved"])
                 val changed = prefs.getValue("notes").decode(emptyList()).single { it.path == "150" }
                 assertEquals("A glacial lake", changed.title)
                 click("Add note for Lake")
