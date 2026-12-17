@@ -4,7 +4,9 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
-**In development** On Android, double-tap an original PDF page or archive photo to zoom toward the tapped detail. Double-tap again to fit. Pinch and pan follow the gesture within the fitted image bounds.
+**In development** On desktop, double-click a PDF detail to zoom to 200%. Double-click again or select the percentage to fit the page width. Use the scrollbars to explore an enlarged page. The zoom buttons keep the center in view within the page bounds.
+
+On Android, double-tap an original PDF page or archive photo to zoom toward the tapped detail. Double-tap again to fit. Pinch and pan follow the gesture within the fitted image bounds.
 
 In an EPUB, select the current chapter to open Chapters. Type words from its title in any order or enter a chapter number. The numbered chapter appears first, followed by title matches. Clear the filter to return to the current chapter.
 

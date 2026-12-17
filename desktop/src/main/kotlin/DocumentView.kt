@@ -1,4 +1,8 @@
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -243,7 +247,7 @@ internal fun PdfView(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val w = (maxWidth - 24.dp) * zoom
+            val w = (maxWidth - 24.dp).coerceAtLeast(1.dp) * zoom
             val pixels =
                 with(androidx.compose.ui.platform.LocalDensity.current) { w.roundToPx() } / 128 *
                     128
@@ -275,19 +279,61 @@ internal fun PdfView(
                         }
                     }
                 val img = bitmap
-                if (img != null)
-                    Box(
-                        Modifier.horizontalScroll(rememberScrollState())
-                            .verticalScroll(rememberScrollState())
-                            .padding(12.dp)
-                    ) {
-                        Image(
-                            img,
-                            "Page ${index+1}",
-                            Modifier.width(w).aspectRatio(img.width.toFloat() / img.height),
-                        )
+                if (img != null) {
+                    val x = rememberScrollState()
+                    val y = rememberScrollState()
+                    var previous by remember { mutableFloatStateOf(zoom) }
+                    var focus by remember { mutableStateOf<Offset?>(null) }
+                    val margin = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
+                    val viewport = constraints
+                    // Capture before a smaller layout clamps the old scroll offsets.
+                    val before = remember(zoom) { Offset(x.value.toFloat(), y.value.toFloat()) }
+                    LaunchedEffect(zoom) {
+                        if (previous == zoom) {
+                            focus = null
+                            return@LaunchedEffect
+                        }
+                        // ScrollState clamps to the measured range, which changes after composition.
+                        withFrameNanos { }
+                        val ratio = zoom / previous
+                        val anchor = focus
+                        val midX = viewport.maxWidth / 2f
+                        val midY = viewport.maxHeight / 2f
+                        val sourceX = anchor?.x ?: if (previous <= 1f) (midX - margin) * previous
+                            else before.x + midX - margin
+                        val sourceY = anchor?.y ?: (before.y + midY - margin)
+                        previous = zoom
+                        focus = null
+                        x.scrollTo((sourceX * ratio + margin - midX).roundToInt())
+                        y.scrollTo((sourceY * ratio + margin - midY).roundToInt())
                     }
-                else if (failed)
+                    Box(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier.align(Alignment.TopCenter)
+                                .horizontalScroll(x)
+                                .verticalScroll(y)
+                                .padding(12.dp)
+                        ) {
+                            Image(
+                                img,
+                                "Page ${index+1}",
+                                Modifier.width(w).aspectRatio(img.width.toFloat() / img.height)
+                                    .pointerInput(Unit) {
+                                        detectTapGestures(onDoubleTap = {
+                                            focus = it
+                                            zoom = if (zoom > 1f) 1f else 2f
+                                        })
+                                    },
+                            )
+                        }
+                        if (x.maxValue > 0)
+                            HorizontalScrollbar(rememberScrollbarAdapter(x),
+                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(end = 12.dp))
+                        if (y.maxValue > 0)
+                            VerticalScrollbar(rememberScrollbarAdapter(y),
+                                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(bottom = 12.dp))
+                    }
+                } else if (failed)
                     Text(
                         "Unable to render page. Check the PDF or its password protection.",
                         Modifier.padding(20.dp),

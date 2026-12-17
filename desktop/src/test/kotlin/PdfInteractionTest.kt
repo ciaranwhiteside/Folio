@@ -50,7 +50,12 @@ class PdfInteractionTest {
     @Test fun navigateMatchesAndOriginal() = navigate(760)
     @Test fun keyboardNavigationAtPhoneWidth() = navigate(350)
 
-    private fun navigate(width: Int) {
+    @Test fun zoomRetainsDetail() {
+        navigate(350, zoomOnly = true)
+        navigate(760, zoomOnly = true)
+    }
+
+    private fun navigate(width: Int, zoomOnly: Boolean = false) {
         val keys = MutableSharedFlow<String>(extraBufferCapacity = 4)
         val pdf = File.createTempFile("folio-pointer", ".pdf")
         DocumentsTest().pdf(pdf, listOf("Beginning", "Aurora over the bay, aurora inland", ""))
@@ -74,6 +79,42 @@ class PdfInteractionTest {
         }
         try {
             await("1 / 3")
+            if (zoomOnly) {
+                val original = await("Page 1")
+                val midY = (original.boundsInRoot.top - 12f + 640f) / 2f
+                val point = original.boundsInRoot.topLeft + androidx.compose.ui.geometry.Offset(
+                    original.size.width * .72f, original.size.height * .5f)
+                repeat(2) {
+                    scene.sendPointerEvent(PointerEventType.Press, point)
+                    scene.sendPointerEvent(PointerEventType.Release, point)
+                    scene.render().close()
+                    Thread.sleep(65)
+                }
+                await("200%")
+                repeat(4) { scene.render().close() }
+                val enlarged = await("Page 1")
+                assertTrue(enlarged.size.width > width * 1.7f)
+                val left = enlarged.layoutInfo.coordinates.localToRoot(androidx.compose.ui.geometry.Offset.Zero).x
+                val center = left + enlarged.size.width * .72f
+                assertEquals(width / 2f, center, 3f)
+                click("+")
+                await("225%")
+                repeat(4) { scene.render().close() }
+                val adjusted = await("Page 1")
+                val offset = adjusted.layoutInfo.coordinates.localToRoot(androidx.compose.ui.geometry.Offset.Zero)
+                assertEquals(width / 2f, offset.x + adjusted.size.width * .72f, 3f)
+                assertEquals(midY, offset.y + adjusted.size.height * .5f, 3f)
+                click("−")
+                await("200%")
+                repeat(4) { scene.render().close() }
+                val reduced = await("Page 1")
+                val origin = reduced.layoutInfo.coordinates.localToRoot(androidx.compose.ui.geometry.Offset.Zero)
+                assertEquals(width / 2f, origin.x + reduced.size.width * .72f, 3f)
+                assertEquals(midY, origin.y + reduced.size.height * .5f, 3f)
+                click("200%")
+                await("100%")
+                return
+            }
             if (width == 350) shortcut(Key.F) else click("Find in PDF")
             val input = await("input")
             assertTrue(input.config[SemanticsActions.SetText].action!!(AnnotatedString("aurora")))
