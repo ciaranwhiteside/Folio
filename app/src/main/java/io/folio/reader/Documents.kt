@@ -569,6 +569,13 @@ private fun EpubPages(
                 },
             ) { select(it) }
         key(index, anchor, searchId) {
+            val follow = referenceNavigation({ target ->
+                val i = doc.chapters.indexOfFirst { it.first == target.path.substringBefore('?') }
+                if (i < 0) message("This link is outside the book’s chapter list.")
+                else select(i, target.anchor)
+            }) { path, fragment ->
+                withContext(Dispatchers.IO) { doc.reference(path, fragment) }
+            }
             ArchiveView(
                 Page(
                     id,
@@ -580,12 +587,7 @@ private fun EpubPages(
                 dark,
                 { doc },
                 cache,
-                { target ->
-                    val i =
-                        doc.chapters.indexOfFirst { it.first == target.path.substringBefore('?') }
-                    if (i < 0) message("This link is outside the book’s chapter list.")
-                    else select(i, target.anchor)
-                },
+                follow,
                 initialFind = passage,
                 message = message,
             )

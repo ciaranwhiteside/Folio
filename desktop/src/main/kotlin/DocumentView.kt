@@ -140,12 +140,17 @@ private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> U
                 }
                 TextButton({ open(index + 1) }, enabled = index < list.lastIndex) { Text("Next") }
             }
-        key(request) {
+        key(request, file, index) {
+            val follow = referenceNavigation(navigate) { path, fragment ->
+                withContext(Dispatchers.IO) {
+                    EpubSource.open(file, probeHeadings = false).use { it.reference(path, fragment) }
+                }
+            }
             DesktopArticle(
                 file,
                 page.copy(path = list[index].first, title = list[index].second, findPassage = term),
                 zoom,
-                navigate,
+                follow,
             ) {
                 TextButton({ finding = true }) { Text("Find in book") }
             }

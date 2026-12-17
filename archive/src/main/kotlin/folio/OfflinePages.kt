@@ -15,12 +15,8 @@ fun referenceTexts(doc: Document): Map<String, String> {
         if (notes.size >= 512 || remaining <= 0) break
         val id = node.id()
         if (id.length !in 1..256) continue
-        if (!id.startsWith("cite_note-") && node.attr("role") !in setOf("doc-footnote", "doc-endnote") &&
-            node.attr("epub:type") !in setOf("footnote", "endnote") && !node.hasClass("footnote")) continue
-        val text = (node.selectFirst(".reference-text, .mw-reference-text") ?: node).clone().apply {
-            select(".mw-cite-backlink, .backlink, [role=doc-backlink], script, style").remove()
-        }.text().trim()
-        if (text.isEmpty() || text.length > minOf(remaining, 6000)) continue
+        val text = node.referenceText() ?: continue
+        if (text.length > remaining) continue
         notes[id] = text
         remaining -= text.length
     }
@@ -36,6 +32,15 @@ data class ArticleBlock(
 ) {
     val text
         get() = spans.joinToString("") { it.text }
+}
+
+internal fun Element.referenceText(): String? {
+    if (!id().startsWith("cite_note-") && attr("role") !in setOf("doc-footnote", "doc-endnote") &&
+        !hasClass("footnote") && attr("epub:type").split(' ').none { it == "footnote" || it == "endnote" })
+        return null
+    return (selectFirst(".reference-text, .mw-reference-text") ?: this).clone().apply {
+        select(".mw-cite-backlink, .backlink, [role=doc-backlink], script, style").remove()
+    }.text().trim().takeIf { it.length in 1..6000 }
 }
 
 fun localReference(path: String, href: String): String? =

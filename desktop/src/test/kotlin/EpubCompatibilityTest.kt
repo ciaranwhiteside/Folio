@@ -1,4 +1,11 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 import io.folio.reader.EpubSource
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.MaterialTheme
+import folio.Page
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -21,19 +28,59 @@ class EpubCompatibilityTest {
                     put("book.opf", """<package><metadata><title>Ocean</title>$meta</metadata>
                         <manifest><item id="art" href="cover%20art.png" media-type="image/png" $props/>
                         <item id="text" href="a.xhtml" media-type="application/xhtml+xml"/>
+                        <item id="notes" href="notes.xhtml" media-type="application/xhtml+xml"/>
                         <item id="last" href="b.xhtml" media-type="application/xhtml+xml"/></manifest>
                         <spine><itemref idref="text"/><itemref idref="last"/></spine></package>""")
-                    put("a.xhtml", "<title>Ocean</title><h1>Ice &amp; snow</h1>")
+                    put("a.xhtml", """<title>Ocean</title><h1>Ice &amp; snow</h1>
+                        <p><a href="notes.xhtml#n1" epub:type="noteref">Source note</a></p><p><a href="b.xhtml#next">Continue reading</a></p>""")
+                    put("notes.xhtml", """<section id="history">History</section>
+                        <aside epub:type="note endnote" id="n1">Source <i>one</i><a role="doc-backlink">Return</a></aside>
+                        <li role="doc-footnote" id="n2">Source two</li>""")
                     put("b.xhtml", "<title>Currents</title><p>No heading</p>")
                     zip.putNextEntry(ZipEntry("cover art.png"))
                     javax.imageio.ImageIO.write(java.awt.image.BufferedImage(30, 50, 1), "png", zip)
                     zip.closeEntry()
                 }
                 EpubSource.open(file).use { epub ->
+                    assertEquals("Source one", epub.reference("notes.xhtml", "n1"))
+                    assertEquals("Source two", epub.reference("notes.xhtml", "n2"))
+                    assertNull(epub.reference("notes.xhtml", "history"))
+                    assertNull(epub.reference("notes.xhtml", "absent"))
+                    assertNull(epub.reference("cover art.png", "n1"))
+                    assertNull(epub.reference("../notes.xhtml", "n1"))
                     assertEquals("cover art.png", epub.coverPath)
                     val image = javax.imageio.ImageIO.read(epub.resource(epub.coverPath!!).second.inputStream())
                     assertEquals(50, image.height)
                     assertEquals(listOf("Ice & snow", "Currents"), epub.chapters.map { it.second })
+                }
+                if (modern) {
+                    var navigation: Page? = null
+                    val scene = ImageComposeScene(width = 480, height = 800, density = Density(1f)) {
+                        MaterialTheme {
+                            CompositionLocalProvider(LocalDesktopTracking provides false) {
+                                DocumentView(file, Page("doc-epub", "a.xhtml", "Ocean"), 100) { navigation = it }
+                            }
+                        }
+                    }
+                    try {
+                        with(ReaderControls(scene)) {
+                            val before = await("Source note").boundsInRoot
+                            click("Source note")
+                            await("Source one")
+                            click("Back to reading")
+                            assertEquals(before, await("Source note").boundsInRoot)
+                            assertNull(navigation)
+                            click("Continue reading")
+                            repeat(100) {
+                                if (navigation == null) {
+                                    scene.render().close()
+                                    Thread.sleep(10)
+                                }
+                            }
+                            assertEquals("b.xhtml", navigation?.path)
+                            assertEquals("next", navigation?.anchor)
+                        }
+                    } finally { scene.close() }
                 }
                 EpubSource.open(file, probeHeadings = false).use {
                     assertEquals("Chapter 1", it.chapters.first().second)

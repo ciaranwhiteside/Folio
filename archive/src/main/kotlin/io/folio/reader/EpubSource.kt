@@ -1,6 +1,7 @@
 package io.folio.reader
 
 import java.io.*
+import folio.referenceText
 import java.util.zip.ZipFile
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
@@ -203,6 +204,12 @@ internal class EpubSource private constructor(private val zip: ZipFile, probeHea
         val e = requireNotNull(zip.getEntry(canonical(path)))
         require(e.size in 0..536870912L)
         return zip.getInputStream(e)
+    }
+
+    fun reference(path: String, anchor: String): String? {
+        if (anchor.length !in 1..256 || readerMime(types[path] ?: return null) != "text/html") return null
+        val html = bytes(path, 1_500_000).readerUtf8()
+        return Jsoup.parse(html.decodeToString()).getElementById(anchor)?.referenceText()
     }
 
     override fun mime(path: String) = types[path]
