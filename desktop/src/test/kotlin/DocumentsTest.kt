@@ -37,6 +37,7 @@ class DocumentsTest {
             assertFailsWith<IllegalArgumentException> { pdfPageText(file, 38) }
             val book = describeFile(file)
             assertTrue(findDocument(file, book, "Northern lights").isEmpty())
+            assertEquals("Aurora 21", documentExcerpt("Aurora\r\n  21", documentTerm("Aurora   21")))
             assertEquals("4", findDocument(file, book, "lights").single().path)
             val hits = findDocument(file, book, "aurora")
             assertEquals((5..34).map { it.toString() }, hits.map { it.path })

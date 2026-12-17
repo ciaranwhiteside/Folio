@@ -8,9 +8,7 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
@@ -94,9 +92,7 @@ private class PdfBook(file: File) : Closeable {
     @Synchronized
     fun excerpt(index: Int, q: String): String? {
         if (android.os.Build.VERSION.SDK_INT < 35) return null
-        return pdf.openPage(index).use { page ->
-            documentExcerpt(page.textContents.joinToString(" ") { it.text }, q)
-        }
+        return documentExcerpt(readablePage(index), q)
     }
 
     @Synchronized
@@ -179,14 +175,16 @@ private fun PageControls(
     chapters: List<Pair<String, String>>? = null,
     pdf: PdfBook? = null,
     epub: EpubSource? = null,
+    search: String = "",
+    selectMatch: ((Int, String) -> Unit)? = null,
     go: (Int) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     var finding by remember { mutableStateOf(false) }
     if (finding)
-        DocumentFinder(count, pdf, epub, { finding = false }) {
+        DocumentFinder(count, pdf, epub, search, { finding = false }) { i, term ->
             finding = false
-            go(it)
+            if (selectMatch != null) selectMatch(i, term) else go(i)
         }
     val title = chapters?.get(index)?.second
     Row(
@@ -328,11 +326,12 @@ private fun DocumentFinder(
     count: Int,
     pdf: PdfBook?,
     epub: EpubSource?,
+    initial: String,
     close: () -> Unit,
-    go: (Int) -> Unit,
+    go: (Int, String) -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    val q = query.trim()
+    var query by remember { mutableStateOf(initial) }
+    val q = documentTerm(query)
     val hits = remember(q) { mutableStateListOf<Pair<Int, String>>() }
     var scanned by remember(q) { mutableIntStateOf(0) }
     var failed by remember(q) { mutableIntStateOf(0) }
@@ -399,7 +398,7 @@ private fun DocumentFinder(
                         items(hits) { (i, s) ->
                             Column(
                                 Modifier.fillMaxWidth()
-                                    .clickable { go(i) }
+                                    .clickable { go(i, q) }
                                     .padding(vertical = 12.dp)
                             ) {
                                 Text(
@@ -423,7 +422,7 @@ private fun DocumentFinder(
 }
 
 @Composable
-private fun PdfTextPage(doc: PdfBook, index: Int, zoom: Int, original: () -> Unit) {
+private fun PdfTextPage(doc: PdfBook, index: Int, zoom: Int, query: String, clear: () -> Unit, original: () -> Unit) {
     val content by produceState<Result<String>?>(null, doc, index) {
         value = withContext(Dispatchers.IO) { runCatching { doc.readablePage(index) } }
     }
@@ -447,32 +446,14 @@ private fun PdfTextPage(doc: PdfBook, index: Int, zoom: Int, original: () -> Uni
                 Spacer(Modifier.height(16.dp))
                 FilledTonalButton(original) { Text("Show original page") }
             }
-            else -> Column(
-                Modifier.widthIn(max = 720.dp).fillMaxWidth()
-                    .verticalScroll(rememberScrollState()).padding(24.dp),
-            ) {
-                Text(
-                    "Page ${index + 1}  ·  Extracted text",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = palette.primary,
-                )
-                Spacer(Modifier.height(18.dp))
-                SelectionContainer {
-                    Text(
-                        text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = palette.onSurface,
-                        fontSize = (18f * zoom / 100).sp,
-                        lineHeight = (29f * zoom / 100).sp,
-                    )
-                }
-            }
+            else -> PdfPassages(text, index + 1, zoom, query, clear)
         }
     }
 }
 
 @Composable
 private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoom: Int) {
+    var query by remember(key) { mutableStateOf("") }
     var textMode by rememberSaveable(key) { mutableStateOf(false) }
     val state = rememberPagerState(positions.restore(key).coerceIn(0, doc.count - 1)) { doc.count }
     val scope = rememberCoroutineScope()
@@ -492,7 +473,7 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoo
             if (textMode) {
                 val visible = !state.isScrollInProgress && state.settledPage == i
                 Box(if (visible) Modifier else Modifier.clearAndSetSemantics {}) {
-                    PdfTextPage(doc, i, zoom) { textMode = false }
+                    PdfTextPage(doc, i, zoom, query, { query = "" }) { textMode = false }
                 }
                 return@HorizontalPager
             }
@@ -573,7 +554,14 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoo
                     }
                 }
             }
-            PageControls(state.currentPage, doc.count, pdf = doc) {
+            PageControls(
+                state.currentPage, doc.count, pdf = doc, search = query,
+                selectMatch = { i, term ->
+                    query = term
+                    textMode = true
+                    scope.launch { state.scrollToPage(i) }
+                },
+            ) {
                 scope.launch { state.animateScrollToPage(it) }
             }
         }

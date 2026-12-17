@@ -52,7 +52,7 @@ internal fun <T> File.source(block: (ArticleSource) -> T): T =
 
 internal suspend fun findDocument(file: File, book: Book, query: String): List<Page> {
     val context = currentCoroutineContext()
-    val q = query.trim()
+    val q = documentTerm(query)
     if (q.isEmpty()) return emptyList()
     return when (file.kind) {
         "pdf" ->

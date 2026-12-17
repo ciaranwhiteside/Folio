@@ -139,6 +139,14 @@ class DocumentReaderTest {
                         paint,
                     )
                 }
+                if (i == 2) {
+                    paint.color = Color.BLACK
+                    paint.textSize = 10f
+                    for (line in 1..32) {
+                        val label = if (line == 32) "Highlands at sunset" else "Field observation number $line"
+                        sheet.canvas.drawText(label, 30f, 150f + line * 12f, paint)
+                    }
+                }
                 pdf.finishPage(sheet)
             }
             f.outputStream().use { pdf.writeTo(it) }
@@ -184,7 +192,13 @@ class DocumentReaderTest {
                 shot("pdfSearch20")
                 match.click()
                 see("Page 2 of 3")
-                see("Text view").click()
+                see("1 of 2")
+                press("Next match on page")
+                see("2 of 2")
+                shot("pdfMatch39")
+                press("Previous match on page")
+                see("1 of 2")
+                press("Clear PDF search")
                 see("The highlands")
                 shot("pdfText37")
                 press("Previous page")

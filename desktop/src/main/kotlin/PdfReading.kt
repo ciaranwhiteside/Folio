@@ -1,12 +1,12 @@
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.unit.*
 import folio.*
+import io.folio.reader.documentTerm
 import java.io.File
 import kotlinx.coroutines.*
 
@@ -17,6 +17,7 @@ internal fun PdfTextPanel(
     size: Int,
     query: String,
     error: String? = null,
+    clear: () -> Unit = {},
     original: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -29,29 +30,9 @@ internal fun PdfTextPanel(
                 FilledTonalButton(original) { Text("Show original page") }
             }
         } else {
-            val scroll = rememberScrollState()
-            val scope = rememberCoroutineScope()
-            val hit = if (query.isBlank()) -1 else text.indexOf(query, ignoreCase = true)
-            Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(scroll).padding(28.dp)) {
-                Text("Page ${index + 1}  ·  Extracted text", color = colors.primary,
-                    style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.height(18.dp))
-                SelectionContainer {
-                    Text(
-                        remember(text, query) { highlight(text, query) },
-                        color = colors.onSurface,
-                        fontSize = (18f * size / 100).sp,
-                        lineHeight = (29f * size / 100).sp,
-                        onTextLayout = { layout ->
-                            if (hit >= 0) {
-                                val top = layout.getBoundingBox(hit).top.toInt()
-                                scope.launch { scroll.scrollTo(top) }
-                            }
-                        },
-                    )
-                }
+            PdfPassages(text, index + 1, size, query, clear) { scroll ->
+                VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
             }
-            VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
     }
 }
@@ -59,7 +40,7 @@ internal fun PdfTextPanel(
 @Composable
 internal fun PdfSearch(file: File, initial: String, close: () -> Unit, select: (Int, String) -> Unit) {
     var input by remember { mutableStateOf(initial) }
-    val query = input.trim()
+    val query = documentTerm(input)
     var hits by remember(query) { mutableStateOf<List<Page>?>(null) }
     var failed by remember(query) { mutableStateOf(false) }
     LaunchedEffect(query) {

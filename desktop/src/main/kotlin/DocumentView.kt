@@ -216,13 +216,13 @@ private fun PdfView(file: File, page: Page, textSize: Int) {
             }
             val loaded = result
             if (loaded == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else key(query) {
+            else {
                 val error = when (loaded.exceptionOrNull()) {
                     null -> null
                     is SecurityException -> "This PDF restricts text extraction."
                     else -> "Couldn’t read text on this page."
                 }
-                PdfTextPanel(loaded.getOrNull().orEmpty(), index, textSize, query, error) {
+                PdfTextPanel(loaded.getOrNull().orEmpty(), index, textSize, query, error, { query = "" }) {
                     textMode = false
                 }
             }
