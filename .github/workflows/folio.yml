@@ -28,6 +28,9 @@ jobs:
         if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: ./tools/test-archives.ps1 -Fetch
+      - name: Collect desktop component notices
+        shell: pwsh
+        run: ./tools/desktop-notices.ps1
       - shell: bash
         run: |
           tar -czf Folio.tgz -C desktop/build/compose/binaries/main/app .
@@ -37,6 +40,7 @@ jobs:
         shell: pwsh
         run: |
           $image = if ($IsMacOS) { 'Folio.app' } else { 'Folio' }
+          ./tools/desktop-notices.ps1 -Verify -Image "build/unpacked/$image"
           ./tools/verify-runtime.ps1 -Image "build/unpacked/$image"
       - uses: actions/upload-artifact@v4
         with:
