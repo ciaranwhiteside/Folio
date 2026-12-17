@@ -192,7 +192,7 @@ In Saved, narrow the notebook with search or tags, then choose **Export → Read
 
 ### Browse article images
 
-Open an illustration, then select **Browse images** in an article with multiple pictures. Search by caption or image number, or select a thumbnail to jump to it. Clear the search to return to the current image. Pictures come from the offline archive.
+Open an illustration, then select **Browse images** in an article with multiple pictures. Search by caption or image number, or select a thumbnail to jump to it. Clear the search to return to the current image. Pictures come from the offline archive. Android includes up to 512 distinct eligible images per article or EPUB chapter.
 
 ### Read a citation in place
 

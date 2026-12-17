@@ -8,9 +8,10 @@ internal data class ArchivePhoto(val path: String, val caption: String)
 internal fun collectPhotos(doc: Element, path: String): List<ArchivePhoto> {
     val base = URI("https", "folio.invalid", "/" + path, null)
     val images = linkedMapOf<String, ArchivePhoto>()
+    val indices = hashMapOf<String, Int>()
     var lead: Element? = null
     for (img in doc.select("img[src]")) {
-        if (images.size >= 96) break
+        if (images.size >= 512) break
         val src = img.attr("src")
         if (
             src.length !in 1..2048 ||
@@ -61,9 +62,11 @@ internal fun collectPhotos(doc: Element, path: String): List<ArchivePhoto> {
                 .take(700)
         if (images.isEmpty() && img.closest("table.infobox") != null && (width ?: 240) >= 180)
             lead = img
-        images.putIfAbsent(local, ArchivePhoto(local, caption))
+        val index = indices.getOrPut(local) {
+            images[local] = ArchivePhoto(local, caption)
+            images.size - 1
+        }
         figure?.addClass("folio-plate")
-        val index = images.keys.indexOf(local)
         if (img.closest("a,button,picture") == null && !img.hasAttr("usemap")) {
             val link =
                 Element("a")

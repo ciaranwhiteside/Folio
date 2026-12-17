@@ -480,6 +480,67 @@ class DocumentReaderTest {
     fun deepPdf() = deepSearch("pdf")
 
     @Test
+    fun illustratedGallery() {
+        val prefs = context.getSharedPreferences("linked-zim", 0)
+        val id = "link-doc-test-" + java.util.UUID.randomUUID()
+        val file = File.createTempFile("images", ".epub", context.cacheDir)
+        try {
+            java.util.zip.ZipOutputStream(file.outputStream()).use { zip ->
+                fun entry(path: String, text: String) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(path))
+                    zip.write(text.encodeToByteArray())
+                    zip.closeEntry()
+                }
+                entry("META-INF/container.xml", """<container><rootfile full-path="book.opf"/></container>""")
+                val manifest = (1..120).joinToString("") { """<item id="i$it" href="$it.png" media-type="image/png"/>""" }
+                entry("book.opf", """<package><manifest>$manifest
+                    <item id="c" href="index.xhtml" media-type="application/xhtml+xml"/>
+                    </manifest><spine><itemref idref="c"/></spine></package>""")
+                val figures = (1..120).joinToString("") {
+                    val caption = if (it == 120) "Northern lights" else "Chart $it"
+                    """<figure><img src="$it.png" width="400" height="200"/><figcaption>$caption</figcaption></figure>"""
+                }
+                entry("index.xhtml", "<html><body><h1>Atlas</h1>$figures</body></html>")
+                val bitmap = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
+                for (i in 1..120) {
+                    bitmap.eraseColor(Color.rgb(i * 2, 90, 65))
+                    Canvas(bitmap).drawText("Chart $i", 20f, 100f, Paint().apply { textSize = 36f })
+                    zip.putNextEntry(java.util.zip.ZipEntry("$i.png"))
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)
+                    zip.closeEntry()
+                }
+                bitmap.recycle()
+            }
+            prefs.edit().putString(id, JSONObject().put("uri", android.net.Uri.fromFile(file).toString())
+                .put("format", "epub").put("info", "Linked · EPUB").put("title", "Atlas").toString()).commit()
+            open(Page(id, "index.xhtml", "Atlas"))
+            see("Chart 1")
+            press("View 120 images")
+            see("Image 1 of 120")
+            press("Browse images")
+            val input = By.clazz("android.widget.EditText")
+            requireNotNull(device.wait(Until.findObject(input), 5000)).text = "no results"
+            see("No matching images")
+            device.findObject(input).text = "lights northern"
+            see("Northern lights").click()
+            see("Image 120 of 120")
+            press("Zoom in")
+            press("Reset zoom")
+            press("Previous image")
+            see("Image 119 of 120")
+            press("Browse images")
+            see("Chart 119")
+            device.pressBack()
+            see("Image 119 of 120")
+            press("Close images")
+            see("Chart 1")
+        } finally {
+            prefs.edit().remove(id).commit()
+            file.delete()
+        }
+    }
+
+    @Test
     fun chapterNotes() {
         val prefs = context.getSharedPreferences("linked-zim", 0)
         val id = "link-doc-test-" + java.util.UUID.randomUUID()

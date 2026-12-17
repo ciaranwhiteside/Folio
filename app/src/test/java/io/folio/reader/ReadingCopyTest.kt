@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReadingCopyTest {
+    @Test fun longGalleryKeepsStableNumbersForRepeatedImages() {
+        val images = (listOf(1, 1) + (2..520)).joinToString("") {
+            """<img width="240" height="180" src="image$it.jpg" alt="Image $it">"""
+        }
+        val doc = Jsoup.parse(images)
+        val photos = collectPhotos(doc, "chapter.xhtml")
+        assertEquals(512, photos.size)
+        assertEquals("image512.jpg", photos.last().path)
+        val links = doc.select("a.folio-photo").eachAttr("href")
+        assertEquals(513, links.size)
+        assertEquals(links[0], links[1])
+        assertTrue(links.last().endsWith("/511"))
+    }
+
     @Test fun wikipediaGlacierReferences() {
         val file = java.io.File("../build/nopic15.zim")
         org.junit.Assume.assumeTrue(file.isFile)
