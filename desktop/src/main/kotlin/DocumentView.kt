@@ -70,7 +70,9 @@ internal fun DocumentView(file: File, page: Page, zoom: Int, navigate: (Page) ->
                 doc == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 region != null ->
                     key(file, path) { MapViewer(region!!, platform = Desktop) { LocalZim(file) } }
-                media != null -> IntegratedMedia(file, page, media!!)
+                media != null -> androidx.compose.runtime.key(file, page.book, page.path, media) {
+                    IntegratedMedia(file, page, media!!)
+                }
                 doc == file -> DesktopArticle(file, page, zoom, navigate)
                 else -> {
                     val prefix = DocumentRoute.prefix(doc.kind, path)

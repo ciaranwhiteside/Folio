@@ -4,6 +4,8 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
+In the desktop media player, click the video to play or pause. Space or K toggles playback, J and L skip ten seconds, M toggles mute and Home returns to the start. Left and right arrows also skip when the player surface has focus.
+
 **[0.34 preview](FOLIO_034.md)** Jump between PDF passages, recover hidden Explore results and review citations before exporting.
 
 **[0.33 preview](FOLIO_033.md)** Search saved quotations, follow citations and browse image galleries offline.

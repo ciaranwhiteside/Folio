@@ -6,6 +6,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import folio.*
@@ -38,6 +42,13 @@ internal class Playback(start: Long = 0) {
         requested.set(ms.coerceIn(0, duration))
         ended = false
     }
+
+    fun skip(delta: Long) {
+        val origin = requested.get().takeIf { it >= 0 } ?: position
+        if (duration > 0) seek(origin + delta)
+    }
+
+    fun takeSeek() = requested.getAndSet(-1)
 
     fun toggle() {
         if (ended) seek(0)
@@ -74,7 +85,7 @@ internal class Playback(start: Long = 0) {
                 var received = false
                 while (true) {
                     currentCoroutineContext().ensureActive()
-                    val goal = requested.getAndSet(-1)
+                    val goal = takeSeek()
                     if (goal >= 0) {
                         audio?.flush()
                         val target = goal.coerceAtMost((duration - 100).coerceAtLeast(0))
@@ -98,6 +109,8 @@ internal class Playback(start: Long = 0) {
                     if (frame == null) {
                         check(received)
                         if (running) audio?.drain()
+                        if (requested.get() >= 0) continue
+                        if (duration > 0) position = duration
                         running = false
                         ended = true
                         preview = false
@@ -155,7 +168,13 @@ internal class Playback(start: Long = 0) {
     }
 }
 
-private fun clock(ms: Long) = "${ms/60000}:" + ((ms / 1000) % 60).toString().padStart(2, '0')
+internal fun mediaClock(ms: Long): String {
+    val seconds = ms.coerceAtLeast(0) / 1000
+    val minutes = seconds / 60
+    fun two(value: Long) = value.toString().padStart(2, '0')
+    val prefix = if (minutes < 60) "$minutes" else "${minutes / 60}:${two(minutes % 60)}"
+    return "$prefix:${two(seconds % 60)}"
+}
 
 @Composable
 internal fun IntegratedMedia(file: File, page: Page, mime: String) {
@@ -168,8 +187,7 @@ internal fun IntegratedMedia(file: File, page: Page, mime: String) {
     val player = remember { Playback(if (tracking) Desktop.read(ref)?.toLongOrNull() ?: 0 else 0) }
     var failed by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
-    var scrub by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(page, file) {
+    LaunchedEffect(player) {
         withContext(Dispatchers.IO) {
             var temp: File? = null
             try {
@@ -197,13 +215,38 @@ internal fun IntegratedMedia(file: File, page: Page, mime: String) {
         MediaHandoff(file, page, mime)
         return
     }
+    MediaControls(player, page.title, ready)
+}
+
+@Composable
+internal fun MediaControls(player: Playback, title: String, ready: Boolean) {
     val c = MaterialTheme.colorScheme
+    var scrub by remember(player) { mutableStateOf<Float?>(null) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(player) { focus.requestFocus() }
+    val action = when {
+        player.ended -> "Replay"
+        player.running -> "Pause"
+        else -> "Play"
+    }
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 10.dp),
+        Modifier.fillMaxSize().onKeyEvent { event ->
+            if (!ready || event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isMetaPressed ||
+                event.isAltPressed || event.isShiftPressed) return@onKeyEvent false
+            when (event.key) {
+                Key.Spacebar, Key.K -> player.toggle()
+                Key.J, Key.DirectionLeft -> player.skip(-10000)
+                Key.L, Key.DirectionRight -> player.skip(10000)
+                Key.M -> player.muted = !player.muted
+                Key.MoveHome -> player.seek(0)
+                else -> return@onKeyEvent false
+            }
+            true
+        }.focusRequester(focus).focusable().padding(horizontal = 18.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            page.title,
+            title,
             style = MaterialTheme.typography.titleLarge,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -211,12 +254,27 @@ internal fun IntegratedMedia(file: File, page: Page, mime: String) {
         Box(
             Modifier.fillMaxWidth()
                 .weight(1f)
-                .background(Color(0xff071c1a), MaterialTheme.shapes.extraLarge),
+                .background(Color(0xff071c1a), MaterialTheme.shapes.extraLarge)
+                .semantics { contentDescription = "Playback surface" }
+                .clickable(enabled = ready, role = Role.Button, onClickLabel = action) {
+                    focus.requestFocus()
+                    player.toggle()
+                },
             contentAlignment = Alignment.Center,
         ) {
             val img = player.image
-            if (img != null) Image(img, page.title, Modifier.fillMaxSize().padding(4.dp))
-            else if (!ready) LinearProgressIndicator()
+            if (img != null) {
+                Image(img, title, Modifier.fillMaxSize().padding(4.dp))
+                androidx.compose.animation.AnimatedVisibility(visible = ready && !player.running) {
+                    Icon(
+                        if (player.ended) Icons.Outlined.Replay else Icons.Outlined.PlayArrow,
+                        null,
+                        Modifier.size(64.dp).background(Color(0xcc071c1a), androidx.compose.foundation.shape.CircleShape)
+                            .padding(12.dp),
+                        tint = Color.White,
+                    )
+                }
+            } else if (!ready) LinearProgressIndicator()
             else
                 Icon(Icons.Outlined.GraphicEq, null, Modifier.size(96.dp), tint = Color(0xff88deb8))
         }
@@ -229,6 +287,10 @@ internal fun IntegratedMedia(file: File, page: Page, mime: String) {
             Slider(
                 fraction,
                 { scrub = it },
+                modifier = Modifier.semantics {
+                    contentDescription = "Playback position"
+                    stateDescription = "${mediaClock((fraction * player.duration).toLong())} of ${mediaClock(player.duration)}"
+                },
                 onValueChangeFinished = {
                     player.seek(((scrub ?: fraction) * player.duration).toLong())
                     scrub = null
@@ -236,8 +298,8 @@ internal fun IntegratedMedia(file: File, page: Page, mime: String) {
                 enabled = player.duration > 0,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(clock((fraction * player.duration).toLong()))
-                Text(clock(player.duration))
+                Text(mediaClock((fraction * player.duration).toLong()))
+                Text(mediaClock(player.duration))
             }
         }
         Row(
@@ -245,16 +307,16 @@ internal fun IntegratedMedia(file: File, page: Page, mime: String) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton({ player.seek(player.position - 10000) }) {
+            IconButton({ player.skip(-10000) }, enabled = player.duration > 0) {
                 Icon(Icons.Outlined.Replay10, "Back ten seconds")
             }
             FilledIconButton({ player.toggle() }, Modifier.size(58.dp), enabled = ready) {
                 Icon(
-                    if (player.running) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                    if (player.running) "Pause" else "Play",
+                    if (player.ended) Icons.Outlined.Replay else if (player.running) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    action,
                 )
             }
-            IconButton({ player.seek(player.position + 10000) }) {
+            IconButton({ player.skip(10000) }, enabled = player.duration > 0) {
                 Icon(Icons.Outlined.Forward10, "Forward ten seconds")
             }
             IconButton({ player.muted = !player.muted }) {

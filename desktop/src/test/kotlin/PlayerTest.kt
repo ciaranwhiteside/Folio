@@ -1,9 +1,60 @@
+@file:OptIn(androidx.compose.ui.InternalComposeUiApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.input.key.*
+import androidx.compose.material3.MaterialTheme
 import java.io.File
 import java.nio.ShortBuffer
 import kotlin.test.*
 import kotlinx.coroutines.*
 
 class PlayerTest {
+    @Test fun keyboardTransport() {
+        val player = Playback().apply { duration = 3723000 }
+        val scene = ImageComposeScene(width = 440, height = 500) {
+            MaterialTheme { MediaControls(player, "Ocean", true) }
+        }
+        try {
+            with(ReaderControls(scene)) {
+                fun key(key: Key) {
+                    assertTrue(scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)))
+                    scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+                }
+                await("1:02:03")
+                await("Playback position")
+                key(Key.Spacebar)
+                await("Pause")
+                key(Key.K)
+                await("Play")
+                click("Playback surface")
+                await("Pause")
+                click("Playback surface")
+                await("Play")
+                key(Key.M)
+                await("Unmute")
+                key(Key.L)
+                key(Key.DirectionRight)
+                key(Key.J)
+                assertEquals(10000L, player.takeSeek())
+                player.position = 5000
+                key(Key.DirectionLeft)
+                assertEquals(0L, player.takeSeek())
+                player.position = 3722000
+                key(Key.L)
+                assertEquals(player.duration, player.takeSeek())
+                key(Key.MoveHome)
+                assertEquals(0L, player.takeSeek())
+                assertFalse(scene.sendKeyEvent(KeyEvent(Key.K, KeyEventType.KeyDown, isCtrlPressed = true)))
+                assertFalse(player.running)
+                player.ended = true
+                await("Replay")
+                click("Replay")
+                await("Pause")
+                assertEquals(0L, player.takeSeek())
+            }
+        } finally { scene.close() }
+    }
+
     @Test
     fun transport() =
         runBlocking<Unit> {
@@ -27,6 +78,7 @@ class PlayerTest {
                     player.toggle()
                     while (!player.ended) delay(25)
                     assertFalse(player.running)
+                    assertEquals(player.duration, player.position)
                 }
             } finally {
                 job.cancelAndJoin()
