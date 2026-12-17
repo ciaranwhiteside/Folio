@@ -33,7 +33,7 @@ adb -s $Serial logcat -d -s LegacyImageTest:I
 
 ## Stage the Android previews
 
-With JDK 21, Android build tools 37.0.0 and the preceding universal preview present, run from the repository root in PowerShell. Leave production signing credentials unset. Each phase verifies the application ID, version, expected native architectures, signing continuity, ZIP alignment and native alignment. The first phase creates a new version directory. The second writes SHA-256 checksums for the two APKs and bundle.
+With JDK 21, Android build tools 37.0.0 and the preceding universal preview present, run from the repository root in PowerShell. Leave production signing credentials unset. Each phase verifies the application ID, version, expected native architectures, signing continuity, ZIP alignment and native alignment. The first phase creates a new version directory. The preview mapping must match the R8 identifier in each APK and pass its embedded content hash. The release mapping must match the copy embedded in the bundle. The second writes SHA-256 checksums for the two APKs and bundle.
 
 ```powershell
 .\gradlew.bat :app:assemblePreview :app:nativeInventory
@@ -68,7 +68,7 @@ adb -s $Serial shell am instrument -w -e indexSpace yes -e class io.folio.reader
 
 ## Preview upgrade
 
-On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.33 to 0.34 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first.
+On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.34 to 0.35 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first.
 
 ## Large notebook restart
 
@@ -132,7 +132,7 @@ Check that both phases report one passing test. If the live catalog changes, ver
 
 ## Artifacts
 
-The universal APK in Previews/Android-0.34 is optimized and signed for testing. Folio-unsigned.aab is for the release pipeline. Windows is packaged separately as Previews/Folio-Windows-0.34-x64.zip. See [0.34 checks](FOLIO_034.md).
+The universal APK in Previews/Android-0.35 is optimized and signed for testing. Folio-unsigned.aab is for the release pipeline. Windows is packaged separately as Previews/Folio-Windows-0.34-x64.zip. See [0.34 checks](FOLIO_034.md).
 
 To build from a clean checkout, use a full JDK 21 and the checked-in wrapper. Set ANDROID_HOME to the Android SDK directory and install the same packages used by CI.
 

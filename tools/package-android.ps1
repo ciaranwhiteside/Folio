@@ -1,7 +1,7 @@
 # Run once after the universal build, then again after the ARM64 preview build.
 param(
     [Parameter(Mandatory)][ValidateSet('universal','arm64')][string]$Phase,
-    [ValidateRange(2,2100000000)][int]$Code = 34,
+    [ValidateRange(2,2100000000)][int]$Code = 35,
     [string]$BuildTools = "$env:ANDROID_HOME/build-tools/37.0.0"
 )
 $ErrorActionPreference = 'Stop'
@@ -35,10 +35,12 @@ function Confirm-Preview([string]$Path, [bool]$ArmOnly) {
 }
 $certificate = Get-PreviewCertificate $previous
 Confirm-Preview $apk ($Phase -eq 'arm64')
+& "$PSScriptRoot/verify-mapping.ps1" $apk "$output/mapping/preview/mapping.txt"
 if ($Phase -eq 'universal') {
     $bundle = "$output/bundle/release/app-release.aab"
     & "$PSScriptRoot/verify-inventory.ps1" -Package $bundle | Out-Null
     & "$PSScriptRoot/check-native.ps1" -Package $bundle | Out-Null
+    & "$PSScriptRoot/verify-mapping.ps1" $bundle "$output/mapping/release/mapping.txt"
     $entries = jar tf $bundle
     if ($LASTEXITCODE -or ($entries -match '^META-INF/.*\.(RSA|DSA|EC)$')) { throw 'Expected unsigned bundle' }
     New-Item -ItemType Directory -Path $dest | Out-Null
@@ -49,6 +51,11 @@ if ($Phase -eq 'universal') {
     }
 } else {
     Confirm-Preview "$dest/Folio.apk" $false
+    & "$PSScriptRoot/verify-mapping.ps1" "$dest/Folio.apk" "$dest/preview-mapping.txt"
+    & "$PSScriptRoot/verify-mapping.ps1" "$dest/Folio-unsigned.aab" "$dest/release-mapping.txt"
+    if ((Get-FileHash "$dest/preview-mapping.txt").Hash -ne (Get-FileHash "$output/mapping/preview/mapping.txt").Hash) {
+        throw 'ARM64 and universal builds require different maps. Rebuild both from the same sources.'
+    }
     if (Test-Path "$dest/Folio-arm64.apk") { throw 'ARM64 preview already staged' }
     [IO.File]::Copy($apk, "$dest/Folio-arm64.apk")
     $hashes = foreach ($name in 'Folio-arm64.apk','Folio-unsigned.aab','Folio.apk') {
