@@ -19,7 +19,7 @@ class TransferRestartTest {
     @Test
     fun controlsSurviveRestart() {
         val phase = InstrumentationRegistry.getArguments().getString("restartPhase")
-        assumeTrue(phase in listOf("seed", "explore", "failure", "policy", "resume", "network", "cancel", "empty"))
+        assumeTrue(phase in listOf("seed", "explore", "failure", "policy", "resume", "network", "cancel", "blocked", "retry", "empty"))
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertNull(context.getSystemService(ConnectivityManager::class.java).activeNetwork)
         val library = (context.applicationContext as FolioApp).store
@@ -181,6 +181,29 @@ class TransferRestartTest {
                         val restored = device.wait(Until.hasObject(offline), 12000)
                         assertTrue(queue.tasks.value.single().status, restored)
                         assertTrue(queue.tasks.value.single().unmetered)
+                    }
+                    "blocked", "retry" -> {
+                        check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+                        val part = queue.stage(id).part
+                        val blocker = java.io.File(part.path + ".validator")
+                        val sentinel = blocker.resolve("keep")
+                        if (phase == "blocked") {
+                            check(!task.paused && !part.exists() && blocker.mkdirs())
+                            sentinel.writeText("untouched")
+                            part.writeText("partial")
+                            queue.cancel(id)
+                            queue.tasks.first { it.single().let { item -> item.removing && item.paused } }
+                            assertFalse(part.exists())
+                            assertTrue(Ticket.decode(id, prefs.getString(id, null)!!).removing)
+                            assertEquals("untouched", sentinel.readText())
+                        } else {
+                            check(task.paused && task.removing && !task.canChangeNetwork)
+                            check(sentinel.readText() == "untouched" && sentinel.delete() && blocker.delete())
+                            queue.resume(id)
+                            queue.cancel(id)
+                            queue.tasks.first { it.isEmpty() }
+                            assertTrue(prefs.all.isEmpty())
+                        }
                     }
                     "cancel" -> {
                         assertTrue(!task.paused && task.unmetered)

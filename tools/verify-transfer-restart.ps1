@@ -1,7 +1,7 @@
 # Run only with the disposable offline test emulator and debug APKs.
 param([Parameter(Mandatory)][ValidatePattern('^emulator-\d+$')][string]$Serial)
 $ErrorActionPreference = 'Stop'
-foreach ($phase in 'seed','explore','resume','cancel','empty') {
+foreach ($phase in 'seed','explore','resume','cancel','empty','seed','explore','resume','blocked','retry','empty') {
     $name = adb -s $Serial emu avd name | Select-Object -First 1
     if (!$name -or $name -notmatch '^FolioQA\d+$' -or
         (adb -s $Serial shell getprop sys.boot_completed) -ne '1') {

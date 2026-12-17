@@ -36,6 +36,7 @@ internal data class Ticket(
     val reason: String = "",
     val generation: Int = 0,
     val bytes: Long = 0,
+    val removing: Boolean = false,
 ) {
     val remote
         get() = source.startsWith("https://")
@@ -49,6 +50,7 @@ internal data class Ticket(
             .put("reason", reason)
             .put("generation", generation)
             .put("bytes", bytes)
+            .put("removing", removing)
             .toString()
 
     companion object {
@@ -60,9 +62,10 @@ internal data class Ticket(
                     getString("source"),
                     getBoolean("wifi"),
                     getLong("created"),
-                    getString("reason"),
+                    if (optBoolean("removing")) "Removal interrupted" else getString("reason"),
                     getInt("generation"),
                     optLong("bytes"),
+                    optBoolean("removing"),
                 )
             }
     }
@@ -149,6 +152,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
     private val controls = Dispatchers.IO.limitedParallelism(1)
     private val pendingRestrictions = mutableSetOf<String>()
     private val entries = linkedMapOf<String, Ticket>()
+    private val cleaning = mutableSetOf<String>()
     private val running = mutableMapOf<String, Transfer>()
     private val observeNetwork = MutableStateFlow(false)
     private var connection = Connection.Unknown
@@ -200,9 +204,10 @@ class TransferQueue(private val app: Application, private val library: Library) 
                     ?: Transfer(
                         t.id,
                         t.label,
-                        t.waitStatus(connection, deferred[t.id]),
-                        paused = t.reason.isNotEmpty(),
-                        canChangeNetwork = t.remote && t.reason.isNotEmpty(),
+                        if (t.id in cleaning) "Removing…" else t.waitStatus(connection, deferred[t.id]),
+                        removing = t.removing,
+                        paused = t.reason.isNotEmpty() && t.id !in cleaning,
+                        canChangeNetwork = !t.removing && t.remote && t.reason.isNotEmpty(),
                         unmetered = t.wifi || t.id in pendingRestrictions,
                         networkSavePending = !t.wifi && t.id in pendingRestrictions,
                         retained = partial[t.id] ?: 0,
@@ -364,7 +369,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
         io.launch(controls) {
             synchronized(this@TransferQueue) {
                 val t = entries[id] ?: return@synchronized
-                if (!t.remote || t.reason.isEmpty()) return@synchronized
+                if (t.removing || !t.remote || t.reason.isEmpty()) return@synchronized
                 // Never fall back to mobile data if a stricter preference failed to persist.
                 if (required) pendingRestrictions.add(id) else pendingRestrictions.remove(id)
                 if (t.wifi != required) save(t.copy(wifi = required))
@@ -378,7 +383,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
         io.launch(controls) {
             synchronized(this@TransferQueue) {
                 val t = entries[id] ?: return@synchronized
-                if (t.reason.isNotEmpty()) {
+                if (!t.removing && t.reason.isNotEmpty()) {
                     save(t.copy(reason = "", wifi = t.wifi || id in pendingRestrictions))
                     if (entries[id]?.reason == "") pendingRestrictions.remove(id)
                 }
@@ -390,9 +395,34 @@ class TransferQueue(private val app: Application, private val library: Library) 
         io.launch(controls) {
             synchronized(this@TransferQueue) {
                 val t = entries[id] ?: return@synchronized
-                if (!forget(t)) return@synchronized
+                if (!cleaning.add(id)) return@synchronized
+                // Commit cancellation before touching files so a restart cannot resume this work.
+                val pending = t.copy(removing = true, reason = "Removal interrupted", generation = t.generation + 1)
+                save(pending)
+                if (entries[id] != pending) {
+                    cleaning.remove(id)
+                    return@synchronized
+                }
                 manager.cancelUniqueWork(id)
-                io.launch { gate.withLock { stage(id).clear() } }
+                io.launch {
+                    gate.withLock {
+                        val part = stage(id).part
+                        val removed = runCatching {
+                            for (file in listOf(part, File(part.path + ".validator"))) {
+                                if (file.isDirectory) return@runCatching false
+                                java.nio.file.Files.deleteIfExists(file.toPath())
+                            }
+                            true
+                        }.getOrDefault(false)
+                        synchronized(this@TransferQueue) {
+                            cleaning.remove(id)
+                            if (entries[id] == pending) {
+                                partial[id] = part.length()
+                                if (!removed || !forget(pending)) refresh()
+                            }
+                        }
+                    }
+                }
             }
         }
     }
