@@ -237,10 +237,14 @@ private fun PageControls(
         }
     }
     if (menu && chapters != null) {
-        ChapterPicker(chapters, index, { menu = false }) {
+        ChapterPicker(chapters, index, { menu = false }, {
             menu = false
             go(it)
-        }
+        }, cover = {
+            epub?.let { source ->
+                source.coverPath?.let { decodePhoto(source, ArchivePhoto(it, ""), preview = true) }
+            }
+        })
     } else if (menu) {
         var value by remember { mutableStateOf("") }
         AlertDialog(

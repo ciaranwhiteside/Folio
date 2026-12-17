@@ -47,7 +47,7 @@ internal class DesktopZim(private val zim: LocalZim) : ArticleSource {
 }
 
 internal fun <T> File.source(block: (ArticleSource) -> T): T =
-    if (kind == "epub") EpubSource.open(this).use(block)
+    if (kind == "epub") EpubSource.open(this, probeHeadings = false).use(block)
     else LocalZim(this).use { block(DesktopZim(it)) }
 
 internal suspend fun findDocument(

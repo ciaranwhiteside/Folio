@@ -5,6 +5,43 @@ import java.util.zip.ZipOutputStream
 import kotlin.test.*
 
 class EpubCompatibilityTest {
+    @Test fun coversAndHeadingFallback() {
+        for (modern in listOf(false, true)) {
+            val file = File.createTempFile("folio-art", ".epub")
+            try {
+                ZipOutputStream(file.outputStream()).use { zip ->
+                    fun put(path: String, content: String) {
+                        zip.putNextEntry(ZipEntry(path))
+                        zip.write(content.encodeToByteArray())
+                        zip.closeEntry()
+                    }
+                    put("META-INF/container.xml", """<container><rootfile full-path="book.opf"/></container>""")
+                    val meta = if (modern) "" else """<meta name="cover" content="art"/>"""
+                    val props = if (modern) """properties="cover-image"""" else ""
+                    put("book.opf", """<package><metadata><title>Ocean</title>$meta</metadata>
+                        <manifest><item id="art" href="cover%20art.png" media-type="image/png" $props/>
+                        <item id="text" href="a.xhtml" media-type="application/xhtml+xml"/>
+                        <item id="last" href="b.xhtml" media-type="application/xhtml+xml"/></manifest>
+                        <spine><itemref idref="text"/><itemref idref="last"/></spine></package>""")
+                    put("a.xhtml", "<title>Ocean</title><h1>Ice &amp; snow</h1>")
+                    put("b.xhtml", "<title>Currents</title><p>No heading</p>")
+                    zip.putNextEntry(ZipEntry("cover art.png"))
+                    javax.imageio.ImageIO.write(java.awt.image.BufferedImage(30, 50, 1), "png", zip)
+                    zip.closeEntry()
+                }
+                EpubSource.open(file).use { epub ->
+                    assertEquals("cover art.png", epub.coverPath)
+                    val image = javax.imageio.ImageIO.read(epub.resource(epub.coverPath!!).second.inputStream())
+                    assertEquals(50, image.height)
+                    assertEquals(listOf("Ice & snow", "Currents"), epub.chapters.map { it.second })
+                }
+                EpubSource.open(file, probeHeadings = false).use {
+                    assertEquals("Chapter 1", it.chapters.first().second)
+                }
+            } finally { file.delete() }
+        }
+    }
+
     private fun fixture(nav: String?, check: (EpubSource) -> Unit) {
         val file = File.createTempFile("folio-nav", ".epub")
         try {

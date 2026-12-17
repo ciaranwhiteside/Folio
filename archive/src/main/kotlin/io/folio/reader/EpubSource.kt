@@ -38,12 +38,12 @@ private fun ByteArray.readerUtf8(): ByteArray {
 }
 
 // Resolve resources in the ZIP itself. No publisher-controlled path reaches the filesystem.
-internal class EpubSource private constructor(private val zip: ZipFile) : ArticleSource, Closeable {
+internal class EpubSource private constructor(private val zip: ZipFile, probeHeadings: Boolean) : ArticleSource, Closeable {
     companion object {
-        fun open(file: File): EpubSource {
+        fun open(file: File, probeHeadings: Boolean = true): EpubSource {
             val zip = ZipFile(file)
             try {
-                return EpubSource(zip)
+                return EpubSource(zip, probeHeadings)
             } catch (t: Throwable) {
                 zip.close()
                 throw t
@@ -74,6 +74,7 @@ internal class EpubSource private constructor(private val zip: ZipFile) : Articl
     private val types = mutableMapOf<String, String>()
     val chapters: List<Pair<String, String>>
     val title: String
+    val coverPath: String?
 
     init {
         require(zip.size() in 1..30000)
@@ -87,6 +88,7 @@ internal class EpubSource private constructor(private val zip: ZipFile) : Articl
         title = pkg.selectFirst("metadata > title")?.text().orEmpty().take(300)
         val items = mutableMapOf<String, String>()
         val fallbacks = mutableMapOf<String, String>()
+        var cover: String? = null
         var nav: String? = null
         var ncx: String? = null
         val whitespace = Regex("\\s+")
@@ -99,8 +101,17 @@ internal class EpubSource private constructor(private val zip: ZipFile) : Articl
             val type = item.attr("media-type")
             types[path] = type
             items[id] = path
-            if ("nav" in item.attr("properties").split(whitespace)) nav = path
+            val properties = item.attr("properties").split(whitespace)
+            if ("nav" in properties) nav = path
+            if ("cover-image" in properties) cover = path
             if (readerMime(type) == "application/x-dtbncx+xml") ncx = path
+        }
+        val legacyCover = pkg.select("metadata > meta[name]").firstOrNull {
+            it.attr("name").equals("cover", true)
+        }?.attr("content")
+        coverPath = listOfNotNull(cover, legacyCover?.let(items::get)).firstOrNull { path ->
+            readerMime(types[path].orEmpty()) in setOf("image/jpeg", "image/png", "image/webp", "image/gif") &&
+                (zip.getEntry(path)?.size ?: 0L) in 1..8_000_000L
         }
         val spine = requireNotNull(pkg.selectFirst("spine"))
         val labels = mutableMapOf<String, String>()
@@ -149,15 +160,36 @@ internal class EpubSource private constructor(private val zip: ZipFile) : Articl
             for (key in visited) resolved[key] = result
             return result
         }
+        var probes = if (probeHeadings) 24 else 0
         chapters = spine.select("itemref").mapNotNull { ref ->
             val id = ref.attr("idref")
             val path = readable(id) ?: return@mapNotNull null
             path to (labels[items[id]] ?: labels[path])
         }.distinctBy { it.first }.mapIndexed { i, (path, label) ->
-            path to (label ?: "Chapter ${i + 1}")
+            val fallback = if (label == null && probes > 0) {
+                probes--
+                heading(path)
+            } else null
+            path to (label ?: fallback ?: "Chapter ${i + 1}")
         }
         require(chapters.isNotEmpty())
     }
+
+    // Keep opening cost independent of total chapter length, including oversized ZIP entries.
+    private fun heading(path: String): String? = runCatching {
+        val prefix = ByteArray(8192)
+        var count = 0
+        documentStream(path).use { stream ->
+            while (count < prefix.size) {
+                val n = stream.read(prefix, count, prefix.size - count)
+                if (n <= 0) break
+                count += n
+            }
+        }
+        val doc = Jsoup.parse(prefix.copyOf(count).readerUtf8().decodeToString())
+        sequenceOf(doc.selectFirst("h1,h2")?.text(), doc.title()).filterNotNull()
+            .map { it.trim() }.firstOrNull { it.isNotBlank() && it != title && it.length <= 180 }
+    }.getOrNull()
 
     override fun canonical(path: String): String {
         val key = path.ifEmpty { chapters.first().first }

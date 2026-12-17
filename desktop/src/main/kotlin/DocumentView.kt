@@ -1,4 +1,5 @@
 import androidx.compose.foundation.*
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -150,7 +151,16 @@ private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> U
             }
         }
     }
-    if (show) ChapterPicker(list, index, { show = false }, ::open)
+    if (show) ChapterPicker(list, index, { show = false }, ::open, cover = {
+        EpubSource.open(file, probeHeadings = false).use { epub ->
+            epub.coverPath?.let { path ->
+                org.jetbrains.skia.Image.makeFromEncoded(epub.resource(path).second).use { image ->
+                    require(image.width.toLong() * image.height <= 16_000_000)
+                    image.toComposeImageBitmap()
+                }
+            }
+        }
+    })
 }
 
 @Composable

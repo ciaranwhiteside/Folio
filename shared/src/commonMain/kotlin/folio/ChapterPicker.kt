@@ -35,6 +35,7 @@ fun ChapterPicker(
     current: Int,
     close: () -> Unit,
     open: (Int) -> Unit,
+    cover: (suspend () -> androidx.compose.ui.graphics.ImageBitmap?)? = null,
 ) {
     var query by remember { mutableStateOf("") }
     val term = query.trim()
@@ -49,7 +50,21 @@ fun ChapterPicker(
     val target = if (term.isEmpty()) null else matches?.firstOrNull()
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("Chapters") },
+        title = {
+            val artwork by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, chapters) {
+                if (cover != null) value = withContext(Dispatchers.Default) {
+                    try { cover() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                artwork?.let {
+                    Image(it, "Book cover", Modifier.width(48.dp).height(64.dp))
+                    Spacer(Modifier.width(12.dp))
+                }
+                Text("Chapters")
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(

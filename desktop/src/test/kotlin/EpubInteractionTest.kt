@@ -16,10 +16,13 @@ class EpubInteractionTest {
         val chapters = (1..30000).map { "$it.xhtml" to if (it == 19002) "Northern lights" else "Part $it" }
         var opened = -1
         val scene = ImageComposeScene(width = 380, height = 720, density = Density(1f, 1.7f)) {
-            MaterialTheme { ChapterPicker(chapters, 20000, {}, { opened = it }) }
+            MaterialTheme { ChapterPicker(chapters, 20000, {}, { opened = it }, cover = {
+                androidx.compose.ui.graphics.ImageBitmap(30, 50)
+            }) }
         }
         try {
             with(ReaderControls(scene)) {
+                await("Book cover")
                 await("Chapter 20001 of 30000")
                 fun filter(term: String) {
                     assertTrue(await("input").config[SemanticsActions.SetText].action!!(AnnotatedString(term)))
