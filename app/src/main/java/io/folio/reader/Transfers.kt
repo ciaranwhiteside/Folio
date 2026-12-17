@@ -115,7 +115,8 @@ class TransferQueue(private val app: Application, private val library: Library) 
                         t.reason.ifEmpty { if (t.wifi) "Queued · Unmetered only" else "Queued" },
                         paused = t.reason.isNotEmpty(),
                         canChangeNetwork = t.remote && t.reason.isNotEmpty(),
-                        unmetered = t.wifi,
+                        unmetered = t.wifi || t.id in pendingRestrictions,
+                        networkSavePending = !t.wifi && t.id in pendingRestrictions,
                         retained = partial[t.id] ?: 0,
                         total = t.bytes,
                     )
@@ -266,6 +267,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
                 if (required) pendingRestrictions.add(id) else pendingRestrictions.remove(id)
                 if (t.wifi != required) save(t.copy(wifi = required))
                 if (entries[id]?.wifi == required) pendingRestrictions.remove(id)
+                refresh()
             }
         }
     }

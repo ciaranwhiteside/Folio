@@ -11,7 +11,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -202,6 +202,13 @@ internal fun DownloadCenter(
                             }
                             Switch(t.unmetered, null)
                         }
+                        if (t.networkSavePending)
+                            Text(
+                                "Unmetered only couldn’t be saved. Resume will try again before downloading. Check this setting if you restart Folio.",
+                                color = colors.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Button({ if (t.paused) queue.resume(t.id) else queue.pause(t.id) }) {

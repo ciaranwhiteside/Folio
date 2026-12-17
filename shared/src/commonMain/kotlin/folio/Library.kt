@@ -45,6 +45,7 @@ data class Transfer(
     val unmetered: Boolean = false,
     val retained: Long = 0,
     val canChangeNetwork: Boolean = false,
+    val networkSavePending: Boolean = false,
     val total: Long = 0,
 )
 
@@ -190,7 +191,8 @@ fun Long.sizeLabel(): String =
     when {
         this >= 1_000_000_000 -> "${this / 100_000_000 / 10.0} GB"
         this >= 1_000_000 -> "${this / 100_000 / 10.0} MB"
-        else -> "${this / 1000} KB"
+        this >= 1000 -> "${this / 1000} KB"
+        else -> "$this B"
     }
 
 fun List<Page>.updated(page: Page, toggle: Boolean = false): List<Page> {

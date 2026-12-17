@@ -38,6 +38,8 @@ class LibraryTest {
 
     @Test
     fun sizesHandleLargeArchives() {
+        assertEquals("100 B", 100L.sizeLabel())
+        assertEquals("1 KB", 1000L.sizeLabel())
         assertEquals("112.4 GB", 112_432_000_000L.sizeLabel())
     }
 }

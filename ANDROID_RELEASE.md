@@ -28,6 +28,8 @@ foreach ($phase in 'seed','policy','resume','cancel','empty') {
 }
 ```
 
+For the failure variant, grant the test app notification permission on a disposable emulator before starting. Use phases seed, failure, cancel and empty. The failure phase temporarily makes the app’s preferences directory read-only, then restores its mode in a finally block. It checks rollback of the network setting, resume and cancellation, opens Downloads, checks the unsaved restriction warning and taps Resume. The next process verifies unmetered-only persisted. Discard the emulator if interrupted.
+
 ## Metered queue verification
 
 Use an empty disposable Android emulator with debug and test APKs installed. Allow notifications for this test app. In airplane mode with no active network run QueueNetworkTest with the offline phase. After the process exits, confirm both entries are present in queue.xml. Reconnect using a validated metered network with Wi-Fi off, then run the metered phase. This downloads about 1 MB from the public catalog. If the catalog retires either test edition, update the fixture URLs first.
