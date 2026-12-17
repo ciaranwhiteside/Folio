@@ -298,7 +298,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         interrupted = false
         scanProgress = resume
         try {
-            scanCatalog(books, next, { it.inTopic(browseKey) && (scopeSource.isEmpty() || it.sourceKey() == scopeSource) &&
+            scanCatalog(books, next, { it.inTopic(browseKey) && (scopeSource.isEmpty() || it.sourceKey().matchesSource(scopeSource)) &&
                 filters.matches(it) && (!updatesOnly || installed.update(it)) },
                 { platform.catalog(catalogTerm(term), lang, it) }, resume) { progress ->
                 books = progress.items

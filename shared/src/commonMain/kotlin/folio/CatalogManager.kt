@@ -27,6 +27,22 @@ internal fun Listing.sourceKey(): String {
     }
 }
 
+private class Category(val title: String, vararg val members: String)
+
+private val categories = mapOf(
+    "@books" to Category("Books & literature", "gutenberg", "books", "wikisource", "wikibooks", "libretexts"),
+    "@learning" to Category("Education & courses", "wikibooks", "libretexts", "wikiversity", "phet", "mooc", "freecodecamp"),
+    "@tech" to Category("Technology & repair", "devdocs", "freecodecamp", "ifixit"),
+    "@video" to Category("Videos & talks", "videos", "ted"),
+    "@reference" to Category("Reference works", "wikipedia", "vikidia", "wikiquote", "wiktionary"),
+)
+private val memberships = categories.flatMap { (id, category) ->
+    category.members.map { it to id }
+}.groupBy({ it.first }, { it.second })
+
+internal fun String.matchesSource(selection: String) =
+    selection.isEmpty() || this == selection || categories[selection]?.members?.contains(this) == true
+
 internal fun sourceTerms(key: String): String {
     val label = sourceName(key)
     val compact = label.filter { it.isLetterOrDigit() }
@@ -42,11 +58,13 @@ internal fun sourceTerms(key: String): String {
         "wikipedia" -> "encyclopedia"
         else -> ""
     }
-    return "$key $label $compact $aliases"
+    val topics = memberships[key].orEmpty().joinToString(" ") { sourceName(it) }
+    return "$key $label $compact $aliases $topics"
 }
 
 internal fun sourceName(key: String) =
-    when (key) {
+    categories[key]?.title ?: when (key) {
+        "books" -> "Other book collections"
         "" -> "All sources"
         "devdocs" -> "DevDocs"
         "freecodecamp" -> "freeCodeCamp"
@@ -115,7 +133,9 @@ internal class OfflineMatches(
     init {
         all.forEachIndexed { index, item ->
             if (index % 128 == 0) check()
-            sources.getOrPut(item.sourceKey()) { mutableListOf() }.add(item)
+            val source = item.sourceKey()
+            sources.getOrPut(source) { mutableListOf() }.add(item)
+            memberships[source]?.forEach { sources.getOrPut(it) { mutableListOf() }.add(item) }
         }
     }
 
@@ -138,18 +158,27 @@ internal fun SourceDialog(
 ) {
     val ui = LocalCatalogLanguage.current
     var query by remember { mutableStateOf("") }
-    val counts = catalogWork(editions.size, editions, lang, criteria) { check ->
+    val totals = catalogWork(editions.size, editions, lang, criteria) { check ->
         editions.sourceCounts(lang, check, criteria)
+    }
+    val counts = remember(totals, current) {
+        totals?.toMutableMap()?.apply {
+            categories.forEach { (key, category) ->
+                val present = category.members.filter { containsKey(it) }
+                if (present.size > 1 || key == current) put(key, present.sumOf { getValue(it) })
+            }
+        }
     }
     val rows =
         remember(counts, query, ui) {
             val words = query.trim().split(Regex("\\s+"))
             counts.orEmpty().keys
                 .filter { key ->
-                    val terms = "${ui.catalog(categoryLabel(key).orEmpty())} ${categoryLabel(key).orEmpty()} ${sourceTerms(key)}"
+                    val terms = "${ui.catalog(sourceName(key))} ${ui.catalog(categoryLabel(key).orEmpty())} ${categoryLabel(key).orEmpty()} ${sourceTerms(key)}"
                     words.all { terms.contains(it, true) }
                 }
-                .sortedWith(compareBy({ it.isNotEmpty() }, { counts?.get(it) == 0 }, { sourceName(it).lowercase() }))
+                .sortedWith(compareBy({ it.isNotEmpty() }, { counts?.get(it) == 0 },
+                    { it !in categories }, { ui.catalog(categoryLabel(it) ?: sourceName(it)).lowercase() }))
         }
     AlertDialog(
         onDismissRequest = close,
@@ -184,7 +213,12 @@ internal fun SourceDialog(
                                 val name = ui.catalog(sourceName(key))
                                 val label = categoryLabel(key)?.let { ui.catalog(it) }
                                 Text(label ?: name, style = MaterialTheme.typography.titleSmall)
-                                if (label != null && !label.equals(name, true))
+                                val group = categories[key]
+                                if (group != null) {
+                                    Text(group.members.filter { it in counts }.joinToString(" · ") { ui.catalog(sourceName(it)) },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else if (label != null && !label.equals(name, true))
                                     Text(name, style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -253,7 +287,7 @@ internal fun List<Listing>.localCatalogSearch(
         if (i % 128 == 0) check()
         if (!item.inLanguage(lang)) return@filterIndexed false
         val key = if (source.isEmpty()) null else item.sourceKey()
-        if (key != null && key != source) return@filterIndexed false
+        if (key != null && !key.matchesSource(source)) return@filterIndexed false
         if (blank) return@filterIndexed true
         val name = item.url.substringAfterLast('/')
         var terms: String? = null

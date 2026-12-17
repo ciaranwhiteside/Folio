@@ -214,6 +214,23 @@ class ExploreFilterTest {
         }
     }
 
+    @Test fun broadCategoryCanBeNarrowedToOnePublisherAndCleared() {
+        val items = listOf("gutenberg", "ted", "wikibooks", "books", "wikisource").mapIndexed { i, source ->
+            Listing("Edition $i", "https://example.org/zim/$source/book$i.zim", 120, "", language = "eng")
+        }
+        withOfflineCatalog(CatalogCopy(items, "Today")) {
+            await("5 editions loaded")
+            click("Categories")
+            click("Books & literature")
+            await("4 editions loaded")
+            click("Books & literature")
+            click("Books")
+            await("1 edition loaded")
+            click("Clear category")
+            await("5 editions loaded")
+        }
+    }
+
     @Test fun offlineSourcePickerAppliesAndClears() {
         val saved = CatalogCopy(List(6000) { i ->
             val source = if (i % 3 == 0) "ted" else "devdocs"
