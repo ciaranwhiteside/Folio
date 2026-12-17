@@ -94,24 +94,13 @@ $nativeRows = @(foreach ($item in $graphics) {
     $path = "$imageRoot/$jars/$($item.Entry)"
     $installed = Get-FileHash -LiteralPath $path
     if ($IsMacOS -and $item.Entry.EndsWith('.dylib') -and $installed.Hash -ne $item.SHA256) {
-        # jpackage signs Mach-O files. Compare unsigned copies without touching the bundle.
+        # jpackage signs Mach-O files. Compare payloads without touching the bundle.
         $original = "$metadata/original.dylib"
         if ((Get-FileHash $original).Hash -ne $item.SHA256) { throw 'Original Skiko digest mismatch' }
         codesign --verify --strict $path
         if ($LASTEXITCODE) { throw 'Invalid bundled Skiko signature' }
-        $copies = @()
-        try {
-            foreach ($source in $original,$path) {
-                $copy = [IO.Path]::GetTempFileName()
-                $copies += $copy
-                Copy-Item -LiteralPath $source -Destination $copy -Force
-                codesign --remove-signature $copy
-                if ($LASTEXITCODE) { throw 'Cannot normalize Skiko signature' }
-            }
-            if ((Get-FileHash $copies[0]).Hash -ne (Get-FileHash $copies[1]).Hash) { throw 'Skiko payload changed' }
-        } finally {
-            foreach ($copy in $copies) { Remove-Item -LiteralPath $copy }
-        }
+        . "$PSScriptRoot/macho.ps1"
+        if ((Get-FolioMachPayload $original) -ne (Get-FolioMachPayload $path)) { throw 'Skiko payload changed' }
         $item.SHA256 = $installed.Hash
     }
     if ($installed.Hash -ne $item.SHA256) { throw "Graphics content mismatch for $($item.Entry)" }

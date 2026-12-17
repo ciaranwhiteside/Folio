@@ -49,6 +49,8 @@ foreach ($test in 'NativeRuntimeTest#compressionAndGraphics','StoragePlanningTes
         $codes -notcontains 'INSTRUMENTATION_STATUS_CODE: 0' -or
         ($codes -match ': -') -or $result -notcontains 'INSTRUMENTATION_CODE: -1') {
         $result | Select-Object -Last 30
+        Invoke-TestAdb shell uiautomator dump /sdcard/folio-failure.xml | Out-Null
+        Invoke-TestAdb pull /sdcard/folio-failure.xml "$report/$reportName.xml" | Out-Null
         throw "Failed or skipped $test"
     }
 }

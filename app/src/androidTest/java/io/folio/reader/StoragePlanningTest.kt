@@ -79,14 +79,14 @@ class StoragePlanningTest {
                     val bottom = device.displayHeight * 3 / 4
                     repeat(6) {
                         device.waitForIdle()
-                        val node = device.findObject(By.text(label))
+                        val node = device.wait(Until.findObject(By.textContains(label)), 500)
                         if (node != null && node.visibleBounds.height() >= 40 && node.visibleCenter.y < device.displayHeight * 9 / 10) return node
                         if (down) device.swipe(x, bottom, x, top, 24)
                         else device.swipe(x, top, x, bottom, 24)
                     }
                     return text(label)
                 }
-                text("With images").click()
+                reveal("With images").click()
                 reveal("Full-text index").click()
                 val choice = reveal("Images optional + Index optional · 2")
                 device.takeScreenshot(context.cacheDir.resolve("choice.png"))
