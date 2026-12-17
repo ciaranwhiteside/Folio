@@ -1,6 +1,7 @@
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -13,6 +14,8 @@ import kotlinx.coroutines.*
 internal fun DesktopOutline(
     blocks: List<ArticleBlock>,
     state: LazyListState,
+    active: String,
+    highlightMatches: (String) -> Unit,
     browse: @Composable () -> Unit,
 ) {
     var mode by remember { mutableStateOf("") }
@@ -44,11 +47,15 @@ internal fun DesktopOutline(
             Text("Contents")
         }
         TextButton({
-            query = ""
+            query = active
             mode = "Find in page"
         }) {
             Text("Find in page")
         }
+        if (active.isNotBlank())
+            IconButton({ highlightMatches("") }) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.Close, "Clear highlights")
+            }
         Spacer(Modifier.weight(1f))
         Text(
             "${100*(state.firstVisibleItemIndex+1)/blocks.size}%",
@@ -83,9 +90,13 @@ internal fun DesktopOutline(
                                         (block.text.indexOf(query, ignoreCase = true) - 26)
                                             .coerceAtLeast(0)
                                 Text(
-                                    (if (start > 0) "…" else "") + block.text.drop(start),
+                                    highlight(
+                                        (if (start > 0) "…" else "") + block.text.drop(start),
+                                        query,
+                                    ),
                                     Modifier.fillMaxWidth()
                                         .clickable {
+                                            highlightMatches(query)
                                             mode = ""
                                             scope.launch { state.scrollToItem(index) }
                                         }

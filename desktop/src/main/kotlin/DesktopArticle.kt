@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
@@ -76,13 +77,15 @@ internal fun DesktopArticle(file: File, page: Page, zoom: Int, navigate: (Page) 
         if (target >= 0) scope.launch { state.animateScrollToItem(target) }
     }
     LaunchedEffect(page.anchor, blocks) { jump(page.anchor) }
+    var find by remember(page) { mutableStateOf("") }
     val primary = MaterialTheme.colorScheme.primary
+    val scrolls = remember(blocks) { mutableMapOf<Int, ScrollState>() }
     Column(
         Modifier.fillMaxSize(),
         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
     ) {
         if (!LocalReadingFocus.current)
-            DesktopOutline(blocks, state) {
+            DesktopOutline(blocks, state, find, { find = it }) {
                 if (file.kind == "zim") {
                     ArchiveIndex(file, page, navigate)
                     InteractiveButton(file, page)
@@ -92,9 +95,9 @@ internal fun DesktopArticle(file: File, page: Page, zoom: Int, navigate: (Page) 
             Modifier.widthIn(max = 760.dp).fillMaxSize(),
             state,
             contentPadding = PaddingValues(design.inset.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            itemsIndexed(blocks) { _, block ->
+            itemsIndexed(blocks) { index, block ->
+                if (index > 0 && (block.row?.index ?: 0) == 0) Spacer(Modifier.height(14.dp))
                 val src = block.image
                 if (src != null) {
                     val bitmap by
@@ -124,8 +127,8 @@ internal fun DesktopArticle(file: File, page: Page, zoom: Int, navigate: (Page) 
                                 "td" -> .15f
                                 else -> .19f
                             }
-                    val text = buildAnnotatedString {
-                        for (span in block.spans) {
+                    fun annotated(spans: List<ArticleSpan>) = buildAnnotatedString {
+                        for (span in spans) {
                             val ref = span.link
                             if (ref == null) append(span.text)
                             else
@@ -155,23 +158,42 @@ internal fun DesktopArticle(file: File, page: Page, zoom: Int, navigate: (Page) 
                                     append(span.text)
                                 }
                         }
+                        if (find.isNotBlank()) {
+                            val marked = highlight(toString(), find)
+                            for (range in marked.spanStyles) addStyle(
+                                range.item,
+                                range.start,
+                                range.end,
+                            )
+                        }
                     }
-                    SelectionContainer {
-                        Text(
-                            text,
-                            fontFamily =
-                                when {
-                                    heading -> FontFamily.SansSerif
-                                    block.tag == "pre" -> FontFamily.Monospace
-                                    else ->
-                                        if (LocalUseSerif.current) FontFamily.Serif
-                                        else FontFamily.SansSerif
-                                },
-                            fontWeight = if (heading) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = size.sp,
-                            lineHeight = (size * if (heading) 1.22f else design.leading).sp,
+                    val row = block.row
+                    if (row != null) {
+                        ArticleTableRow(
+                            row,
+                            scrolls.getOrPut(row.table) { ScrollState(0) },
+                            zoom,
+                            ::annotated,
                         )
-                    }
+                    } else
+                        SelectionContainer {
+                            Text(
+                                annotated(block.spans),
+                                modifier =
+                                    if (heading) Modifier.semantics { heading() } else Modifier,
+                                fontFamily =
+                                    when {
+                                        heading -> FontFamily.SansSerif
+                                        block.tag == "pre" -> FontFamily.Monospace
+                                        else ->
+                                            if (LocalUseSerif.current) FontFamily.Serif
+                                            else FontFamily.SansSerif
+                                    },
+                                fontWeight = if (heading) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = size.sp,
+                                lineHeight = (size * if (heading) 1.22f else design.leading).sp,
+                            )
+                        }
                 }
             }
         }

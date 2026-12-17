@@ -12,6 +12,7 @@ data class ArticleBlock(
     val spans: List<ArticleSpan>,
     val image: String? = null,
     val anchor: String = "",
+    val row: TableRow? = null,
 ) {
     val text
         get() = spans.joinToString("") { it.text }
@@ -42,6 +43,7 @@ fun readingBlocks(path: String, html: ByteArray): List<ArticleBlock> {
         .remove()
     val blocks = mutableListOf<ArticleBlock>()
     val spans = mutableListOf<ArticleSpan>()
+    val counters = mutableMapOf<Element, Long>()
     var tag = "p"
     var anchor = ""
     fun flush() {
@@ -62,6 +64,17 @@ fun readingBlocks(path: String, html: ByteArray): List<ArticleBlock> {
         val name = node.normalName()
         val block = node.isBlock || name == "br"
         if (block) flush()
+        if (name == "table") {
+            val rows = tableBlocks(node, path, blocks.size, 12000 - blocks.size)
+            if (rows != null) {
+                val target = node.id().ifBlank { anchor }
+                blocks +=
+                    if (target.isBlank()) rows
+                    else listOf(rows.first().copy(anchor = target)) + rows.drop(1)
+                anchor = ""
+                return
+            }
+        }
         val prev = tag
         if (block && name != "br") tag = name
         if (node.id().isNotBlank() && spans.isEmpty()) anchor = node.id()
@@ -90,7 +103,21 @@ fun readingBlocks(path: String, html: ByteArray): List<ArticleBlock> {
             }
         }
         val next = if (name == "a") localReference(path, node.attr("href")) else link
-        if (name == "li") spans.add(ArticleSpan("•  "))
+        if (name == "li") {
+            val parent = node.parent()
+            if (parent?.normalName() == "ol") {
+                val reversed = parent.hasAttr("reversed")
+                val number =
+                    node.attr("value").toIntOrNull()?.toLong()
+                        ?: counters[parent]
+                        ?: parent.attr("start").toIntOrNull()?.toLong()
+                        ?: if (reversed)
+                            parent.children().count { it.normalName() == "li" }.toLong()
+                        else 1L
+                counters[parent] = number + if (reversed) -1 else 1
+                spans.add(ArticleSpan("$number.  "))
+            } else spans.add(ArticleSpan("•  "))
+        }
         if (name == "td" || name == "th") spans.add(ArticleSpan("  "))
         for (child in node.childNodes()) walk(child, next, depth + 1)
         if (block) flush()
