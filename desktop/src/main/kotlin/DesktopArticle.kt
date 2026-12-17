@@ -29,7 +29,7 @@ internal fun articlePositionKey(page: Page, prefix: String = "") =
         java.util.UUID.nameUUIDFromBytes(listOf(page.copy(title = "", path = prefix + page.path)).encode().encodeToByteArray())
 
 internal fun restoreArticlePosition(raw: String?, size: Int): Pair<Int, Int> {
-    val parts = raw.orEmpty().split(':', limit = 2)
+    val parts = raw.orEmpty().split(':', limit = 3)
     val index = parts.first().toIntOrNull()?.takeIf { it in 0 until size } ?: return 0 to 0
     return index to (parts.getOrNull(1)?.toIntOrNull()?.coerceAtLeast(0) ?: 0)
 }
@@ -87,30 +87,18 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
     val ref = remember(page, prefix) { articlePositionKey(page, prefix) }
     val positions = if (tracking) LocalDesktopPositions.current else null
     val session = remember(ref) { positions?.open(page.book) }
-    val start =
-        remember(ref) {
-            if (session == null) 0 to 0
-            else {
-                val legacy =
-                    "offset-zim-" +
-                        java.util.UUID.nameUUIDFromBytes(listOf(page).encode().encodeToByteArray())
-                // Chapter paths such as "index.xhtml" recur across books in a ZIM.
-                val saved = session.restore(ref) ?: if (prefix.isEmpty()) session.restore(legacy) else null
-                restoreArticlePosition(saved, blocks.size)
-            }
-        }
-    val state = rememberLazyListState(start.first, start.second)
-    val savePosition by rememberUpdatedState(tracking)
-    DisposableEffect(state, ref) {
-        onDispose {
-            if (savePosition)
-                session?.save(
-                    ref,
-                    "${state.firstVisibleItemIndex}:${state.firstVisibleItemScrollOffset}",
-                )
-        }
+    val saved = remember(ref) {
+        val legacy = "offset-zim-" + java.util.UUID.nameUUIDFromBytes(listOf(page).encode().encodeToByteArray())
+        // Chapter paths such as "index.xhtml" recur across books in a ZIM.
+        session?.restore(ref) ?: if (prefix.isEmpty()) session?.restore(legacy) else null
     }
+    val start = remember(saved) { restoreArticlePosition(saved, blocks.size) }
+    val anchor = saved?.takeIf { page.anchor.isNullOrBlank() && page.findPassage.isBlank() && it.count { c -> c == ':' } == 2 }
+    val state = rememberLazyListState(start.first, if (anchor != null) 0 else start.second)
     val scope = rememberCoroutineScope()
+    val viewport = remember(state) { ArticleViewport(state, anchor, scope) }
+    if (tracking) SaveArticlePosition(viewport, session, ref)
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.roundToPx() }
     var reference by remember(page) { mutableStateOf<String?>(null) }
     reference?.let { ReferenceDialog(it) { reference = null } }
     fun jump(anchor: String?) {
@@ -220,6 +208,7 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
                         SelectionContainer {
                             Text(
                                 content,
+                                onTextLayout = { viewport.layout(index, it, if (index > 0) gap else 0) },
                                 modifier =
                                     if (heading) Modifier.semantics { heading() } else Modifier,
                                 fontFamily =
