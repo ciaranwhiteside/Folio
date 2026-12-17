@@ -6,6 +6,34 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class SearchStressTest {
+    @Test fun lateTitleHitsDisplaceBodyAndPartialWordHitsEvenAfterRetry() = runBlocking {
+        val books = List(3) { Book("$it", "Volume $it", "") }
+        val published = CompletableDeferred<Unit>()
+        val first = searchProgressively(books, "art", 6) { book, _, early ->
+            when (book.id) {
+                "0" -> {
+                    early(List(12) { Page("0", "$it", "Painting $it") })
+                    published.complete(Unit)
+                    listOf(Page("0", "fragment", "Earth"), Page("0", "prefix", "Artisan"))
+                }
+                "1" -> {
+                    published.await()
+                    listOf("Modern art", "Art history", "ART", "Carthage and Art").map { Page("1", it, it) }
+                }
+                else -> error("Unavailable")
+            }
+        }.last()
+        assertEquals(listOf("ART", "Art history", "Modern art", "Carthage and Art", "Artisan", "Earth"),
+            first.pages.map { it.title })
+        val result = searchSources(books, "art", 6, first) { book, q, _ ->
+            assertEquals("2", book.id)
+            listOf(Page(book.id, "exact", q))
+        }.last()
+        assertEquals(listOf("art", "ART", "Art history", "Modern art", "Carthage and Art", "Artisan"),
+            result.pages.map { it.title })
+        assertEquals(19, result.matchesByBook.values.sum())
+    }
+
     @Test
     fun latePreviewProvidesNavigationOnlyWhenTapped() {
         val title = Page("zim-1", "Greenhouse", "Greenhouse Gases")

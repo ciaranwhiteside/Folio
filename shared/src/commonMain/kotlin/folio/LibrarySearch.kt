@@ -47,7 +47,7 @@ data class Batch(
     internal val retained: List<Page> = emptyList(),
 )
 
-// Pages are ranked within each collection. Keep bounded lanes for exact, prefix and other matches.
+// Pages are ranked within each collection. Keep bounded lanes for title and body matches.
 // Each worker owns at most one native search, even for libraries with thousands of books.
 fun searchLibrary(
     books: List<Book>,
@@ -87,11 +87,23 @@ fun searchProgressively(
     search: suspend (Book, String, suspend (List<Page>) -> Unit) -> List<Page>,
 ) = searchSources(books, query, limit, null, search)
 
-private fun Page.tier(q: String) = when {
-    title == q -> 0
-    title.equals(q, true) -> 1
-    title.startsWith(q, true) -> 2
-    else -> 3
+private enum class Match { Exact, Folded, LeadingPhrase, Phrase, Prefix, Fragment, Body }
+
+private fun Page.tier(q: String): Int {
+    if (title == q) return Match.Exact.ordinal
+    if (title.equals(q, true)) return Match.Folded.ordinal
+    var at = title.indexOf(q, ignoreCase = true)
+    if (at < 0) return Match.Body.ordinal
+    val prefix = at == 0
+    while (at >= 0) {
+        val end = at + q.length
+        if ((at == 0 || !title[at - 1].isLetterOrDigit()) &&
+            (end == title.length || !title[end].isLetterOrDigit())) {
+            return if (at == 0) Match.LeadingPhrase.ordinal else Match.Phrase.ordinal
+        }
+        at = title.indexOf(q, at + 1, ignoreCase = true)
+    }
+    return if (prefix) Match.Prefix.ordinal else Match.Fragment.ordinal
 }
 
 // A retry belongs to the same query, ordered library and result limit.
@@ -106,10 +118,10 @@ internal fun searchSources(
             require(limit > 0)
             val q = query.trim()
             if (q.isEmpty()) return@flow
-            val buckets = List(4) { Lane(limit, books.size) }
+            val buckets = List(Match.entries.size) { Lane(limit, books.size) }
             // Partial hits can displace successful hits before their source fails.
             // Keep a second bounded ranking for completed sources only.
-            val successful = List(4) { Lane(limit, books.size) }
+            val successful = List(Match.entries.size) { Lane(limit, books.size) }
             val pending = mutableMapOf<Int, MutableList<List<Page>>>()
             fun List<Lane>.top() = asSequence().flatMap { it.pages() }.take(limit).toList()
             val matches = IntArray(books.size)
@@ -170,19 +182,21 @@ internal fun searchSources(
                     val found = completed.receive()
                     val firstHit = count == 0 && found.pages.isNotEmpty()
                     matches[found.source] += found.pages.size
-                    for (p in found.pages) {
-                        buckets[p.tier(q)].add(found.source, p)
-                        count++
-                    }
-                    if (!found.complete) {
-                        pending.getOrPut(found.source) { mutableListOf() }.add(found.pages)
-                    } else {
+                    // Retain early results first to preserve each archive's order on retry.
+                    val retain = found.complete && !found.failed
+                    if (found.complete) {
                         val early = pending.remove(found.source)
-                        if (!found.failed) {
-                            fun retain(p: Page) = successful[p.tier(q)].add(found.source, p)
-                            early?.forEach { it.forEach(::retain) }
-                            found.pages.forEach(::retain)
+                        if (retain) early?.forEach { batch ->
+                            for (p in batch) successful[p.tier(q)].add(found.source, p)
                         }
+                    } else {
+                        pending.getOrPut(found.source) { mutableListOf() }.add(found.pages)
+                    }
+                    for (p in found.pages) {
+                        val tier = p.tier(q)
+                        buckets[tier].add(found.source, p)
+                        if (retain) successful[tier].add(found.source, p)
+                        count++
                     }
                     if (found.failed) {
                         failures++

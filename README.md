@@ -190,6 +190,10 @@ Select the page number to browse thumbnails. With more than four pages, drag the
 
 In Saved, narrow the notebook with search or tags, then choose **Export → Reading guide (EPUB)**. Review the selected pages before saving. The book contains titles, source names and standalone quotations by default. Turn on private notes only when you intend to share those too. Full articles and archive files stay out of the export. Folio groups notebooks larger than 512 pages into chapters of up to 50 entries.
 
+### How library results are ordered
+
+Exact titles come first, followed by whole phrases, partial title matches and other hits. For example, searching for “art” puts “Modern art” above “Artisan”. Results can move as slower collections finish. Within each group Folio alternates between collections in library order.
+
 ### Create a research brief
 
 In **Compare passages**, select at least two excerpts, then choose **Create research brief**. Folio ranks passages on your device by search relevance, distinctive words and collection diversity. It picks up to six excerpts, skips near-duplicates and includes a numbered source list when you copy. Open each source to check the surrounding context. Index snippets can be incomplete, and repeated wording can hide genuine differences between sources. The brief uses extractive ranking without a generative model or a network request.
