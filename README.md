@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Brand/feature.png" alt="Folio — a sunrise over a forest lake, with the open-book emblem" width="100%">
+  <img src="brand/feature.png" alt="Folio — a sunrise over a forest lake, with the open-book emblem" width="100%">
 </p>
 
 <h1 align="center">A library for the places Wi-Fi doesn’t reach.</h1>
@@ -8,14 +8,14 @@
 
 <p align="center">
   <a href="https://github.com/ciaranwhiteside/Folio/releases/tag/v0.1.0-preview"><strong>Download 0.1 Preview</strong></a> &nbsp; · &nbsp;
-  <a href="GUIDE.md#try-it">Reader guide</a> &nbsp; · &nbsp;
-  <a href="PRIVACY.md">Privacy</a> &nbsp; · &nbsp;
-  <a href="ROADMAP.md">Roadmap</a>
+  <a href="docs/guide.md#try-it">Reader guide</a> &nbsp; · &nbsp;
+  <a href="docs/privacy.md">Privacy</a> &nbsp; · &nbsp;
+  <a href="docs/roadmap.md">Roadmap</a>
 </p>
 
 ---
 
-<img align="right" src="Brand/library.png" width="230" alt="Folio’s Android library with illustrated collections and a featured forest article">
+<img align="right" src="brand/library.png" width="230" alt="Folio’s Android library with illustrated collections and a featured forest article">
 
 ## Your first five minutes
 
@@ -43,10 +43,10 @@
 
 | | |
 | --- | --- |
-| <img src="Brand/topics/topic_wikipedia.svg" width="70" alt=""> | **Search across collections** · Find articles in ZIM archives and passages in PDFs and EPUBs. Search coverage depends on the indexes available in each archive. |
-| <img src="Brand/topics/topic_gutenberg.svg" width="70" alt=""> | **Read at your pace** · Adjust the paper and type, follow citations, inspect images and pick up where you left off. |
-| <img src="Brand/topics/topic_wikivoyage.svg" width="70" alt=""> | **Pack for a trip** · Filter by available space, save the catalog and resume interrupted downloads. Android also supports GPS positioning in downloaded map regions. |
-| <img src="Brand/topics/topic_library.svg" width="70" alt=""> | **Bring your own library** · Import local files with **+**. See [format compatibility](COMPATIBILITY.md) before relying on interactive or media-heavy collections. |
+| <img src="brand/topics/topic_wikipedia.svg" width="70" alt=""> | **Search across collections** · Find articles in ZIM archives and passages in PDFs and EPUBs. Search coverage depends on the indexes available in each archive. |
+| <img src="brand/topics/topic_gutenberg.svg" width="70" alt=""> | **Read at your pace** · Adjust the paper and type, follow citations, inspect images and pick up where you left off. |
+| <img src="brand/topics/topic_wikivoyage.svg" width="70" alt=""> | **Pack for a trip** · Filter by available space, save the catalog and resume interrupted downloads. Android also supports GPS positioning in downloaded map regions. |
+| <img src="brand/topics/topic_library.svg" width="70" alt=""> | **Bring your own library** · Import local files with **+**. See [format compatibility](docs/compatibility.md) before relying on interactive or media-heavy collections. |
 
 ## Build from source
 
@@ -57,10 +57,10 @@ Use JDK 21 with jpackage and Android SDK platform 37.1. Set `ANDROID_HOME` or co
 ./gradlew :app:assemblePreview
 ```
 
-On Windows use `.\gradlew.bat`. See the [build guide](GUIDE.md#build), [Android release checks](ANDROID_RELEASE.md) and [performance measurements](ANDROID_SCALE.md). Android and Windows are the preview targets. iOS is experimental.
+On Windows use `.\gradlew.bat`. See the [build guide](docs/development.md#build), [Android release checks](docs/android/release.md) and [performance measurements](docs/android/performance.md). Android and Windows are the preview targets. iOS is experimental.
 
 ## About Folio
 
 Folio is an independent reader built with Kotlin Multiplatform and Compose. It uses [Kiwix](https://kiwix.org/) infrastructure and libraries for archive access. Publisher collections are downloaded separately and retain their own terms.
 
-[Field Atlas brand kit](Brand/README.md) · [Report a problem](https://github.com/ciaranwhiteside/Folio/issues/new) · [Release boundaries](GUIDE.md#release-boundaries)
+[Documentation](docs/README.md) · [Field Atlas brand kit](brand/README.md) · [Report a problem](https://github.com/ciaranwhiteside/Folio/issues/new) · [Release boundaries](docs/development.md#release-boundaries)

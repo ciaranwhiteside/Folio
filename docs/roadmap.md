@@ -5,8 +5,8 @@ Folio is in preview. Android leads, Windows follows, and iOS remains a porting t
 ## 1. Clear publication blockers
 
 - [ ] Produce the signed candidate and verify certificate continuity, clean installation and upgrade from an installed preview with a populated library. Check archive access, notes, history, bookmarks and paused transfers after upgrade.
-- [ ] Review dependency provenance, redistributed native libraries, corresponding source obligations, publisher details and [privacy disclosures](PRIVACY.md) against that exact build.
-- [ ] Run the [release checks](ANDROID_RELEASE.md) on physical Android devices. Include TalkBack, large text, interrupted writes, external storage permission loss, low disk space and background transfer recovery.
+- [ ] Review dependency provenance, redistributed native libraries, corresponding source obligations, publisher details and [privacy disclosures](privacy.md) against that exact build.
+- [ ] Run the [release checks](android/release.md) on physical Android devices. Include TalkBack, large text, interrupted writes, external storage permission loss, low disk space and background transfer recovery.
 - [ ] Exercise packaged Windows installation, update and removal with an existing library. Verify media dependencies and signing on a clean machine.
 
 ## 2. Verify everyday workflows
@@ -16,16 +16,16 @@ Folio is in preview. Android leads, Windows follows, and iOS remains a porting t
 | Search | Real climate ZIM paging on Android and desktop. Android 16 emulator and desktop tests restore the selected row on page nine with synthetic results. | Test index refresh during reading and repeat on a physical device. |
 | Explore | Desktop filter stress tests and Android large-text recovery checks | Check live catalog changes, touch targets and image relevance for each topic. |
 | Reader | Gutenberg EPUB fixture, PDF controls, Wikipedia excerpts and offline media tests | Audit image-heavy and script-dependent archives. Verify the separate desktop browser session with trusted interactive archives. |
-| Library and transfers | [Scale procedures](ANDROID_SCALE.md) and [recovery checks](ANDROID_RELEASE.md) | Record results on the candidate with distinct large archives, interrupted downloads and constrained storage. |
+| Library and transfers | [Scale procedures](android/performance.md) and [recovery checks](android/release.md) | Record results on the candidate with distinct large archives, interrupted downloads and constrained storage. |
 | Maps | Downloaded region viewer and Android GPS | Check permission denial, inaccurate location and battery use on real devices. Keep navigation outside scope. |
 
 ## 3. Establish competitive coverage
 
-Extend the [feature matrix](COMPATIBILITY.md) against pinned Kiwix revisions. Record each capability, platform, Folio equivalent, verification fixture, gaps and exclusions. Compare paired cold and warm launches, searches, article rendering, memory, storage and energy under equivalent conditions. Publish raw measurements and variability before claiming a performance lead.
+Extend the [feature matrix](compatibility.md) against pinned Kiwix revisions. Record each capability, platform, Folio equivalent, verification fixture, gaps and exclusions. Compare paired cold and warm launches, searches, article rendering, memory, storage and energy under equivalent conditions. Publish raw measurements and variability before claiming a performance lead.
 
 ## 4. Expand without risking local data
 
-Verify portable notebook and library round trips before adding optional sync. Test local sharing with disconnected peers, interrupted transfers and corrupt input. Require offline operation, source citations and explicit opt-in for local AI. The [experimental iOS host](ios/README.md) adds opt-in Kotlin targets and a Swift PDFKit text importer. Shared metadata and the portable reader tests pass on Windows. Verify native linking, persistence and rendering on Apple hardware, then add a native ZIM adapter.
+Verify portable notebook and library round trips before adding optional sync. Test local sharing with disconnected peers, interrupted transfers and corrupt input. Require offline operation, source citations and explicit opt-in for local AI. The [experimental iOS host](../ios/README.md) adds opt-in Kotlin targets and a Swift PDFKit text importer. Shared metadata and the portable reader tests pass on Windows. Verify native linking, persistence and rendering on Apple hardware, then add a native ZIM adapter.
 
 ## Recent engineering record
 

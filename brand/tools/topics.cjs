@@ -1,7 +1,7 @@
 // From the project root: npm install --prefix build/identity @resvg/resvg-js@2.6.2
-// node tools/topics.cjs (ImageMagick provides the WebP encoder)
+// node brand/tools/topics.cjs (ImageMagick provides the WebP encoder)
 const fs = require('node:fs')
-const {Resvg} = require('../build/identity/node_modules/@resvg/resvg-js')
+const {Resvg} = require('../../build/identity/node_modules/@resvg/resvg-js')
 const repeat=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('')
 const path=(c,d)=>'<path fill="#'+c+'" d="'+d+'"/>'
 const disc=(x,y,r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#'+c+'"/>'
@@ -52,7 +52,7 @@ line('M139 88l4 8M124 103H164M154 103Q147 132 117 142M129 112Q139 133 165 141','
 const library=repeat(4,i=>'<g transform="translate('+(30+i*35)+' '+[46,25,42,35][i]+')">'+
 '<rect width="32" height="'+[119,140,123,130][i]+'" rx="5" fill="#'+['e89157','85c7a8','f3cb78','fff2c7'][i]+'"/>'+line('M5 13h22M5 18h22M5 33h22M5 38h22M5 103h22','154941',2)+'</g>')+star(73,100,9)
 const scenes={library:['103c33','287764',library],wikipedia:['10453f','268777',globe],wikivoyage:['124f58','6cb4c0',travel],gutenberg:['833440','da6b42',books],ted:['322340','89456d',talks],wiktionary:['21396b','477eb8',words]}
-fs.mkdirSync('Brand/topics',{recursive:true})
+fs.mkdirSync('brand/topics',{recursive:true})
 for(const [key,[dark,light,art]] of Object.entries(scenes)){
  for(const wide of [false,true]){
   const width=wide?440:200,x=wide?242:0
@@ -66,7 +66,7 @@ for(const [key,[dark,light,art]] of Object.entries(scenes)){
    if(key==='wikivoyage')svg=svg.replace(art,'<defs><clipPath id="port"><circle cx="100" cy="100" r="89"/></clipPath></defs><g clip-path="url(#port)">'+art+'</g>')
   }
   const file='topic_'+key+(wide?'_wide':'')
-  fs.writeFileSync('Brand/topics/'+file+'.svg',svg)
+  fs.writeFileSync('brand/topics/'+file+'.svg',svg)
   if(!wide && key!=='library'){
    const artCard=svg.replace('0 0 200 200" width="200"','0 0 340 200" width="340"')
       .replace(field,'<g transform="translate(70 0)">'+field+'</g>')

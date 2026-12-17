@@ -5,7 +5,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 
-brand = Path('Brand')
+brand = Path('brand')
 res = Path('app/src/main/res')
 (res/'font').mkdir(exist_ok=True)
 for name, family, axes in [

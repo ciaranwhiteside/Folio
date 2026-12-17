@@ -1,6 +1,6 @@
 /goal Ship Folio as an independent offline knowledge platform people would choose over Kiwix. Deliver a verified Android release first, bring Windows to the same standard, and keep shared code portable to iOS.
 
-Start with ROADMAP.md, COMPATIBILITY.md, the release checks and the current Git diff. Pick the highest-impact unresolved user failure or release blocker. Reproduce it, implement a coherent fix, verify the real workflow, record evidence and commit locally. Continue without routine check-ins. Keep updates brief, reuse fixtures, and reclaim only disposable artifacts you created.
+Start with the [roadmap](roadmap.md), [compatibility matrix](compatibility.md), [release checks](android/release.md) and the current Git diff. Pick the highest-impact unresolved user failure or release blocker. Reproduce it, implement a coherent fix, verify the real workflow, record evidence and commit locally. Continue without routine check-ins. Keep updates brief, reuse fixtures, and reclaim only disposable artifacts you created.
 
 Prioritize in this order
 

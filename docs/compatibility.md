@@ -29,4 +29,4 @@ Reference revisions are pinned in the [kiwix-android](https://github.com/kiwix/k
 
 ## Updating this matrix
 
-Record exact app builds and archive checksums with each device run. Link failures to reproducible fixtures and verification steps in [release checks](ANDROID_RELEASE.md) or [performance procedures](ANDROID_SCALE.md). Add independently verified rows for remaining upstream features and scope decisions as the audit proceeds.
+Record exact app builds and archive checksums with each device run. Link failures to reproducible fixtures and verification steps in [release checks](android/release.md) or [performance procedures](android/performance.md). Add independently verified rows for remaining upstream features and scope decisions as the audit proceeds.

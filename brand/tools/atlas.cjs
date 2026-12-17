@@ -1,9 +1,9 @@
 // npm install --prefix build/identity @resvg/resvg-js
-const fs=require('fs'), {Resvg}=require('../build/identity/node_modules/@resvg/resvg-js')
+const fs=require('fs'), {Resvg}=require('../../build/identity/node_modules/@resvg/resvg-js')
 let seed=4381, rand=()=> (seed=seed*16807%2147483647)/2147483647
-const read=n=>fs.readFileSync('Brand/'+n+'.svg','utf8')
+const read=n=>fs.readFileSync('brand/'+n+'.svg','utf8')
 function render(n,svg,width){
- if(svg)fs.writeFileSync('Brand/'+n+'.svg',svg)
+ if(svg)fs.writeFileSync('brand/'+n+'.svg',svg)
  return new Resvg(svg||read(n),{fitTo:{mode:'width',value:width}}).render().asPng()
 }
 let scene='<defs><linearGradient id="light" x2="0" y2="1"><stop stop-color="#407b76"/><stop offset=".53" stop-color="#ffe8aa"/><stop offset="1" stop-color="#ff975b"/></linearGradient><linearGradient id="lake" x2="0" y2="1"><stop stop-color="#9fdec4"/><stop offset="1" stop-color="#135349"/></linearGradient><linearGradient id="shade"><stop stop-color="#082c28"/><stop offset=".6" stop-color="#092e28" stop-opacity="0"/></linearGradient></defs><rect width="1200" height="650" fill="url(#light)"/>'
@@ -38,6 +38,6 @@ for(let [x,y,s] of [[715,137,1],[757,105,.7],[685,111,.52]])scene+='<path transf
 scene+='<rect width="1200" height="650" fill="url(#shade)"/>'
 let atlas='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 650">'+scene+'</svg>'
 fs.writeFileSync('app/src/main/res/drawable-nodpi/atlas.png',render('atlas',atlas,1080))
-fs.writeFileSync('Brand/icon.png',render('mark',null,512))
+fs.writeFileSync('brand/icon.png',render('mark',null,512))
 let promo='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500"><g transform="translate(0 -26) scale(.854)">'+scene+'</g><g transform="translate(83 164) scale(1.54)">'+read('reverse').replace(/^<svg[^>]*>|<\/svg>/g,'')+'</g></svg>'
-fs.writeFileSync('Brand/feature.png',render('feature',promo,1024))
+fs.writeFileSync('brand/feature.png',render('feature',promo,1024))

@@ -179,7 +179,7 @@ Check that both phases report one passing test. If the live catalog changes, ver
 
 ## Artifacts
 
-The optimized APKs in Previews/Android-0.37 are signed for testing. Folio-unsigned.aab is for the release pipeline. See [Android 0.37 checks](FOLIO_037.md) and [Windows 0.36.3 checks](FOLIO_036.md).
+The optimized APKs in Previews/Android-0.37 are signed for testing. Folio-unsigned.aab is for the release pipeline. See [Android 0.37 checks](../releases/archive/0.37.md) and [Windows 0.36.3 checks](../releases/archive/0.36.md).
 
 To build from a clean checkout, use a full JDK 21 and the checked-in wrapper. Set ANDROID_HOME to the Android SDK directory and install the same packages used by CI.
 
@@ -225,7 +225,7 @@ Run `./tools/rehearse-signing.ps1` in PowerShell 7 with a clean build directory,
 
 Use an isolated, warmed Android 16 emulator. Install the optimized Folio preview and the official Kiwix standalone 4.0.1 build, dismiss onboarding, and leave each on Library without imported archives. Run tools/compare-startup.ps1 with the emulator serial. This script alternates launch order across eight pairs. Each cold launch uses force-stop and am start -W. It records Android's TotalTime and the app process's TOTAL PSS snapshot after 1.8 seconds. The metric does not include all background services or prove that content is ready for interaction. The benchmark changes neither network settings nor compilation modes.
 
-For matched search and article viewport checks and the larger, distinct ZIM stress runs, see [Android scale and timing](ANDROID_SCALE.md). Run tools/check-native.ps1 against the release App Bundle to verify 16 KB alignment of all 64-bit ELF load segments in addition to checking APK ZIP offsets.
+For matched search and article viewport checks and the larger, distinct ZIM stress runs, see [Android scale and timing](performance.md). Run tools/check-native.ps1 against the release App Bundle to verify 16 KB alignment of all 64-bit ELF load segments in addition to checking APK ZIP offsets.
 
 ## Reproducing the scale checks
 

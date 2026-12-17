@@ -1,6 +1,6 @@
-// Standalone field guide. Run node tools/brand.cjs from the project root.
-const fs=require('fs'), {colors,space}=require('../Brand/tokens.json')
-const data=(name,type='image/svg+xml')=>'data:'+type+';base64,'+fs.readFileSync('Brand/'+name).toString('base64')
+// Standalone field guide. Run node brand/tools/brand.cjs from the project root.
+const fs=require('fs'), {colors,space}=require('../tokens.json')
+const data=(name,type='image/svg+xml')=>'data:'+type+';base64,'+fs.readFileSync('brand/'+name).toString('base64')
 const svg=name=>data(name+'.svg')
 function luminance(hex){
  return hex.slice(1).match(/../g).map(n=>parseInt(n,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0)
@@ -70,4 +70,4 @@ ${section(6,'Voice & tone')}<h2>A companion in the field.</h2><div class="tri">
 ${[['Curious','Invite a specific discovery.','Why do mountains fold?','Unlock unlimited knowledge!'],['Plainspoken','Name the action and its cost.','Download 1.8 GB over Wi-Fi','Initiate transfer'],['Reassuring','Say what stays safe.','Your original file stays in place.','Proceed at your own risk.']].map(([a,b,c,d])=>'<div class="box"><h3>'+a+'</h3><p>'+b+'</p><strong>Use</strong><p>“'+c+'”</p><em>Avoid<br>“'+d+'”</em></div>').join('')}</div></section>
 ${section(7,'In use')}<div class="duo"><div class="box dark promo">${reverse}<h2>Take the world <span>offline.</span></h2><div class="example warm">Explore the library →</div></div><img class="phone" src="${data('library.png','image/png')}" alt="Folio on Android, showing the library and collection controls"></div></section>
 <footer>${logo}<div>Field Atlas · 2026 · Folio · Fraunces &amp; DM Sans</div></footer></main></html>`
-fs.writeFileSync('Brand/Folio.html',html)
+fs.writeFileSync('brand/Folio.html',html)
