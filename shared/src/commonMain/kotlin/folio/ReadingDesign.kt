@@ -165,11 +165,11 @@ internal fun ReadingSheet(
                     if (!pin) preview()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(nav("Quick styles"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        TextButton({
-                            favourite = current
-                            platform.write("reader-favourite", current.encode())
-                        }, enabled = favourite != current) {
-                            Text(if (favourite == current) "Style saved" else if (favourite == null) "Save my style" else "Update my style")
+                        if (favourite == current) {
+                            Text("Style saved", color = c.primary, style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(12.dp))
+                        } else PreferenceAction(platform, "reader-favourite", current.encode(), { favourite = current }) {
+                            Text(if (favourite == null) "Save my style" else "Update my style")
                         }
                     }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
@@ -195,15 +195,21 @@ internal fun ReadingSheet(
                     }
                     tools()
                     Text("Paper", style = MaterialTheme.typography.titleMedium)
+                    val swatches = when {
+                        this@BoxWithConstraints.maxWidth >= 350.dp && LocalDensity.current.fontScale <= 1.15f -> 6
+                        this@BoxWithConstraints.maxWidth >= 280.dp && LocalDensity.current.fontScale <= 1.6f -> 3
+                        else -> 2
+                    }
                     FlowRow(
                         Modifier.fillMaxWidth().selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        maxItemsInEachRow = swatches,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Paper.entries.forEach { p ->
                             val sample = p.resolve(dark)
                             val chosen = draft.paper == p
                             Column(
-                                Modifier.clip(RoundedCornerShape(16.dp))
+                                Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                                     .selectable(
                                         chosen,
                                         role = Role.RadioButton,
@@ -213,7 +219,7 @@ internal fun ReadingSheet(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Box(
-                                    Modifier.size(65.dp, 46.dp)
+                                    Modifier.fillMaxWidth().height(46.dp)
                                         .background(sample.background, RoundedCornerShape(13.dp))
                                         .border(
                                             if (chosen) 3.dp else 1.dp,

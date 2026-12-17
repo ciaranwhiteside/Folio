@@ -426,10 +426,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                 fits = defaults.fits
                             }) { Text("Use my filters") }
                         val saved = active == defaults
-                        TextButton({
-                            defaults = if (saved) CatalogDefaults() else active
-                            platform.write("explore-defaults", defaults.encode())
-                        }) {
+                        val next = if (saved) CatalogDefaults() else active
+                        PreferenceAction(platform, "explore-defaults", next.encode(), { defaults = next }) {
                             Icon(if (saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
                                 null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))

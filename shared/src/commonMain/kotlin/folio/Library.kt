@@ -196,6 +196,8 @@ interface Platform {
 
     fun write(key: String, value: String)
 
+    suspend fun savePreference(key: String, value: String) = write(key, value)
+
     suspend fun cover(page: Page): androidx.compose.ui.graphics.ImageBitmap? = null
 
     fun positionSaver(key: String): ((String) -> Unit)? {
