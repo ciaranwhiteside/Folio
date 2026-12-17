@@ -10,6 +10,24 @@ import java.io.File
 import kotlin.test.*
 
 class OutlineTest {
+    @Test fun nearbyTermsPreserveOriginalPassage() = kotlinx.coroutines.runBlocking {
+        fun paragraph(s: String) = ArticleBlock("p", listOf(ArticleSpan(s)))
+        val body = listOf(
+            paragraph("Oceans warming"),
+            paragraph("Ocean " + "x".repeat(110) + " warming"),
+            paragraph("Ocean conditions, including warming. Later, WARMING of the ocean."),
+            paragraph("warming"),
+            paragraph("ocean"),
+        )
+        assertTrue(matchingPassages(body, "ocean warming").rows.isEmpty())
+        val hit = matchingPassages(body, "ocean warming", nearby = true).rows.single()
+        assertEquals(2, hit.index)
+        assertEquals("WARMING of the ocean", hit.match)
+        assertTrue(hit.match in hit.contextPhrase)
+        assertEquals(setOf("ocean", "warming"), hit.highlights)
+        assertTrue(matchingPassages(body, "!!!", nearby = true).rows.isEmpty())
+    }
+
     @Test fun passagesRetainTheirSource() = kotlinx.coroutines.runBlocking<Unit> {
         val file = File("../build/nopic15.zim")
         org.junit.Assume.assumeTrue(file.isFile)
@@ -85,6 +103,10 @@ class OutlineTest {
                 await("Use a phrase of up to 100 characters.")
                 enter("nonexistentphrase")
                 await("No matching paragraphs. Try a shorter phrase.")
+                enter("dioxide carbon")
+                click("Nearby words")
+                await(matching.text)
+                click("Nearby words")
                 enter("carbon dioxide")
                 await(matching.text)
                 repeat(25) {
@@ -172,6 +194,9 @@ class OutlineTest {
         }
         try {
             with(ReaderControls(scene)) {
+                await("Find a quote · 2")
+                // Allow the initial Saved layout to place the button before sending pointer events.
+                scene.render().close()
                 click("Find a quote · 2")
                 click(missing)
                 await("No matches")

@@ -15,7 +15,9 @@ import kotlinx.coroutines.*
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-internal data class Passage(val index: Int, val section: String, val text: String, val match: String = "") {
+internal data class Passage(val index: Int, val section: String, val text: String, val match: String = "",
+    val highlights: Set<String> = emptySet(),
+) {
     // Android WebView searches rendered text. Include nearby words to distinguish repeated hits.
     val contextPhrase: String
         get() {
@@ -102,10 +104,35 @@ internal suspend fun keyPassages(blocks: List<ArticleBlock>): List<Passage> {
 
 internal data class PassageResults(val rows: List<Passage>, val limited: Boolean = false)
 
+private val passageWord = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}]*""")
+
+// Track only the last occurrence of each requested word. The earliest of those
+// starts the shortest possible span ending at the current token.
+private suspend fun closestWords(text: String, terms: Set<String>): IntRange? {
+    if (terms.isEmpty()) return null
+    val recent = linkedMapOf<String, Int>()
+    var best: IntRange? = null
+    var count = 0
+    for (token in passageWord.findAll(text)) {
+        if (count++ % 256 == 0) currentCoroutineContext().ensureActive()
+        val word = token.value.lowercase()
+        if (word !in terms) continue
+        recent.remove(word)
+        recent[word] = token.range.first
+        if (recent.size < terms.size) continue
+        val start = recent.values.first()
+        val end = token.range.last
+        if (end - start < 100 && (best == null || end - start < best.last - best.first))
+            best = start..end
+    }
+    return best
+}
+
 // Keep the original block index even when the excerpt starts far into a paragraph.
-internal suspend fun matchingPassages(blocks: List<ArticleBlock>, phrase: String): PassageResults {
+internal suspend fun matchingPassages(blocks: List<ArticleBlock>, phrase: String, nearby: Boolean = false): PassageResults {
     val term = phrase.trim().replace(spaces, " ")
     require(term.length in 1..100)
+    val terms = if (nearby) passageWord.findAll(term).map { it.value.lowercase() }.toSet() else emptySet()
     val rows = mutableListOf<Passage>()
     var section = ""
     var remaining = 600_000
@@ -120,7 +147,8 @@ internal suspend fun matchingPassages(blocks: List<ArticleBlock>, phrase: String
         val raw = block.text
         val text = raw.take(remaining).replace(spaces, " ").trim()
         remaining -= raw.length
-        val at = text.indexOf(term, ignoreCase = true)
+        val span = if (nearby) closestWords(text, terms) else null
+        val at = if (nearby) span?.first ?: -1 else text.indexOf(term, ignoreCase = true)
         if (at >= 0) {
             var start = (at - 90).coerceAtLeast(0)
             if (start > 0) {
@@ -128,7 +156,7 @@ internal suspend fun matchingPassages(blocks: List<ArticleBlock>, phrase: String
                 if (boundary in start until at) start = boundary + 1
                 else if (text[start].isLowSurrogate()) start--
             }
-            val after = at + term.length
+            val after = if (span == null) at + term.length else span.last + 1
             var end = (after + 130).coerceAtMost(text.length)
             if (end < text.length) {
                 val boundary = text.lastIndexOf(' ', end)
@@ -138,7 +166,7 @@ internal suspend fun matchingPassages(blocks: List<ArticleBlock>, phrase: String
             val excerpt = (if (start > 0) "…" else "") +
                 text.substring(start, end).trimEnd { it.isHighSurrogate() } +
                 (if (end < text.length || remaining < 0) "…" else "")
-            rows.add(Passage(index, section, excerpt, text.substring(at, after)))
+            rows.add(Passage(index, section, excerpt, text.substring(at, after), terms))
         }
         if (remaining < 0) return PassageResults(rows, true)
     }
@@ -151,6 +179,14 @@ private fun Passage.highlighted(): AnnotatedString {
     val colors = MaterialTheme.colorScheme
     return buildAnnotatedString {
         append(text)
+        if (highlights.isNotEmpty()) {
+            for (word in passageWord.findAll(text)) {
+                if (word.value.lowercase() in highlights)
+                    addStyle(SpanStyle(background = colors.primary, color = colors.onPrimary),
+                        word.range.first, word.range.last + 1)
+            }
+            return@buildAnnotatedString
+        }
         var at = text.indexOf(match, ignoreCase = true)
         while (at >= 0) {
             addStyle(SpanStyle(background = colors.primary, color = colors.onPrimary), at, at + match.length)
@@ -168,6 +204,7 @@ internal fun PassageDialog(
     val notes = LocalPassageNotes.current
     var filtering by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var nearby by remember { mutableStateOf(false) }
     val term = if (filtering && query.length <= 100) query.trim() else ""
     val blocks by produceState<List<ArticleBlock>?>(null) {
         value = try {
@@ -179,25 +216,29 @@ internal fun PassageDialog(
         }
     }
     val body = blocks
-    var results by remember(body, term) { mutableStateOf<PassageResults?>(null) }
-    LaunchedEffect(body, term) {
+    var results by remember(body, term, nearby) { mutableStateOf<PassageResults?>(null) }
+    LaunchedEffect(body, term, nearby) {
         if (body == null) return@LaunchedEffect
         if (term.isNotEmpty()) delay(130)
         results = withContext(Dispatchers.Default) {
-            if (term.isEmpty()) PassageResults(keyPassages(body)) else matchingPassages(body, term)
+            if (term.isEmpty()) PassageResults(keyPassages(body)) else matchingPassages(body, term, nearby)
         }
     }
     AlertDialog(
         onDismissRequest = close,
         title = {
-            if (filtering) OutlinedTextField(
-                value = query,
-                onValueChange = { query = it.take(101) },
-                isError = query.length > 100,
-                label = { Text("Find a phrase") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            ) else Text("Key passages")
+            if (filtering) Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it.take(101) },
+                    isError = query.length > 100,
+                    label = { Text(if (nearby) "Find words" else "Find a phrase") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                FilterChip(nearby, { nearby = !nearby }, { Text("Nearby words") },
+                    leadingIcon = if (nearby) ({ Text("✓") }) else null)
+            } else Text("Key passages")
         },
         dismissButton = {
             TextButton({ filtering = !filtering }) {
@@ -208,10 +249,12 @@ internal fun PassageDialog(
             val rows = results?.rows
             when {
                 filtering && query.length > 100 -> Text("Use a phrase of up to 100 characters.")
+                filtering && nearby && !passageWord.containsMatchIn(term) -> Text("Enter whole words in any order. All must occur within 100 characters in one paragraph.")
                 filtering && term.isEmpty() -> Text("Enter words in order to find and quote matching paragraphs offline.")
                 rows == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 rows.isEmpty() && term.isNotEmpty() -> Text(
                     if (results?.limited == true) "No matches in the first 600,000 characters. Try Find in page."
+                    else if (nearby) "No paragraph contains all those words within 100 characters. Try fewer words."
                     else "No matching paragraphs. Try a shorter phrase."
                 )
                 rows.isEmpty() -> Text("No passages available. Try Find in page.")
