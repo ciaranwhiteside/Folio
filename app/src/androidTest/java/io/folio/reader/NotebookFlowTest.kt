@@ -92,8 +92,33 @@ class NotebookFlowTest {
         get(By.desc("Clear search"))
         get(By.clazz("android.widget.EditText")).text = "August nights"
         get(By.textContains("From your notebook"))
-        get(By.text("August nights #sky"))
+        get(By.text("August nights #sky")).click()
+        get(By.text("Save note"))
+        get(By.clazz("android.widget.EditText").text("August nights #sky")).text = "August nights revised #sky"
+        get(By.text("Save note")).click()
+        get(By.text("August nights revised #sky"))
+        if (InstrumentationRegistry.getArguments().getString("stopAfterEdit") == "true") return
         get(By.desc("Back")).click()
+        exportAndUndo()
+    }
+
+    // Run separately after force-stopping the disposable app between instrumentation calls.
+    @Test fun resumeEditedNotebook() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("resumeEdited") == "true")
+        val context = instrumentation.targetContext
+        val prefs = context.getSharedPreferences("folio", 0)
+        val saved = prefs.getString("saved", null).orEmpty().decode(emptyList()).single()
+        val note = prefs.getString("notes", null).orEmpty().decode(emptyList()).single()
+        check(saved.title == "Meteor showers" && saved.copy(title = "August nights revised #sky") == note)
+        context.startActivity(
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        )
+        get(By.text("Search your library"))
+        exportAndUndo()
+    }
+
+    private fun exportAndUndo() {
         get(By.text("Saved")).click()
         get(By.text("#sky")).click()
         get(By.text("Export")).click()
@@ -106,6 +131,14 @@ class NotebookFlowTest {
             get(By.text(java.util.regex.Pattern.compile("(?i)save"))).click()
             get(By.text("RIS saved"))
         } else get(By.text("Cancel")).click()
+        if (InstrumentationRegistry.getArguments().getString("saveBibTeX") == "true") {
+            get(By.text("Export")).click()
+            get(By.text("References (BibTeX)")).click()
+            get(By.text("Choose file")).click()
+            get(By.clazz("android.widget.EditText").textContains("Folio-references"))
+            get(By.text(java.util.regex.Pattern.compile("(?i)save"))).click()
+            get(By.text("BibTeX saved"))
+        }
         if (InstrumentationRegistry.getArguments().getString("saveMarkdown") == "true") {
             get(By.text("Export")).click()
             get(By.text("Choose file")).click()
@@ -114,10 +147,10 @@ class NotebookFlowTest {
             get(By.text(java.util.regex.Pattern.compile("(?i)save"))).click()
             get(By.text("Markdown saved"))
         }
-        get(By.text("August nights #sky")).click()
+        get(By.text("August nights revised #sky")).click()
         get(By.text("Delete note")).click()
         get(By.text("Undo")).click()
-        get(By.text("August nights #sky")).click()
+        get(By.text("August nights revised #sky")).click()
         get(By.text("Delete note")).click()
         get(By.desc("Unsave Meteor showers")).click()
         get(By.text("Keep a field notebook"))

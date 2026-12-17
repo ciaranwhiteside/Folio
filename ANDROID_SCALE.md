@@ -2,6 +2,23 @@
 
 Use a separate disposable AVD. FolioScale used the Pixel 5 hardware profile, Android API 36 Google APIs x86_64, 2 GB RAM and an 8500 MB data partition. Do not use the test runner on a personal phone. The driver clicks within installed apps and records screen contents. Keep production credentials out of this environment.
 
+## Notebook persistence and export on Android
+
+On a fresh English Android 16 (API 36) x86_64 emulator with the debug and instrumentation APKs installed, use the following PowerShell commands. Set `$serial` to the disposable emulator serial. Use an empty notebook and Downloads directory. The second test removes the test bookmark and leaves three synthetic exports in Downloads.
+
+```powershell
+$runner = 'io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner'
+$test = 'io.folio.reader.NotebookFlowTest'
+adb -s $serial shell am instrument -w -e stopAfterEdit true -e class "$test#saveFilterAndUndo" $runner
+adb -s $serial shell am force-stop io.folio.reader
+adb -s $serial shell am instrument -w -e resumeEdited true -e saveBibTeX true -e saveMarkdown true -e saveReferences true -e class "$test#resumeEditedNotebook" $runner
+adb -s $serial shell cat /sdcard/Download/Folio-references.bib
+adb -s $serial shell cat /sdcard/Download/Folio-references.ris
+adb -s $serial shell cat /sdcard/Download/Folio-notebook.md
+```
+
+Check for `OK (1 test)` on each run. The first creates a note on Meteor showers and edits it from library search. The second checks the stored page and revised note before opening Folio, filters by tag, saves all three files through DocumentsUI and exercises delete, Undo and removal. On the API 36 emulator, both citation files identified Meteor showers and The Night Sky. Only Markdown included the revised note and sky tag. The separate `offlineNotebook` and uninterrupted `saveFilterAndUndo` tests also passed. These tests cover debug builds on an emulator.
+
 ## Search while indexing on Android
 
 Use the pinned Top mini archive in build/top.zim and a disposable API 36 emulator with both debug APKs installed. The generated copy hides the embedded full-text key but keeps the original UUID. Do not install the original alongside it.
