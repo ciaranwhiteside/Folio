@@ -1255,12 +1255,8 @@ fun Folio(
                             notes,
                             savedSources(saved, byId, previousSources),
                         ) { marks, annotations, names ->
-                            previousSources = names + previousSources
-                            platform.write(
-                                "saved-sources",
-                                previousSources.map { Page(it.key, "", it.value) }.encode(),
-                            )
-                            saved = (saved + marks).distinctBy { it.book to it.path }
+                            val nextSources = names + previousSources
+                            val nextSaved = (saved + marks).distinctBy { it.book to it.path }
                             // The review can add notes or append to the reviewed local text.
                             // Keep any edit made since the review opened.
                             val current = notes.associateBy { it.book to it.path }
@@ -1269,9 +1265,15 @@ fun Folio(
                                 local == null || (incoming.title.length <= NOTE_LIMIT &&
                                     incoming.title.startsWith(local.title + "\n\n"))
                             }
-                            notes = (approved + notes).distinctBy { it.book to it.path }
-                            platform.write("saved", saved.encode())
-                            platform.write("notes", notes.encode())
+                            val nextNotes = (approved + notes).distinctBy { it.book to it.path }
+                            withContext(NonCancellable) {
+                                withContext(Dispatchers.Default) {
+                                    platform.commitNotebook(NotebookSnapshot(nextSaved, nextNotes, nextSources))
+                                }
+                                previousSources = nextSources
+                                saved = nextSaved
+                                notes = nextNotes
+                            }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(nav("Dark mode"), Modifier.weight(1f))

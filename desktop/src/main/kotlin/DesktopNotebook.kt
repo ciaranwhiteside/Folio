@@ -11,7 +11,7 @@ internal fun DesktopNotebook(
     saved: List<Page>,
     notes: List<Page>,
     sources: Map<String, String>,
-    merge: (List<Page>, List<Page>, Map<String, String>) -> Unit,
+    merge: NotebookMerge,
 ) {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }

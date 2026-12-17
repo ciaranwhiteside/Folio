@@ -119,7 +119,20 @@ interface OfflineCatalog {
 
 data class CatalogCopy(val items: List<Listing>, val date: String)
 
+typealias NotebookMerge = suspend (List<Page>, List<Page>, Map<String, String>) -> Unit
+
+class NotebookSnapshot(saved: List<Page>, notes: List<Page>, sources: Map<String, String>) {
+    val entries = mapOf(
+        "saved" to saved.encode(),
+        "notes" to notes.encode(),
+        "saved-sources" to sources.map { Page(it.key, "", it.value) }.encode(),
+    )
+}
+
 interface Platform {
+    // Called off the UI thread. Return only once the import is durable.
+    fun commitNotebook(snapshot: NotebookSnapshot)
+
     val offlineCatalog: OfflineCatalog?
         get() = null
 
@@ -141,7 +154,7 @@ interface Platform {
         saved: List<Page>,
         notes: List<Page>,
         sources: Map<String, String>,
-        merge: (List<Page>, List<Page>, Map<String, String>) -> Unit,
+        merge: NotebookMerge,
     ) {}
 
     suspend fun storage(): StorageSnapshot? = null

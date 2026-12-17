@@ -39,6 +39,33 @@ class ImportReviewTest {
             emptyList(), emptyList()).skipped)
     }
 
+    @Test fun failedSaveKeepsTheReviewOpen() {
+        var attempts = 0
+        var closed = false
+        val scene = ImageComposeScene(width = 600, height = 820) {
+            MaterialTheme {
+                ImportReview(file, listOf(page), listOf(local), emptyMap(), { _, notes, _ ->
+                    assertEquals("Original note\n\nFrom my tablet", notes.last().title)
+                    if (++attempts == 1) throw java.io.IOException("disk full")
+                }, { closed = true })
+            }
+        }
+        try {
+            with(ReaderControls(scene)) {
+                click("Append to my note")
+                click("Import changes")
+                await("Couldn’t save. Check free space and try again.")
+                assertFalse(closed)
+                click("Import changes")
+                await("Review import")
+                assertTrue(closed)
+                assertEquals(2, attempts)
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test fun cancelAndAppend() {
         for (cancel in listOf(true, false)) {
             var changes: List<Page>? = null

@@ -17,6 +17,10 @@ if ($LASTEXITCODE) { throw 'ARM64 build failed' }
 
 On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.25 to 0.26 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first.
 
+## Large notebook restart
+
+Use a fresh disposable FolioQA emulator with the debug app and test APK installed. Run `io.folio.reader.NotebookRestartTest` with `-e notebookPhase seed`, force-stop `io.folio.reader`, then repeat with `-e notebookPhase verify`. The seed requires empty notebook keys. Both phases compare 20,000 synthetic bookmarks, 20,000 multilingual notes and 100 source names after JSON decoding and import planning. Remove the disposable emulator afterward. This tests the persistence path separately from the system file picker.
+
 ## Interrupted reader cache recovery
 
 Use a fresh disposable emulator with the debug app and instrumentation APKs. Run io.folio.reader.CacheRestartTest with `-e cachePhase seed`, force-stop io.folio.reader and rerun with `-e cachePhase verify`. Seed leaves three 1 MiB simulated partial copies, an unrelated file and a symlink. Verify checks that startup removes only the copies before cleaning the two test controls. Run the linked PDF and EPUB reader tests afterward.

@@ -193,7 +193,7 @@ internal fun NotebookFiles(
     saved: List<Page>,
     notes: List<Page>,
     sources: Map<String, String>,
-    merge: (List<Page>, List<Page>, Map<String, String>) -> Unit,
+    merge: NotebookMerge,
 ) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()

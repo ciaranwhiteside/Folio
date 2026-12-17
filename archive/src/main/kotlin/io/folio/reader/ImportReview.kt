@@ -10,6 +10,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import folio.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -62,7 +64,7 @@ internal fun ImportReview(
     saved: List<Page>,
     notes: List<Page>,
     sources: Map<String, String>,
-    merge: (List<Page>, List<Page>, Map<String, String>) -> Unit,
+    merge: NotebookMerge,
     finish: (String) -> Unit,
 ) {
     val plan by key(file, saved, notes) {
@@ -72,10 +74,20 @@ internal fun ImportReview(
     }
     val selected = remember(plan) { mutableStateMapOf<Int, Boolean>() }
     var expanded by remember(plan) { mutableStateOf(false) }
-    fun cancel() = finish("")
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    fun cancel() { if (!saving) finish("") }
     AlertDialog(
         ::cancel,
-        title = { Text("Review import") },
+        title = {
+            Column {
+                Text("Review import")
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (failed) Text("Couldn’t save. Check free space and try again.",
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+        },
         text = {
             val preview = plan
             if (preview == null) LinearProgressIndicator()
@@ -105,7 +117,7 @@ internal fun ImportReview(
                         if (item.fits) {
                             val checked = selected[index] == true
                             Row(
-                                Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox) {
+                                Modifier.fillMaxWidth().toggleable(checked, enabled = !saving, role = Role.Checkbox) {
                                     if (it) selected[index] = true else selected.remove(index)
                                 }.heightIn(min = 48.dp),
                                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -136,15 +148,27 @@ internal fun ImportReview(
                 }
             }
         },
-        dismissButton = { TextButton(::cancel) { Text("Cancel") } },
+        dismissButton = { TextButton(::cancel, enabled = !saving) { Text("Cancel") } },
         confirmButton = {
             plan?.let { preview ->
                 val count = preview.additions.size + preview.newNotes.size + selected.size
                 TextButton({
                     val approved = preview.approved(selected.keys)
-                    merge(preview.additions, approved, file.sources)
-                    finish("Added ${preview.additions.size} bookmarks · ${approved.size} notes updated")
-                }, enabled = count > 0) { Text("Import changes") }
+                    saving = true
+                    failed = false
+                    scope.launch {
+                        try {
+                            merge(preview.additions, approved, file.sources)
+                            finish("Added ${preview.additions.size} bookmarks · ${approved.size} notes updated")
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            failed = true
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }, enabled = count > 0 && !saving) { Text("Import changes") }
             }
         },
     )

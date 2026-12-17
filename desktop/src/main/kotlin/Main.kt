@@ -19,9 +19,19 @@ internal object Desktop : Platform {
     private val paths = prefs.node("local")
     private val state = File(System.getProperty("user.home"), ".folio").apply { mkdirs() }
 
-    override fun read(key: String): String? = File(state, key).takeIf { it.isFile }?.readText()
+    private val notebook = NotebookStore(state).also {
+        try { it.finish() } catch (_: java.io.IOException) { /* Read remaining staged keys directly. */ }
+    }
+    private val notebookKeys = setOf("saved", "notes", "saved-sources")
+
+    override fun commitNotebook(snapshot: NotebookSnapshot) = notebook.commit(snapshot)
+
+    override fun read(key: String): String? =
+        if (key in notebookKeys) notebook.read(key)
+        else File(state, key).takeIf { it.isFile }?.readText()
 
     override fun write(key: String, value: String) {
+        if (key in notebookKeys) notebook.finish()
         val target = File(state, key)
         val temp = File.createTempFile("state-", ".tmp", state)
         try {
@@ -180,7 +190,7 @@ internal object Desktop : Platform {
         saved: List<Page>,
         notes: List<Page>,
         sources: Map<String, String>,
-        merge: (List<Page>, List<Page>, Map<String, String>) -> Unit,
+        merge: NotebookMerge,
     ) {
         DesktopNotebook(saved, notes, sources, merge)
     }

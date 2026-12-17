@@ -146,8 +146,21 @@ class Library(private val app: Application, private val directory: String = "arc
     override val supportsPdfSearch = android.os.Build.VERSION.SDK_INT >= 35
     private val prefs = app.getSharedPreferences("folio", 0)
 
+    @Synchronized
+    override fun commitNotebook(snapshot: NotebookSnapshot) {
+        val before = snapshot.entries.keys.associateWith { prefs.getString(it, null) }
+        val editor = prefs.edit()
+        snapshot.entries.forEach { (key, text) -> editor.putString(key, text) }
+        if (!editor.commit()) {
+            // A failed commit can still change the in-memory preferences.
+            prefs.edit { before.forEach { (key, text) -> putString(key, text) } }
+            error("Could not save notebook")
+        }
+    }
+
     override fun read(key: String): String? = prefs.getString(key, null)
 
+    @Synchronized
     override fun write(key: String, value: String) {
         prefs.edit { putString(key, value) }
     }
@@ -357,7 +370,7 @@ class Library(private val app: Application, private val directory: String = "arc
         saved: List<Page>,
         notes: List<Page>,
         sources: Map<String, String>,
-        merge: (List<Page>, List<Page>, Map<String, String>) -> Unit,
+        merge: NotebookMerge,
     ) =
         NotebookFiles(
             {
