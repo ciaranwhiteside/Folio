@@ -4,6 +4,8 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
+**In development** In an EPUB, select the current chapter to open Chapters. Type words from its title in any order or enter a chapter number. The numbered chapter appears first, followed by title matches. Clear the filter to return to the current chapter.
+
 Run `./gradlew :desktop:liveResume` to check live download recovery against two public Kiwix archive editions. The task interrupts each transfer twice, reports HTTP ranges, checks both ZIM trailers and pinned SHA-256 hashes, and removes its temporary files. The regular test suite stays offline.
 
 **[0.25 preview](FOLIO_025.md)** Explore estimates remaining storage after active downloads and checks again before queuing an edition. When space is tight, the edition picker offers a smaller available edition if one fits. Downloads shows pending bytes and warns when space is low. Paused transfers and unknown sizes are listed separately and excluded from projections. Estimates do not reserve disk space.

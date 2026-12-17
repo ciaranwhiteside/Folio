@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
 import androidx.core.graphics.createBitmap
 import folio.*
 import java.io.*
@@ -202,11 +204,28 @@ private fun PageControls(
             Modifier.weight(1f),
             contentPadding = PaddingValues(horizontal = 12.dp),
         ) {
-            Icon(Icons.AutoMirrored.Outlined.List, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            if (title != null)
-                Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (title == null) "Page ${index+1} of $count" else "  ${index+1}/$count")
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compact = maxWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale < 148
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
+                    if (!compact) {
+                        Icon(Icons.AutoMirrored.Outlined.List, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        if (title != null)
+                            Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    val position = "${index+1}/$count"
+                    Text(
+                        if (compact) position else if (title == null) "Page ${index+1} of $count" else "  $position",
+                        modifier = if (compact) Modifier.clearAndSetSemantics {
+                            contentDescription = if (title == null) "Page ${index+1} of $count. Go to page"
+                                else "Chapter ${index+1} of $count. $title. Show chapters"
+                        } else Modifier,
+                        maxLines = 1,
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(10.sp, 14.sp),
+                    )
+                }
+            }
         }
         if (epub != null || (pdf != null && android.os.Build.VERSION.SDK_INT >= 35))
             IconButton({ finding = true }) { Icon(Icons.Outlined.Search, "Search document") }
@@ -217,15 +236,18 @@ private fun PageControls(
             )
         }
     }
-    if (menu) {
+    if (menu && chapters != null) {
+        ChapterPicker(chapters, index, { menu = false }) {
+            menu = false
+            go(it)
+        }
+    } else if (menu) {
         var value by remember { mutableStateOf("") }
-        val list = rememberLazyListState(index)
         AlertDialog(
             { menu = false },
-            title = { Text(if (title == null) "Go to page" else "Chapters") },
+            title = { Text("Go to page") },
             text = {
-                if (chapters == null)
-                    Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                         if (pdf != null)
                             LazyRow(
                                 state = rememberLazyListState((index - 1).coerceAtLeast(0)),
@@ -286,27 +308,9 @@ private fun PageControls(
                                 ),
                         )
                     }
-                else
-                    LazyColumn(state = list) {
-                        items(count) { i ->
-                            Text(
-                                "${i+1}   ${chapters[i].second}",
-                                Modifier.fillMaxWidth()
-                                    .clickable {
-                                        menu = false
-                                        go(i)
-                                    }
-                                    .padding(vertical = 14.dp),
-                                color =
-                                    if (i == index) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
             },
             confirmButton = {
-                if (chapters == null)
-                    TextButton(
+                TextButton(
                         {
                             menu = false
                             go(value.toInt() - 1)

@@ -152,25 +152,7 @@ private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> U
             }
         }
     }
-    if (show)
-        AlertDialog(
-            { show = false },
-            title = { Text("Chapters") },
-            text = {
-                LazyColumn(state = rememberLazyListState(index)) {
-                    itemsIndexed(list) { i, item ->
-                        Text(
-                            "${i+1}   ${item.second}",
-                            Modifier.fillMaxWidth().clickable { open(i) }.padding(14.dp),
-                            color =
-                                if (i == index) MaterialTheme.colorScheme.primary
-                                else LocalContentColor.current,
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton({ show = false }) { Text("Done") } },
-        )
+    if (show) ChapterPicker(list, index, { show = false }, ::open)
 }
 
 @Composable

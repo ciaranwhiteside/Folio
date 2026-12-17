@@ -12,6 +12,44 @@ import kotlin.test.*
 import kotlinx.coroutines.runBlocking
 
 class EpubInteractionTest {
+    @Test fun largeTextChapterNavigation() {
+        val chapters = (1..30000).map { "$it.xhtml" to if (it == 19002) "Northern lights" else "Part $it" }
+        var opened = -1
+        val scene = ImageComposeScene(width = 380, height = 720, density = Density(1f, 1.7f)) {
+            MaterialTheme { ChapterPicker(chapters, 20000, {}, { opened = it }) }
+        }
+        try {
+            with(ReaderControls(scene)) {
+                await("Chapter 20001 of 30000")
+                fun filter(term: String) {
+                    assertTrue(await("input").config[SemanticsActions.SetText].action!!(AnnotatedString(term)))
+                }
+                filter("lights NOR")
+                await("1 match")
+                await("19002   Northern lights")
+                click("Go to 19002")
+                assertEquals(19001, opened)
+                filter("30000")
+                await("30000   Part 30000")
+                repeat(12) {
+                    Thread.sleep(20)
+                    scene.render().close()
+                }
+                scene.render().use {
+                    File("build/chapter-picker.png").writeBytes(it.encodeToData()!!.bytes)
+                }
+                click("30000   Part 30000")
+                assertEquals(29999, opened)
+                filter("unknown")
+                await("No matching chapters")
+                click("Clear chapter filter")
+                await("20001   Part 20001")
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test fun embeddedAndStandalone() {
         val archive = File("../build/gutenberg17.zim")
         org.junit.Assume.assumeTrue(archive.isFile)
