@@ -52,7 +52,11 @@ class LocalZim(
         seek(0)
         ByteBuffer.wrap(bytes(80)).order(LITTLE_ENDIAN).also {
             require(
-                it.getInt(0) == 0x044d495a && it.getShort(4).toInt() == 6 && it.getShort(6) >= 0
+                it.getInt(0) == 0x044d495a && when (it.getShort(4).toInt()) {
+                    5 -> it.getShort(6).toInt() == 0
+                    6 -> it.getShort(6) >= 0
+                    else -> false
+                }
             )
             require(it.getLong(72) + 16 == channel.size())
         }
@@ -173,7 +177,7 @@ class LocalZim(
                     object : BufferedInputStream(raw, 32768) {
                         override fun close() {}
                     },
-                    64 * 1024, // decoder memory limit in KiB
+                    65 * 1024, // 64 MiB dictionary plus decoder bookkeeping, in KiB
                 )
                 5 ->
                     ZstdInputStream(

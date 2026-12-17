@@ -27,6 +27,7 @@ try {
         curl.exe -fsSL 'https://library.kiwix.org/catalog/v2/entries?count=12&lang=eng&q=climate' -o build/catalog15.xml
         if($LASTEXITCODE){throw 'Catalog fetch failed'}
     }
+    & "$PSScriptRoot/fetch-legacy-fixtures.ps1" -Fetch:$Fetch
     & "$PSScriptRoot/catalog-fixture.ps1" -Destination build/catalog-replay20 -Fetch:$Fetch
     & ./gradlew.bat :desktop:test -PrequireArchives=true --rerun-tasks
     if($LASTEXITCODE){throw 'Desktop tests failed'}
