@@ -4,7 +4,9 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
-**In development** On desktop, open Reading preferences and choose Copy or save text to preview the active article, PDF page or EPUB chapter. Copy all puts the text on the system clipboard. Save TXT writes a new UTF-8 file without replacing an existing file. Both use the full extracted text, excluding private notes. PDF extraction restrictions apply.
+**In development** On Windows, choose Read aloud in Reading preferences to hear the current article, EPUB chapter or PDF page with the default installed desktop voice. Pause, resume or stop from the reader. Changing the document source stops playback. This requires Windows PowerShell and System.Speech.
+
+On desktop, open Reading preferences and choose Copy or save text to preview the active article, PDF page or EPUB chapter. Copy all puts the text on the system clipboard. Save TXT writes a new UTF-8 file without replacing an existing file. Both use the full extracted text, excluding private notes. PDF extraction restrictions apply.
 
 Android Read aloud and Share text follow the current EPUB chapter or PDF page, including documents inside ZIM files. PDF extraction requires Android 15 or later and readable text. Review the outgoing text before choosing an app. The preview marks excerpts when content exceeds 50,000 characters.
 

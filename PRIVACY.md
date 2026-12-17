@@ -34,6 +34,8 @@ On Android, compatible linked ZIMs can be searched through a read-only file desc
 
 When reading history is enabled, Folio saves a bounded list of tab and page references. Turning off history clears the saved tab list. Notebook exports are unencrypted ZIP or JSON containing saved titles, collection identifiers, paths and note text. Folio does not control copies you export or the storage service you choose. Import keeps existing notes on conflicts. In the development build you can review changes and choose to append imported text before confirming. Kiwix XML is read locally. Identifiers are matched against your collections and the importer does not visit the supplied URLs.
 
+Windows Read aloud passes short passages over a local pipe to a fixed Windows PowerShell program using System.Speech. Folio plays the generated audio from memory. The installed speech engine receives the text.
+
 The development desktop reader copies extracted text to the system clipboard or writes it to a file only on request. Clipboard managers and devices with clipboard sync may retain copied text.
 
 Read aloud requests an installed voice marked as offline from the Android text-to-speech engine. The engine receives the text being read. Voice search opens a separate speech recognition app and requests offline recognition. That provider may process audio online. Share text opens the Android chooser with a title and up to 50,000 characters of text.

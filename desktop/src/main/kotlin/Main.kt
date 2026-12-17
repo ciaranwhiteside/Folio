@@ -153,11 +153,31 @@ internal object Desktop : Platform {
         if (file.isFile && file.kind == "zim") ShareButton(book, file)
     }
 
+    private var narration by mutableStateOf<Narration?>(null)
+
+    @Composable
+    override fun ReaderBar(page: Page, documentText: DocumentText?) {
+        DisposableEffect(page, documentText) {
+            onDispose { narration = null }
+        }
+        narration?.let { session ->
+            NarrationBar(session, { narration = null })
+        }
+    }
+
     @Composable
     override fun ReaderActions(page: Page, documentText: DocumentText?) {
         val source = documentText ?: remember(page) {
             page.body.takeIf { it.isNotBlank() }?.let { body -> DocumentText(page.title, null) { body } }
         } ?: return
+        if (windowsVoice && source.unavailable == null) {
+            val current = narration
+            if (current == null) {
+                FilledTonalButton({ narration = Narration(source) }) { Text("Read aloud") }
+            } else {
+                NarrationControls(current) { narration = null }
+            }
+        }
         key(source) {
             val save = rememberTextSaver("reader text", "Folio-reading.txt")
             DesktopText(source, { text ->

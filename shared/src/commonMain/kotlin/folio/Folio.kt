@@ -728,9 +728,14 @@ fun Folio(
                                                             editing = location ?: page
                                                         },
                                                     ) {
-                                                        ReadingPane(
-                                                            page, platform, zoom, night, design, serif, focus, ::open,
-                                                        )
+                                                        Column(Modifier.fillMaxSize()) {
+                                                            platform.ReaderBar(page, documentText.value)
+                                                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                                                ReadingPane(
+                                                                    page, platform, zoom, night, design, serif, focus, ::open,
+                                                                )
+                                                            }
+                                                        }
                                                     }
                                                 }
                                                 if (compare != null) {
