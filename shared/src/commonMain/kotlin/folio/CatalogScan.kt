@@ -8,6 +8,7 @@ internal data class CatalogProgress(
     val more: Boolean,
     val pages: Int,
     val matches: Int,
+    val repeated: Boolean = false,
 )
 
 // Advance by the server page size even when adjacent pages share entries.
@@ -16,13 +17,15 @@ internal suspend fun scanCatalog(
     loaded: List<Listing>, start: Int,
     matches: (Listing) -> Boolean,
     fetch: suspend (Int) -> List<Listing>,
+    resume: CatalogProgress? = null,
     publish: (CatalogProgress) -> Unit,
 ) {
     val seen = loaded.mapTo(hashSetOf()) { it.url }
     var items = loaded
-    var found = 0
+    var found = resume?.matches ?: 0
+    var duplicates = 0
     var offset = start
-    for (page in 1..10) {
+    for (page in (resume?.pages ?: 0) + 1..10) {
         currentCoroutineContext().ensureActive()
         val batch = fetch(offset)
         currentCoroutineContext().ensureActive()
@@ -30,9 +33,10 @@ internal suspend fun scanCatalog(
         items = items + fresh
         found += fresh.count(matches)
         offset += 30
-        val more = batch.size >= 30 && fresh.isNotEmpty()
-        publish(CatalogProgress(items, offset, more, page, found))
-        if (!more || found >= 12) return
+        val more = batch.size >= 30
+        duplicates = if (more && fresh.isEmpty()) duplicates + 1 else 0
+        publish(CatalogProgress(items, offset, more, page, found, duplicates >= 2))
+        if (!more || duplicates >= 2 || found >= 12) return
         yield()
     }
 }

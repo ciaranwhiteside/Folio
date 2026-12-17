@@ -47,7 +47,8 @@ class ExploreFilterTest {
             override suspend fun catalog(query: String, language: String, start: Int): List<Listing> {
                 offsets.add(start)
                 if (start == 60 && offsets.size == 3) error("Disconnected")
-                return List(if (start == 60) 4 else 30) {
+                if (start == 60) return List(30) { Listing("Book $it", "url$it", 123, "") }
+                return List(if (start == 90) 4 else 30) {
                     Listing("Book ${start + it}", "url${start + it}", 123, "", pictures = start >= 60)
                 }
             }
@@ -66,7 +67,7 @@ class ExploreFilterTest {
                 await("4 of 64 editions match")
                 click("With images")
                 await("64 editions loaded")
-                assertEquals(listOf(0, 30, 60, 60), offsets)
+                assertEquals(listOf(0, 30, 60, 60, 90), offsets)
             }
         } finally { scene.close() }
     }

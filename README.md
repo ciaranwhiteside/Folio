@@ -196,7 +196,7 @@ In **Compare passages**, select at least two excerpts, then choose **Create rese
 
 ### Look beyond the first page in Explore
 
-Apply an edition filter in the online catalog and choose **Find more matches**. Folio checks up to ten additional pages, stopping at twelve or more new matching editions, a repeated page or the end of the catalog. Stop keeps the pages already received. Retry resumes at the failed page. The offline catalog searches its saved entries without network requests.
+Apply an edition filter in the online catalog and choose **Find more matches**. Folio checks up to ten additional pages, stopping at twelve or more new matching editions, two consecutive pages with no new editions or the end of the catalog. If pages repeat, you can continue checking later pages. Stop keeps the pages already received. Retry resumes at the failed page. The offline catalog searches its saved entries without network requests.
 
 ### Compare offline sources
 

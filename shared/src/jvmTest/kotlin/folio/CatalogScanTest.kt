@@ -51,12 +51,24 @@ class CatalogScanTest {
         assertTrue(events.last().more)
     }
 
-    @Test fun shortAndRepeatedPagesEndTheScan() = runBlocking {
-        for (batch in listOf(page(0), page(30, 4), emptyList())) {
+    @Test fun shortPagesEndTheScan() = runBlocking {
+        for (batch in listOf(page(30, 4), emptyList())) {
             val events = mutableListOf<CatalogProgress>()
             scanCatalog(page(0), 30, { false }, { batch }) { events.add(it) }
             assertFalse(events.single().more)
         }
+    }
+
+    @Test fun repeatedPagesPauseWithoutHidingLaterEditions() = runBlocking {
+        val events = mutableListOf<CatalogProgress>()
+        scanCatalog(page(0), 30, { true }, { page(0) }) { events.add(it) }
+        assertEquals(2, events.size)
+        val pause = events.last()
+        assertTrue(pause.more && pause.repeated)
+        assertEquals(90, pause.next)
+        scanCatalog(pause.items, pause.next, { true }, { page(it, 3) }) { events.add(it) }
+        assertEquals(33, events.last().items.size)
+        assertFalse(events.last().more)
     }
 
     @Test fun boundRequestsAndResumeAfterFailure() = runBlocking {
@@ -69,8 +81,8 @@ class CatalogScanTest {
         }
         val prior = latest!!
         assertEquals(90, prior.next)
-        scanCatalog(prior.items, prior.next, { false }, { page(it) }) { latest = it }
-        assertEquals(390, latest!!.items.size)
+        scanCatalog(prior.items, prior.next, { false }, { page(it) }, resume = prior) { latest = it }
+        assertEquals(330, latest!!.items.size)
         assertEquals(10, latest!!.pages)
         assertTrue(latest!!.more)
     }

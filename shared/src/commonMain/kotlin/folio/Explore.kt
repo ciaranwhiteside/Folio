@@ -175,6 +175,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var books by remember(term, lang, browse, offline) { mutableStateOf(emptyList<Listing>()) }
     var loading by remember(term, lang, browse, offline) { mutableStateOf(true) }
     var cached by remember(term, lang, browse, offline) { mutableStateOf(false) }
+    var repeated by remember(term, lang, browse, offline) { mutableStateOf(false) }
     var more by remember(term, lang, browse, offline) { mutableStateOf(false) }
     var error by remember(term, lang, browse, offline) { mutableStateOf(false) }
     LaunchedEffect(term, browse, offline, lang, source) { state.scrollToItem(0) }
@@ -213,7 +214,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             val old = if (start == 0) emptyList() else books
             books = (old + batch).distinctBy { it.url }
             next = start + 30
-            more = batch.size >= 30 && books.size > old.size
+            more = batch.size >= 30
+            repeated = more && books.size == old.size
             cached = false
             if (browse && start == 0) platform.storeSnapshot(term, lang, batch)
         } catch (e: CancellationException) {
@@ -237,22 +239,27 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         UpdatePanel(checker, installed, { checking = false }) { selected = listOf(it) }
     var updatesOnly by remember(term, lang, browse, offline) { mutableStateOf(false) }
     val scanKeys = listOf(term, lang, browse, offline, small, images, indexed, fits, updatesOnly)
+    var interrupted by remember(scanKeys) { mutableStateOf(false) }
     var scanning by remember(scanKeys) { mutableStateOf(false) }
     var scanProgress by remember(scanKeys) { mutableStateOf<CatalogProgress?>(null) }
     LaunchedEffect(scanKeys, scanning) {
         if (!scanning) return@LaunchedEffect
-        scanProgress = null
+        val resume = if (interrupted) scanProgress else null
+        interrupted = false
+        scanProgress = resume
         try {
             scanCatalog(books, next, { filters.matches(it) && (!updatesOnly || installed.update(it)) },
-                { platform.catalog(catalogTerm(term), lang, it) }) { progress ->
+                { platform.catalog(catalogTerm(term), lang, it) }, resume) { progress ->
                 books = progress.items
                 next = progress.next
                 more = progress.more
+                repeated = progress.repeated
                 scanProgress = progress
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            interrupted = true
             error = true
         } finally {
             scanning = false
@@ -478,14 +485,14 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                 cached && error ->
                                     "Offline · Showing the last catalog snapshot. Downloads need a connection."
                                 cached -> "Updating saved catalog…"
-                                start > 0 -> "Couldn’t load more results."
+                                next > 0 -> "Couldn’t load more results."
                                 else -> "Catalog unavailable. Check your connection."
                             },
                             Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         if (error)
-                            TextButton({ if (offline) managing = true else { start = next; scanProgress = null; retry++ } }) {
+                            TextButton({ if (offline) managing = true else if (interrupted) { error = false; scanning = true } else { start = next; scanProgress = null; retry++ } }) {
                                 Text(if (offline) "Manage" else "Retry")
                             }
                     }
@@ -533,6 +540,9 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     }
                 }
             }
+            if (!loading && !scanning && !error && repeated)
+                item { Text("The catalog repeated editions. Continue to check later pages.",
+                    Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
             if (!loading && !scanning && !error && more)
                 item { TextButton({ scanProgress = null; start = next }, Modifier.fillMaxWidth()) { Text("Show more") } }
         }
