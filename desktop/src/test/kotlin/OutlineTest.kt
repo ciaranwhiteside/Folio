@@ -10,6 +10,31 @@ import java.io.File
 import kotlin.test.*
 
 class OutlineTest {
+    @Test fun researchBriefOpensCitedTextAndReturnsToSelection() {
+        val first = Page("a", "one", "Glaciers", matchText = "Ice sea changes rapidly every summer.")
+        val second = Page("b", "two", "Ocean", matchText = "Sea ice cools the surrounding water.")
+        var opened: Page? = null
+        val scene = ImageComposeScene(width = 390, height = 880, density = Density(1f)) {
+            MaterialTheme {
+                ComparePassages(listOf(first, second), "ice sea", mapOf("a" to "Atlas", "b" to "Climate"),
+                    {}, { opened = it })
+            }
+        }
+        try {
+            with(ReaderControls(scene)) {
+                click("Select Glaciers")
+                click("Select Ocean")
+                click("Create research brief")
+                await("[1] Atlas")
+                await("[2] Climate")
+                click("Open source")
+                assertEquals(first.matchText, opened?.findPassage)
+                click("Back to comparison")
+                await("Selected (2)")
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun comparePassagesAcrossWindowSizes() {
         for (width in listOf(360, 1080)) {
             val first = Page("a", "one", "Glaciers", matchText = "sea and ice")

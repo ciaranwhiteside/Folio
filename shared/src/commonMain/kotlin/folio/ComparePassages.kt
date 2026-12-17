@@ -79,6 +79,7 @@ internal fun saveComparison(
 // Keep excerpts in memory only, outside the reader's navigation trail.
 class ComparisonSession(val pages: List<Page>) {
     var selected by mutableStateOf(emptyList<Page>())
+    internal var summary by mutableStateOf<List<BriefQuote>?>(null)
     var focused by mutableStateOf(false)
     val allState = LazyGridState()
     val selectedState = LazyGridState()
@@ -92,12 +93,17 @@ fun ComparePassages(
     session: ComparisonSession = remember(pages) { ComparisonSession(pages) },
     save: (suspend (List<Page>) -> Int)? = null,
 ) {
+    session.summary?.let { quotes ->
+        ResearchBrief(query, titles, session, quotes, open)
+        return
+    }
     val clipboard = LocalClipboardManager.current
     val selected = session.selected
     val focused = session.focused
     var copied by remember(selected) { mutableStateOf(false) }
     val count = remember(pages) { pages.map { it.book }.distinct().size }
     val scope = rememberCoroutineScope()
+    var preparing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var message by remember(selected) { mutableStateOf("") }
     Dialog({ if (!saving) dismiss() }, DialogProperties(usePlatformDefaultWidth = false)) {
@@ -124,6 +130,17 @@ fun ComparePassages(
                         Text(if (copied) "Copied" else "Copy with sources")
                     }
                 }
+                if (selected.size >= 2) OutlinedButton({
+                    preparing = true
+                    scope.launch {
+                        try {
+                            val quotes = researchBrief(query, selected)
+                            if (session.selected == selected) session.summary = quotes
+                        } finally { preparing = false }
+                    }
+                }, enabled = !saving && !preparing, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (preparing) "Preparing brief…" else "Create research brief")
+                }
                 if (selected.isNotEmpty() && save != null) {
                     FilledTonalButton({
                         saving = true
@@ -143,7 +160,7 @@ fun ComparePassages(
                                 message = "Couldn’t save. Check available storage and try again."
                             } finally { saving = false }
                         }
-                    }, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+                    }, enabled = !saving && !preparing, modifier = Modifier.fillMaxWidth()) {
                         Text(if (saving) "Saving…" else "Save selected to notebook")
                     }
                     if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall,

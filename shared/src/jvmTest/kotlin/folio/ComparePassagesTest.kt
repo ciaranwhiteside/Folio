@@ -3,6 +3,30 @@ package folio
 import kotlin.test.*
 
 class ComparePassagesTest {
+    @Test fun researchBriefIsExtractiveDiverseAndCited() = kotlinx.coroutines.runBlocking {
+        val first = hit("Atlas", "1").copy(matchText = "Ice sea changes rapidly every summer. Other details here.")
+        val second = hit("Ocean", "2").copy(matchText = "… Sea ice reduces heat exchange in winter …")
+        val extra = hit("Atlas", "3").copy(matchText = "Sea ice supports animals along the coast.")
+        val pages = listOf(first, first.copy(book = "Reprint"), extra, second,
+            hit("Other", "4").copy(matchText = "This sentence has unrelated content."))
+        val quotes = researchBrief("ice sea", pages)
+        assertEquals(3, quotes.size)
+        assertEquals(listOf("Atlas", "Ocean"), quotes.take(2).map { it.source.book })
+        assertTrue(quotes.all { it.text in it.source.matchText && '…' !in it.text })
+        assertEquals(quotes, researchBrief("ice sea", pages))
+        val text = briefText("ice sea", quotes, mapOf("Atlas" to "World Atlas", "Ocean" to "Oceans"))
+        assertContains(text, "[2] Page 2 — Oceans")
+        assertFalse("unrelated" in text)
+    }
+
+    @Test fun researchBriefSupportsCompactScriptsAndBoundsLargeSelections() = kotlinx.coroutines.runBlocking {
+        val han = "海洋温度变化影响全球气候和海洋生态系统。"
+        assertEquals(han, researchBrief("海洋", listOf(hit("z", "0").copy(matchText = han))).single().text)
+        assertTrue(researchBrief("ice", listOf(hit("x", "a"))).isEmpty())
+        val many = List(960) { hit("source$it", "$it").copy(matchText = "Sea ice changes at latitude$it in zone$it near island$it.") }
+        assertEquals(6, researchBrief("sea ice", many).size)
+    }
+
     private fun hit(book: String, path: String) = Page(book, path, "Page $path", matchText = "sea and ice")
 
     @Test fun shortenedSearchAvoidsIndexGapsAndBrokenWords() {

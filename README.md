@@ -180,6 +180,10 @@ On Android, use **Explore** to compare sizes, editions, dates and languages. Lar
 
 Windows opens local files in place. Leave them at the selected path. Windows supports version 5.0 and 6 single-file archives with uncompressed, XZ or Zstandard content, page path prefix lookup, headings, internal article links, compatible images, in-page search, Explore and verified downloads. Partial downloads reopen paused. If a verified archive was moved into place but registration was interrupted, Downloads shows Downloaded · Ready to add. Retry checks the stored file against its recorded SHA-256 and adds it without another download. Cancelling removes the queue entry and partial files, leaving completed archives intact. Completed files remain under .folio/downloads when removed from the library. Desktop does not run archive scripts.
 
+### Create a research brief
+
+In **Compare passages**, select at least two excerpts, then choose **Create research brief**. Folio ranks passages on your device by search relevance, distinctive words and collection diversity. It picks up to six excerpts, skips near-duplicates and includes a numbered source list when you copy. Open each source to check the surrounding context. Index snippets can be incomplete, and repeated wording can hide genuine differences between sources. The brief uses extractive ranking without a generative model or a network request.
+
 ### Look beyond the first page in Explore
 
 Apply an edition filter in the online catalog and choose **Find more matches**. Folio checks up to ten additional pages, stopping at twelve or more new matching editions, a repeated page or the end of the catalog. Stop keeps the pages already received. Retry resumes at the failed page. The offline catalog searches its saved entries without network requests.
