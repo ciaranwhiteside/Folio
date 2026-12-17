@@ -468,6 +468,12 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoo
     val scope = rememberCoroutineScope()
     var scale by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
+    var pageBounds by remember { mutableStateOf<ReaderZoom?>(null) }
+    fun zoomBy(delta: Float) {
+        val next = (scale + delta).coerceIn(1f, 5f)
+        pan = pageBounds?.offset(pan, scale, next) ?: Offset.Zero
+        scale = next
+    }
     LaunchedEffect(state.settledPage) {
         positions.save(key, state.settledPage, doc.count - 1)
         scale = 1f
@@ -487,39 +493,42 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoo
                 return@HorizontalPager
             }
             val width = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
-            val heightPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
             val image by
                 produceState<Result<ImageBitmap>?>(null, i, width) {
                     value = withContext(Dispatchers.IO) { runCatching { doc.render(i, width * 2) } }
                 }
-            Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
                 val bitmap = image?.getOrNull()
                 if (bitmap == null) {
                     if (image == null) CircularProgressIndicator(color = Color.White)
                     else Text("This page could not be rendered.", color = Color.White)
-                } else
+                } else {
+                    val bounds = ReaderZoom(constraints.maxWidth, constraints.maxHeight, bitmap.width, bitmap.height)
+                    val active = state.currentPage == i
+                    LaunchedEffect(constraints, active, bitmap) {
+                        if (active) {
+                            pageBounds = bounds
+                            pan = bounds.offset(pan, scale, scale)
+                        }
+                    }
                     Image(
                         bitmap,
                         "Page ${i+1}",
                         Modifier.fillMaxSize()
-                            .pointerInput(i) {
+                            .pointerInput(i, constraints, bitmap) {
                                 detectTapGestures(
                                     onDoubleTap = {
-                                        scale = if (scale > 1f) 1f else 2f
-                                        pan = Offset.Zero
+                                        val next = if (scale > 1f) 1f else 2f
+                                        pan = bounds.offset(pan, scale, next, it)
+                                        scale = next
                                     }
                                 )
                             }
                             .transformable(
-                                rememberTransformableState { z, shift, _ ->
-                                    scale = (scale * z).coerceIn(1f, 5f)
-                                    val x = width * (scale - 1) / 2
-                                    val y = heightPx * (scale - 1) / 2
-                                    pan =
-                                        Offset(
-                                            (pan.x + shift.x).coerceIn(-x, x),
-                                            (pan.y + shift.y).coerceIn(-y, y),
-                                        )
+                                rememberTransformableState { focus, z, shift, _ ->
+                                    val next = (scale * z).coerceIn(1f, 5f)
+                                    pan = bounds.offset(pan, scale, next, focus, shift)
+                                    scale = next
                                 },
                                 canPan = { scale > 1f },
                             )
@@ -530,6 +539,7 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoo
                                 translationY = pan.y
                             },
                     )
+                }
             }
         }
         if (!LocalReadingFocus.current) {
@@ -540,16 +550,13 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoo
             ) {
                 if (android.os.Build.VERSION.SDK_INT >= 35) {
                     TextButton({ textMode = !textMode }) {
-                        Icon(if (textMode) Icons.Outlined.Image else Icons.Outlined.Subject, null)
+                        Icon(if (textMode) Icons.Outlined.Image else Icons.AutoMirrored.Outlined.Subject, null)
                         Spacer(Modifier.width(6.dp))
                         Text(if (textMode) "Original page" else "Text view")
                     }
                 }
                 if (!textMode) {
-                    IconButton({
-                        scale = (scale - .5f).coerceAtLeast(1f)
-                        pan = Offset.Zero
-                    }, enabled = scale > 1f) {
+                    IconButton({ zoomBy(-.5f) }, enabled = scale > 1f) {
                         Icon(Icons.Outlined.ZoomOut, "Zoom out")
                     }
                     TextButton({
@@ -558,7 +565,7 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoo
                     }) {
                         Text("${(scale*100).toInt()}%")
                     }
-                    IconButton({ scale = (scale + .5f).coerceAtMost(5f) }, enabled = scale < 5f) {
+                    IconButton({ zoomBy(.5f) }, enabled = scale < 5f) {
                         Icon(Icons.Outlined.ZoomIn, "Zoom in")
                     }
                 }

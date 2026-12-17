@@ -108,17 +108,13 @@ internal fun PhotoViewer(
                         else if (image == null)
                             Text("Image unavailable in this archive", Modifier.padding(24.dp))
                         else {
-                            val fit = minOf(w.toFloat() / image.width, h.toFloat() / image.height)
+                            val bounds = ReaderZoom(w, h, image.width, image.height)
+                            LaunchedEffect(w, h, image) { offset = bounds.offset(offset, scale, scale) }
                             var drag by remember { mutableFloatStateOf(0f) }
-                            val state = rememberTransformableState { zoom, pan, _ ->
-                                scale = (scale * zoom).coerceIn(1f, 6f)
-                                val x = ((image.width * fit * scale - w) / 2).coerceAtLeast(0f)
-                                val y = ((image.height * fit * scale - h) / 2).coerceAtLeast(0f)
-                                offset =
-                                    Offset(
-                                        (offset.x + pan.x).coerceIn(-x, x),
-                                        (offset.y + pan.y).coerceIn(-y, y),
-                                    )
+                            val state = rememberTransformableState { focus, zoom, pan, _ ->
+                                val next = (scale * zoom).coerceIn(1f, 6f)
+                                offset = bounds.offset(offset, scale, next, focus, pan)
+                                scale = next
                                 if (scale == 1f && zoom == 1f) drag += pan.x else drag = 0f
                             }
                             LaunchedEffect(state.isTransformInProgress) {
@@ -132,8 +128,12 @@ internal fun PhotoViewer(
                                 image,
                                 photo.caption.ifBlank { "Image ${index+1}" },
                                 Modifier.fillMaxSize()
-                                    .pointerInput(Unit) {
-                                        detectTapGestures(onDoubleTap = { toggle() })
+                                    .pointerInput(w, h, image) {
+                                        detectTapGestures(onDoubleTap = { point ->
+                                            val next = if (scale > 1f) 1f else 2.5f
+                                            offset = bounds.offset(offset, scale, next, point)
+                                            scale = next
+                                        })
                                     }
                                     .transformable(state)
                                     .graphicsLayer {
