@@ -31,6 +31,10 @@ jobs:
       - name: Collect desktop component notices
         shell: pwsh
         run: ./tools/desktop-notices.ps1
+      - name: Test Windows notice inventory checks
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/test-windows-notices.ps1
       - shell: bash
         run: |
           tar -czf Folio.tgz -C desktop/build/compose/binaries/main/app .

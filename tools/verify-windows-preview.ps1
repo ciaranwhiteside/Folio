@@ -27,6 +27,7 @@ try {
         }
     }
     Write-Output "Verified $($files.Count) packaged files"
+    & "$PSScriptRoot/windows-notice-report.ps1" -Package $package -Report "$build/windows-$Version-notices.csv"
     & "$PSScriptRoot/desktop-notices.ps1" -Image $copy -Verify
     & "$PSScriptRoot/verify-runtime.ps1" -Image $copy -Package $package -MediaReport "$build/windows-$Version-media.json"
 } finally {

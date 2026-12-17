@@ -35,4 +35,6 @@ On Windows, run `./tools/verify-windows-preview.ps1` with the corresponding buil
 | Folio-unsigned.aab | `58889ED278FCC0EEC194E02EF6AD7776FD364E7FE1B1F4D58F440EF2A7698F55` |
 | Folio-Windows-0.36-x64.zip | `8D4A89DF771AFA262594CC6B4FDCB0DF3BDF499BFDA661883AA75DEBBF6F3EA7` |
 
-Production signing, physical Android hardware testing and distribution review remain open. The Windows inventory found 29 of 74 JARs without recognized embedded notices. Review their licensing alongside the native dependencies before redistribution.
+Production signing, physical Android hardware testing and distribution review remain open. The Windows inventory found 29 of 74 JARs without recognized embedded notices. Two are project modules. For 21 others the archive includes text matching a single declaration (19 Apache, XZ and zstd-jni). The other six need individual review. JSON-java references external text. JavaCPP and FFmpeg each have two artifacts with multiple declared options, and JavaCV has one. Parent metadata for Java wrappers does not establish the terms of native binaries.
+
+Run `./tools/windows-notice-report.ps1 -Report build/windows-0.36-notices.csv` against the local ZIP and checksum to regenerate the component evidence. The report checks packaged JARs and text hashes. It does not establish that attribution, source availability or distribution requirements are satisfied. Review all components before redistribution.
