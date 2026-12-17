@@ -15,6 +15,28 @@ class ExploreControlsTest {
     private fun option(name: String, checked: Boolean) =
         find(By.checkable(true).checked(checked).hasDescendant(By.text(name)))
 
+    @Test
+    fun categoriesKeepEditionFilters() {
+        context.startActivity(
+            Intent(context, WorkspaceActivity::class.java)
+                .putExtra("tab", 1)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        )
+        option("With images", false).click()
+        for ((query, label) in listOf("videos" to "Videos & talks", "literature" to "Books & literature")) {
+            find(By.desc("Browse topics")).click()
+            find(By.text("Category or source")).click()
+            find(By.focused(true).clazz("android.widget.EditText")).text = query
+            find(By.text(label)).click()
+            find(By.text("Search $label"))
+            option("With images", true)
+        }
+        find(By.desc("Browse topics")).click()
+        find(By.text("All categories")).click()
+        find(By.text("All sources"))
+        option("With images", true).click()
+    }
+
     // Opt in on a clean test device. Run the two phases in separate processes.
     @Test
     fun liveCatalog() {
