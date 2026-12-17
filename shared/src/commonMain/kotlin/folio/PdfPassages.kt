@@ -2,6 +2,7 @@ package folio
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
@@ -75,7 +76,7 @@ internal fun pdfQuote(text: String, range: IntRange, context: Boolean): String {
         if (start > 0) {
             val boundary = (start until range.first).firstOrNull { text[it].isWhitespace() }
             if (boundary != null) start = boundary + 1
-            else if (text[start].isLowSurrogate()) start--
+            else if (start > 0 && text[start].isLowSurrogate()) start--
         }
         if (end < text.length) {
             val boundary = (end downTo range.last + 1).firstOrNull { text[it].isWhitespace() }
@@ -86,6 +87,52 @@ internal fun pdfQuote(text: String, range: IntRange, context: Boolean): String {
     val excerpt = text.substring(start, end).trim().replace(Regex("\\s+"), " ")
     return (if (context && start > 0) "…" else "") + excerpt +
         (if (context && end < text.length) "…" else "")
+}
+
+@Composable
+private fun PdfMatchPicker(
+    page: Int, text: String, matches: List<IntRange>, selected: Int, dismiss: () -> Unit, choose: (Int) -> Unit,
+) {
+    val state = rememberLazyListState(selected)
+    val marker = SpanStyle(background = MaterialTheme.colorScheme.tertiaryContainer,
+        color = MaterialTheme.colorScheme.onTertiaryContainer)
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("Matches on page $page") },
+        text = {
+            LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(matches.size) { index ->
+                    val range = matches[index]
+                    val snippet = remember(text, range, marker) {
+                        val start = (range.first - 55).coerceAtLeast(0)
+                        val end = (range.last + 96).coerceAtMost(text.length)
+                        val spaces = Regex("\\s+")
+                        buildAnnotatedString {
+                            if (start > 0) append("…")
+                            append(text.substring(if (text[start].isLowSurrogate()) start - 1 else start,
+                                range.first).replace(spaces, " "))
+                            withStyle(marker) { append(text.substring(range).replace(spaces, " ")) }
+                            append(text.substring(range.last + 1,
+                                if (end < text.length && text[end].isLowSurrogate()) end - 1 else end).replace(spaces, " "))
+                            if (end < text.length) append("…")
+                        }
+                    }
+                    Surface(
+                        selected = index == selected, onClick = { choose(index) },
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (index == selected) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text("Match ${index + 1}", style = MaterialTheme.typography.labelLarge)
+                            Text(snippet, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(dismiss) { Text("Close") } },
+    )
 }
 
 @Composable
@@ -152,12 +199,19 @@ fun PdfPassages(
     LaunchedEffect(steps, page, text, query) { steps.collect { step(it) } }
     val active = matches.getOrNull(selected)
     val notes = LocalPassageNotes.current
+    var jump by remember { mutableIntStateOf(0) }
+    var picking by remember(page, text, query) { mutableStateOf(false) }
+    if (picking) PdfMatchPicker(page, text, matches, selected, { picking = false }) {
+        selected = it
+        jump++
+        picking = false
+    }
     var quoting by remember(page, text, query, active) { mutableStateOf(false) }
     if (quoting && active != null && notes != null)
         PdfQuoteDialog(page, text, active, notes) { quoting = false }
     val scroll = rememberScrollState()
     var layout by remember(text, size) { mutableStateOf<TextLayoutResult?>(null) }
-    LaunchedEffect(active, layout) {
+    LaunchedEffect(active, layout, jump) {
         val result = layout ?: return@LaunchedEffect
         if (active != null) scroll.scrollTo(result.getBoundingBox(active.first).top.toInt().coerceAtLeast(0))
     }
@@ -187,12 +241,21 @@ fun PdfPassages(
         if (query.isNotBlank()) {
             HorizontalDivider()
             Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(query, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    if (active == null) "No match" else "${selected + 1} of ${matches.size}",
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.labelLarge,
-                )
+                val picker = if (matches.size > 1) Modifier.clickable(
+                    role = Role.Button, onClickLabel = "Browse matches on this page"
+                ) { picking = true } else Modifier
+                Column(Modifier.weight(1f).then(picker).heightIn(min = 48.dp),
+                    verticalArrangement = Arrangement.Center) {
+                    Text(query, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (active == null) "No match" else "${selected + 1} of ${matches.size}",
+                            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        if (matches.size > 1) Icon(Icons.Outlined.ArrowDropDown, null)
+                    }
+                }
                 if (active != null && notes != null)
                     IconButton({ quoting = true }) {
                         Icon(Icons.Outlined.EditNote, "Quote this match")

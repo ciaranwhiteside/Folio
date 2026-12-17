@@ -316,6 +316,10 @@ class PdfInteractionTest {
                 with(ReaderControls(scene)) {
                     await("1 of 2")
                     await("2 / 3")
+                    click("1 of 2")
+                    await("Matches on page 2")
+                    click("Match 2")
+                    await("2 of 2")
                     assertEquals(Page(hit.book, "2", "Page 2"), bookmark)
                     assertEquals("Aurora and aurora", kotlinx.coroutines.runBlocking { source.value!!.load() })
                     click("Next")
