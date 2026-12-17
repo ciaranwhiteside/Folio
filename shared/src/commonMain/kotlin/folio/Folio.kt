@@ -1006,8 +1006,13 @@ fun Folio(
                                     }
                                 }
                                 tab == 0 -> {
-                                    val pins = remember(books) {
-                                        platform.read("pins").orEmpty().lineSequence().filter { it.isNotBlank() }.toSet()
+                                    var pins by remember {
+                                        mutableStateOf(platform.read("pins").orEmpty().lineSequence().filter { it.isNotBlank() }.toSet())
+                                    }
+                                    fun togglePin(id: String) {
+                                        pins = if (id in pins) pins - id else pins + id
+                                        platform.write("pins", pins.joinToString("\n"))
+                                        if (pins.isEmpty() && shelfKind == ShelfKind.Pinned) shelfKind = ShelfKind.All
                                     }
                                     val shelf = catalogWork(books.size, books, pins, shelfKind) { check ->
                                         libraryShelf(books, pins, shelfKind, check)
@@ -1097,7 +1102,7 @@ fun Folio(
                                                             )
                                                         if (b == null) Spacer(Modifier.weight(1f))
                                                         else
-                                                            LibraryTile(b, Modifier.weight(1f)) {
+                                                            LibraryTile(b, Modifier.weight(1f), b.id in pins, { togglePin(b.id) }) {
                                                                 book = b
                                                             }
                                                     }
@@ -1105,7 +1110,7 @@ fun Folio(
                                             }
                                         } else
                                             items(visible, key = { it.id }) { b ->
-                                                Collection(b) { book = b }
+                                                Collection(b, b.id in pins, { togglePin(b.id) }) { book = b }
                                             }
                                     }
                                 }
@@ -1793,20 +1798,15 @@ private fun CollectionBanner(
 }
 
 @Composable
-private fun LibraryTile(book: Book, modifier: Modifier, open: () -> Unit) {
+private fun LibraryTile(book: Book, modifier: Modifier, pinned: Boolean, pin: () -> Unit, open: () -> Unit) {
     Surface(open, modifier = modifier, shape = rounded, color = colors.surfaceContainerLow) {
         Column {
-            if (book.pages.isNotEmpty())
-                Landscape(book.id, Modifier.fillMaxWidth().height(104.dp), false)
+            ShelfCover(book, pinned, pin)
             Row(
                 Modifier.fillMaxWidth().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (book.pages.isEmpty()) {
-                    if (book.isOfflineMap) Landscape("maps", Modifier.size(54.dp).clip(rounded))
-                    else ArchiveMark(book.title, 54)
-                    Spacer(Modifier.width(12.dp))
-                }
+
                 Column(Modifier.weight(1f)) {
                     Text(
                         book.title,
@@ -1830,7 +1830,7 @@ private fun LibraryTile(book: Book, modifier: Modifier, open: () -> Unit) {
 }
 
 @Composable
-private fun Collection(book: Book, click: () -> Unit) {
+private fun Collection(book: Book, pinned: Boolean, pin: () -> Unit, click: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = click).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1856,6 +1856,7 @@ private fun Collection(book: Book, click: () -> Unit) {
                 )
             }
         }
+        ShelfPin(book, pinned, pin)
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
     }
 }

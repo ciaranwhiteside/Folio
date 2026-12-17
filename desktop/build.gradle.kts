@@ -13,6 +13,11 @@ plugins {
 }
 kotlin.sourceSets.getByName("main").kotlin.srcDir("../archive/src/main/kotlin")
 tasks.processResources {
+    from("../app/src/main/res/drawable-nodpi") {
+        into("covers")
+        include("topic_*.webp")
+        exclude("*_card.webp")
+    }
     from("../app/src/main/assets/notices") {
         into("notices")
         include("Apache-2.0.txt","jsoup.txt","zstd-jni.txt","xz.txt")
@@ -292,6 +297,6 @@ val provenance = tasks.register("desktopProvenance") {
 }
 tasks.matching { it.name == "createDistributable" }.configureEach { dependsOn(provenance) }
 
-compose.desktop { application { mainClass = "MainKt"; nativeDistributions { packageName = "Folio"; packageVersion = "1.0.36"; modules("java.prefs","jdk.unsupported","jdk.crypto.ec","java.logging","java.xml","java.management","java.sql","java.net.http","jdk.zipfs","java.naming","java.instrument") } } }
+compose.desktop { application { mainClass = "MainKt"; nativeDistributions { packageName = "Folio"; packageVersion = "1.0.39"; modules("java.prefs","jdk.unsupported","jdk.crypto.ec","java.logging","java.xml","java.management","java.sql","java.net.http","jdk.zipfs","java.naming","java.instrument") } } }
 
 

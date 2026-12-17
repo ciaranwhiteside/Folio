@@ -467,7 +467,7 @@ private fun launchFolio() = application {
     ) {
         val scope = rememberCoroutineScope()
         LaunchedEffect(Unit) { Desktop.restore() }
-        CompositionLocalProvider(LocalArticleKeys provides articleKeys) {
+        CompositionLocalProvider(LocalArticleKeys provides articleKeys) { WithDesktopCovers {
             Folio(
                 Desktop,
                 commands = keys,
@@ -481,6 +481,6 @@ private fun launchFolio() = application {
                     dialog.dispose()
                 },
             )
-        }
+        } }
     }
 }
