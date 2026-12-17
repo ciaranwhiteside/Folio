@@ -155,6 +155,19 @@ class CatalogTest {
         assertEquals(mapOf("" to 1, "eng" to 1, "fra" to 1, "yid" to 1), listOf(item).languageCounts())
     }
 
+    @Test fun languageCountsMatchFilteredCatalogAcrossSources() {
+        val hit = Listing("Ocean", "https://example.org/zim/ted/a.zim", 100, "",
+            language = "eng,gle", pictures = true)
+        val rows = listOf(hit, hit,
+            hit.copy(url = "https://example.org/zim/ted/b.zim", title = "Sun"),
+            hit.copy(url = "https://example.org/zim/ted/c.zim", pictures = false),
+            hit.copy(url = "https://example.org/zim/devdocs/d.zim", language = "gle"))
+        val criteria = SourceCriteria("ocean", EditionFilters(images = true))
+        assertEquals(mapOf("" to 1, "eng" to 1, "gle" to 1), rows.languageCounts("ted", criteria))
+        assertEquals(mapOf("" to 2, "eng" to 1, "gle" to 2), rows.languageCounts("", criteria))
+        assertEquals(mapOf("" to 0), rows.languageCounts("", criteria.copy(updates = EditionIndex(emptyList()))))
+    }
+
     @Test
     fun subjectCollectionsDoNotCollapseIntoOneBook() {
         val history =

@@ -281,7 +281,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val checker = platform.updates
     if (checking && checker != null)
         UpdatePanel(checker, installed, { checking = false }) { selected = listOf(it) }
-    var updatesOnly by remember(term, lang, browse, offline) { mutableStateOf(false) }
+    var updatesOnly by remember(term, browse, offline) { mutableStateOf(false) }
+    val criteria = SourceCriteria(if (offline) term else "", filters, installed.takeIf { updatesOnly })
     val scanKeys = listOf(term, lang, browse, offline, small, images, indexed, fits, updatesOnly, scopeSource)
     var interrupted by remember(scanKeys) { mutableStateOf(false) }
     val error = pageError || interrupted
@@ -369,7 +370,6 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     )
                 }
         }
-        val criteria = SourceCriteria(if (offline) term else "", filters, installed.takeIf { updatesOnly })
         if (offline) {
             OfflineSources(copy, lang, category, criteria, { category = it }, { managing = true })
         } else if (showSources) {
@@ -697,7 +697,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         }
     }
     if (languages)
-        LanguagePicker(lang, copy?.items.orEmpty(), { languages = false }) {
+        LanguagePicker(lang, copy?.items.orEmpty(), source, criteria.takeIf { offline }, { languages = false }) {
             lang = it
             platform.write("catalog-language", it)
             languages = false
@@ -951,9 +951,15 @@ private fun CompactTopics(index: Int, searching: Boolean = false, choose: (Int) 
 }
 
 @Composable
-private fun LanguagePicker(lang: String, saved: List<Listing>, close: () -> Unit, pick: (String) -> Unit) {
+private fun LanguagePicker(
+    lang: String, saved: List<Listing>, source: String, criteria: SourceCriteria?,
+    close: () -> Unit, pick: (String) -> Unit,
+) {
     val ui = LocalCatalogLanguage.current
-    val counts = catalogWork(saved.size, saved) { check -> saved.languageCounts(check) }
+    val counts = catalogWork(saved.size, saved, source, criteria) { check ->
+        saved.languageCounts(source, criteria ?: SourceCriteria(), check)
+    }
+    val showCounts = criteria != null && saved.isNotEmpty()
     var term by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         close,
@@ -961,16 +967,19 @@ private fun LanguagePicker(lang: String, saved: List<Listing>, close: () -> Unit
         text = {
             Column {
                 SearchBox(term, { term = it }, Modifier.fillMaxWidth(), hint = ui.catalog("Find language"))
-                if (saved.isNotEmpty()) Text(ui.catalog("Editions in saved catalog"), style = MaterialTheme.typography.labelSmall)
-                val available = remember(term, counts, lang, ui) {
-                    matchingLanguages(term, counts.orEmpty().keys + lang, ui)
+                if (showCounts) Text(ui.catalog("Matching saved editions"), style = MaterialTheme.typography.labelSmall)
+                val available = remember(term, counts, lang, ui, showCounts) {
+                    val choices = matchingLanguages(term, counts.orEmpty().keys + lang, ui).entries.toList()
+                    if (!showCounts || counts == null) choices else choices.sortedWith(
+                        compareBy({ it.key.isNotEmpty() }, { it.key != lang }, { (counts[it.key] ?: 0) == 0 })
+                    )
                 }
                 val list = rememberLazyListState()
                 LaunchedEffect(term) { list.scrollToItem(0) }
                 LazyColumn(state = list, modifier = Modifier.selectableGroup()) {
                     if (available.isEmpty())
                         item { Text(ui.catalog("No matching language"), Modifier.padding(16.dp)) }
-                    items(available.entries.toList(), key = { it.key }) { entry ->
+                    items(available, key = { it.key }) { entry ->
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(
                                 entry.key == lang, role = Role.RadioButton
@@ -988,7 +997,7 @@ private fun LanguagePicker(lang: String, saved: List<Listing>, close: () -> Unit
                                         color = palette.onSurfaceVariant,
                                     )
                             }
-                            if (saved.isNotEmpty() && counts != null)
+                            if (showCounts && counts != null)
                                 Text((counts[entry.key] ?: 0).toString(), Modifier.padding(horizontal = 8.dp))
                             if (entry.key == lang)
                                 Icon(Icons.Outlined.Check, null, tint = palette.primary)

@@ -177,10 +177,16 @@ internal fun matchingLanguages(query: String, extra: Set<String> = emptySet(), u
     }
 }
 
-internal fun List<Listing>.languageCounts(check: () -> Unit = {}): Map<String, Int> {
-    val counts = mutableMapOf("" to size)
-    forEachIndexed { i, item ->
+internal fun List<Listing>.languageCounts(
+    source: String = "", criteria: SourceCriteria = SourceCriteria(), check: () -> Unit = {},
+): Map<String, Int> {
+    val counts = mutableMapOf("" to 0)
+    val seen = hashSetOf<String>()
+    val candidates = localCatalogSearch(criteria.term, "", source, check)
+    candidates.forEachIndexed { i, item ->
         if (i % 128 == 0) check()
+        if (!seen.add(item.url) || !criteria.matches(item)) return@forEachIndexed
+        counts[""] = counts.getValue("") + 1
         item.language.split(',').map { it.trim().lowercase() }.distinct().forEach { code ->
             if (code.length == 3 && code.all { it in 'a'..'z' }) counts[code] = (counts[code] ?: 0) + 1
         }

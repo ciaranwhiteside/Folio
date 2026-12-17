@@ -8,7 +8,7 @@ internal fun Navigation.catalog(key: String): String = when (key) {
     "Collection language" -> localized(key, "Langue des collections", "Idioma de la colección")
     "Find language" -> localized(key, "Chercher une langue", "Buscar idioma")
     "No matching language" -> localized(key, "Aucune langue trouvée", "No se encontró el idioma")
-    "Editions in saved catalog" -> localized(key, "Éditions du catalogue enregistré", "Ediciones del catálogo guardado")
+    "Matching saved editions" -> localized(key, "Éditions correspondantes du catalogue enregistré", "Coincidencias en el catálogo guardado")
     "All languages" -> localized(key, "Toutes les langues", "Todos los idiomas")
     "Close" -> localized(key, "Fermer", "Cerrar")
     "Categories" -> localized(key, "Catégories", "Categorías")

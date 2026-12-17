@@ -107,7 +107,9 @@ internal data class SourceCriteria(
     val term: String = "",
     val filters: EditionFilters = EditionFilters(),
     val updates: EditionIndex? = null,
-)
+) {
+    fun matches(item: Listing) = filters.matches(item) && updates?.update(item) != false
+}
 
 @Composable
 internal fun SourceDialog(
@@ -202,7 +204,7 @@ internal fun List<Listing>.sourceCounts(
         if (i % 128 == 0) check()
         if (item.inLanguage(lang) && seen.add(item.url)) {
             val key = item.sourceKey()
-            val matches = criteria.filters.matches(item) && criteria.updates?.update(item) != false
+            val matches = criteria.matches(item)
             counts[key] = (counts[key] ?: 0) + if (matches) 1 else 0
             if (matches) total++
         }

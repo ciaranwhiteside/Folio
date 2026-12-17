@@ -247,6 +247,8 @@ class ExploreFilterTest {
             assertTrue(field.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
                 androidx.compose.ui.text.AnnotatedString("ga")))
             await("Irish · gle")
+            await("Matching saved editions")
+            await("1")
             click("Gaeilge")
             await("ted gle")
             await("Clear category")
