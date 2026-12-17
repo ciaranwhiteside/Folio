@@ -4,7 +4,7 @@ import java.io.*
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.rules.TemporaryFolder
@@ -18,7 +18,32 @@ class StagingTest {
         }
     private val content = payload + MessageDigest.getInstance("MD5").digest(payload)
 
-    private class Reply(val code: Int, val bytes: ByteArray, val range: String? = null, val declared: Long = -1L) :
+    @Test
+    fun pauseDisconnectsBlockedRequestExactlyOnce() = runBlocking<Unit> {
+        val waiting = CompletableDeferred<Unit>()
+        val released = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val stage = Staging(temp.newFile())
+        val connection = object : Reply(200, content) {
+            override fun getResponseCode(): Int {
+                waiting.complete(Unit)
+                check(released.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                throw IOException("Disconnected")
+            }
+
+            override fun disconnect() {
+                calls.incrementAndGet()
+                released.countDown()
+            }
+        }
+        val job = launch { stage.fetchFrom({ connection }) { _, _ -> fail() } }
+        withTimeout(2000) { waiting.await() }
+        withTimeout(2000) { job.cancelAndJoin() }
+        assertEquals(1, calls.get())
+        assertEquals(0L, stage.part.length())
+    }
+
+    private open class Reply(val code: Int, val bytes: ByteArray, val range: String? = null, val declared: Long = -1L) :
         java.net.HttpURLConnection(java.net.URL("https://example.invalid/test")) {
         override fun connect() {}
 

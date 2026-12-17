@@ -12,6 +12,52 @@ class DesktopRecoveryTest {
         Listing("Climate", "https://example.invalid/climate.zim", source.length(), "")
 
     @Test
+    fun pauseWhileWaitingForHeadersPreservesPrefix() = stalledMirror(false)
+
+    @Test
+    fun pauseWhileWaitingForBodyPreservesPrefix() = stalledMirror(true)
+
+    private fun stalledMirror(body: Boolean) = runBlocking<Unit> {
+        assumeTrue(source.isFile)
+        val mirror = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        val waiting = CompletableDeferred<Unit>()
+        val release = java.util.concurrent.CountDownLatch(1)
+        val stage = io.folio.reader.Staging(File.createTempFile("folio-pause", ".part"))
+        val prefix = source.inputStream().use { it.readNBytes(300000) }
+        try {
+            stage.part.writeBytes(prefix)
+            mirror.createContext("/archive") { exchange ->
+                exchange.use {
+                    if (body) {
+                        it.sendResponseHeaders(200, source.length())
+                        it.responseBody.write(prefix, 0, 4096)
+                        it.responseBody.flush()
+                    }
+                    waiting.complete(Unit)
+                    release.await(8, java.util.concurrent.TimeUnit.SECONDS)
+                }
+            }
+            mirror.start()
+            val url = java.net.URI("http://127.0.0.1:${mirror.address.port}/archive").toURL()
+            val download = launch(Dispatchers.IO) {
+                stage.fetchFrom({
+                    (url.openConnection(java.net.Proxy.NO_PROXY) as java.net.HttpURLConnection).apply {
+                        readTimeout = 6000
+                    }
+                }) { _, _ -> }
+            }
+            withTimeout(5000) { waiting.await() }
+            if (body) delay(150)
+            withTimeout(2000) { download.cancelAndJoin() }
+            assertContentEquals(prefix, stage.part.readBytes())
+        } finally {
+            release.countDown()
+            mirror.stop(0)
+            stage.part.delete()
+        }
+    }
+
+    @Test
     fun cappedHttpMirrorResumesRealArchive() = runBlocking<Unit> {
         assumeTrue(source.isFile)
         val mirror = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)

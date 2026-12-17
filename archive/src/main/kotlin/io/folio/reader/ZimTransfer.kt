@@ -85,6 +85,14 @@ internal class Staging(
         matching: (Long, Long) -> Unit,
         report: (Long, Long) -> Unit,
     ) {
+        withContext(transferIo) { receive(connect, matching, report) }
+    }
+
+    private suspend fun receive(
+        connect: () -> HttpURLConnection,
+        matching: (Long, Long) -> Unit,
+        report: (Long, Long) -> Unit,
+    ) {
         var current = part.length()
         var overlap = 65536L
         var expected =
@@ -96,6 +104,21 @@ internal class Staging(
         while (true) {
             currentCoroutineContext().ensureActive()
             val connection = connect()
+            // A coroutine cancellation alone cannot wake a blocking HTTP read.
+            // Keep disconnect off the caller's thread, even when Pause comes from the UI.
+            val worker = Thread.currentThread()
+            val closed = java.util.concurrent.atomic.AtomicBoolean()
+            val owner = currentCoroutineContext().job
+            val interrupt = CoroutineScope(currentCoroutineContext()).launch(
+                Dispatchers.IO, start = CoroutineStart.UNDISPATCHED
+            ) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    if (!owner.isActive && closed.compareAndSet(false, true))
+                        runCatching { abortTransfer(connection, worker) }
+                }
+            }
             try {
                 val offset = if (resume) maxOf(0L, current - overlap) else 0L
                 if (resume) {
@@ -103,6 +126,7 @@ internal class Staging(
                     if (validator.isFile)
                         connection.setRequestProperty("If-Range", validator.readText())
                 }
+                currentCoroutineContext().ensureActive()
                 val response = connection.responseCode
                 var range: ResponseRange? = null
                 when (response) {
@@ -219,7 +243,12 @@ internal class Staging(
                     input.close()
                 }
             } finally {
-                connection.disconnect()
+                interrupt.cancel()
+                try {
+                    if (closed.compareAndSet(false, true)) connection.disconnect()
+                } finally {
+                    currentCoroutineContext().ensureActive()
+                }
             }
         }
     }
