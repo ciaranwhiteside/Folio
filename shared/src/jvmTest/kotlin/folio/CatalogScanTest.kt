@@ -4,6 +4,19 @@ import kotlinx.coroutines.*
 import kotlin.test.*
 
 class CatalogScanTest {
+    @Test fun categoryUsesSourceRatherThanIncidentalPublisherMentions() {
+        fun entry(path: String) = Listing("Wikipedia, TED and Gutenberg", "https://example.org/zim/$path.zim", 123, "")
+        val books = listOf(entry("books/gutenberg_en_all"), entry("gutenberg/gutenberg_en_lcc-f"))
+        val wiki = entry("wikipedia/wikipedia_en_all")
+        val talks = entry("ted/ted_en_all")
+        val catalog = books + wiki + talks
+        assertEquals(books, catalog.filter { it.inTopic("gutenberg") })
+        assertEquals(listOf(wiki), catalog.filter { it.inTopic("wikipedia") })
+        assertEquals(listOf(talks), catalog.filter { it.inTopic("ted") })
+        assertTrue(catalog.all { it.inTopic("") })
+        assertTrue(catalog.none { it.inTopic("maps") })
+    }
+
     @Test fun hundredThousandDistinctEditionsReuseIndexAndCancelOldWork() {
         val data = List(100000) { i ->
             Listing("Atlas ${100000 - i}", "https://example.org/atlas${i}_2026-01.zim",

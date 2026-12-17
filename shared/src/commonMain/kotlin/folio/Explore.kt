@@ -91,6 +91,11 @@ internal val Listing.isMapDownload
 
 internal fun catalogTerm(term: String) = if (term.equals("maps", true)) "\"full map\"" else term
 
+// OPDS keyword results can mention a different publisher in their description.
+// Keep provider results without a directory when there is no source to verify.
+internal fun Listing.inTopic(key: String): Boolean =
+    key.isEmpty() || "/zim/" !in url || sourceKey() == key
+
 internal fun Listing.features() =
     if (isMapDownload) "Offline map · Place search"
     else
@@ -186,6 +191,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         if (key != topic.term) topicIndex = topics.indexOfFirst { it.term.isEmpty() }
     }
     val scopeSource = if (showSources) onlineSource else ""
+    val browseKey = if (browse && !offline) topic.term else ""
     var pickingSource by remember(showSources) { mutableStateOf(false) }
     val state = rememberLazyListState()
     var start by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
@@ -278,7 +284,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         interrupted = false
         scanProgress = resume
         try {
-            scanCatalog(books, next, { (scopeSource.isEmpty() || it.sourceKey() == scopeSource) &&
+            scanCatalog(books, next, { it.inTopic(browseKey) && (scopeSource.isEmpty() || it.sourceKey() == scopeSource) &&
                 filters.matches(it) && (!updatesOnly || installed.update(it)) },
                 { platform.catalog(catalogTerm(term), lang, it) }, resume) { progress ->
                 books = progress.items
@@ -297,8 +303,13 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         }
     }
     val loadedBooks = books
-    val snapshot = if (scopeSource.isEmpty()) loadedBooks else catalogWork(loadedBooks.size, loadedBooks, scopeSource) { check ->
-        loadedBooks.localCatalogSearch("", "", scopeSource, check)
+    val snapshot = if (scopeSource.isEmpty() && browseKey.isEmpty()) loadedBooks
+    else catalogWork(loadedBooks.size, loadedBooks, scopeSource, browseKey) { check ->
+        if (scopeSource.isNotEmpty()) loadedBooks.localCatalogSearch("", "", scopeSource, check)
+        else loadedBooks.filterIndexed { index, item ->
+            if (index % 128 == 0) check()
+            item.inTopic(browseKey)
+        }
     }
     val scoped = snapshot.orEmpty()
     val onlyUpdates = updatesOnly
@@ -519,7 +530,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     )
                 CatalogSummary(
                     if (!browse) "Results" else if (offline) sourceName(source) else topic.label,
-                    books.size,
+                    if (browseKey.isEmpty()) books.size else scoped.size,
                     selection?.count ?: -1,
                     filters.active || updatesOnly || scopeSource.isNotEmpty(),
                 ) {
@@ -530,7 +541,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     indexed = false
                     fits = false
                 }
-                if (!offline && !loading && !error && (filters.active || updatesOnly || scopeSource.isNotEmpty()) && !checkingSpace) {
+                val categoryMiss = browseKey.isNotEmpty() && !filtering && scoped.isEmpty()
+                if (!offline && !loading && !error && (filters.active || updatesOnly || scopeSource.isNotEmpty() || categoryMiss) && !checkingSpace) {
                     val progress = scanProgress
                     if (progress != null || scanning) Text(
                         if (progress == null) "Checking more editions…"
@@ -580,7 +592,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 if (!loading && !scanning && !filtering && !error && !checkingSpace && groups.isEmpty())
                     Column(Modifier.padding(20.dp)) {
                         Text(
-                            if (books.isEmpty() && more) "No downloadable editions on these pages"
+                            if (categoryMiss) "No ${topic.label} editions on these pages"
+                            else if (books.isEmpty() && more) "No downloadable editions on these pages"
                             else if (books.isEmpty()) "No collections found"
                             else if (more) "No matches in loaded editions" else "No editions match these filters",
                             style = MaterialTheme.typography.titleLarge,
@@ -613,6 +626,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                     Text(changes.joinToString(" + ") { it.label } + " · $count")
                                 }
                             }
+                            if (categoryMiss)
+                                TextButton({ chooseSource("") }) { Text("Browse all categories") }
                             if (source.isNotEmpty() || scopeSource.isNotEmpty())
                                 TextButton({ if (offline) category = "" else chooseSource("") }) { Text("Search all sources") }
                             if (lang.isNotEmpty())

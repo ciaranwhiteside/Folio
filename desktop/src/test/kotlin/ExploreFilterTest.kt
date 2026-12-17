@@ -20,8 +20,9 @@ class ExploreFilterTest {
                 requests.add(query)
                 return List(12) { i ->
                     val source = when {
+                        query == "wikipedia" -> "wikipedia"
                         i % 3 == 0 -> "wikivoyage"
-                        query == "repair" -> "ifixit"
+                        query == "repair" || query == "ifixit" -> "ifixit"
                         else -> "ted"
                     }
                     Listing("Ocean $i", "https://example.org/zim/$source/$i.zim", 120, "", pictures = i % 2 == 0)
@@ -41,7 +42,7 @@ class ExploreFilterTest {
                 assertTrue(categoryInput.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
                     androidx.compose.ui.text.AnnotatedString("iFixit")))
                 click("Repair guides")
-                await("12 editions loaded")
+                await("8 editions loaded")
                 fun search(value: String) = assertTrue(
                     await("input").config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
                         androidx.compose.ui.text.AnnotatedString(value)))
@@ -49,7 +50,7 @@ class ExploreFilterTest {
                 await("8 of 12 editions match")
                 await("iFixit")
                 search("")
-                await("12 editions loaded")
+                await("8 editions loaded")
                 await("Search iFixit")
                 click("Browse topics")
                 click("All categories")
