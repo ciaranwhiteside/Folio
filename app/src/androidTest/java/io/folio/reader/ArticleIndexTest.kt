@@ -13,6 +13,44 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ArticleIndexTest {
+    @Test fun openIndexedPassage() = runBlocking<Unit> {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("indexPassage") == "yes")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val ctx = instrumentation.targetContext
+        val library = (ctx.applicationContext as FolioApp).store
+        library.ready.await()
+        val book = library.archives.value.single { it.id == "noindex91" }
+        val index = library.articleIndex
+        if (!index.inspect(book).done) {
+            index.start(book)
+            withTimeout(90000) { index.states.first { it[book.id]?.done == true } }
+        }
+        val query = "gases greenhouse"
+        val result = searchProgressively(listOf(book), query, LIBRARY_LIMIT, library::searchArchive).last()
+        val hit = result.pages.first { it.openSearchResult(query).findPassage.equals("greenhouse gases", true) }
+        val device = UiDevice.getInstance(instrumentation)
+        fun find(selector: androidx.test.uiautomator.BySelector) =
+            requireNotNull(device.wait(Until.findObject(selector), 12000)) { "Missing $selector for ${hit.title}" }
+        ctx.startActivity(Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        find(By.text("Search your library")).click()
+        find(By.clazz("android.widget.EditText")).text = query
+        find(By.textContains(result.pages.first().title))
+        if (device.hasObject(By.pkg("com.google.android.inputmethod.latin"))) device.pressBack()
+        device.waitForIdle()
+        for (attempt in 1..12) {
+            if (device.hasObject(By.text(hit.title))) break
+            val x = device.displayWidth / 2
+            device.swipe(x, device.displayHeight / 2, x, device.displayHeight / 4, 32)
+            device.waitForIdle()
+        }
+        find(By.text(hit.title)).click()
+        find(By.clazz("android.widget.EditText").text(hit.openSearchResult(query).findPassage))
+        find(By.textStartsWith("1/"))
+        find(By.desc("Close find")).click()
+        find(By.text("Contents"))
+    }
+
     @Test fun storagePressure() = runBlocking<Unit> {
         assumeTrue(InstrumentationRegistry.getArguments().getString("indexSpace") == "yes")
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
