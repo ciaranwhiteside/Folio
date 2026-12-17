@@ -6,6 +6,14 @@ Use signature.svg for light surfaces and reverse.svg on dark surfaces. The wordm
 
 In the source checkout, run brand/tools/identity.py with fontTools, then node brand/tools/atlas.cjs with @resvg/resvg-js installed under build/identity. Update library.png with a clean test capture. Run node brand/tools/brand.cjs to rebuild the guide. tokens.json carries the Android light and dark role pairs in that order. Mirror token changes in the platform themes and rerun visual checks. The brand kit does not grant a license to the app or identity.
 
+## GitHub showcase
+
+The [screenshots](screenshots/) show Folio’s interface without device frames. The Android captures came from the 0.1 Preview universal APK on an API 36 emulator. Capture Explore after the Wikipedia feed loads. For search, type **night** in the library and dismiss the keyboard. Open **Ocean Life** and choose **Whale song** for the collection and reader views.
+
+The Windows captures use the desktop Compose content area, including desktop navigation and the built-in guides, rendered on Windows without operating system chrome. Run `./gradlew :desktop:test --tests "*ReadmeCapture" --rerun-tasks` and review the PNGs under `desktop/build/screenshots/` before copying them here.
+
+Run `node brand/tools/showcase.cjs` from the repository root with the renderer below installed to compose the banner from the atlas, wordmark, bundled fonts and two screenshots. Keep the original screenshots accessible separately.
+
 ## Explore illustrations
 
 The original SVGs in topics encode Wikipedia as a globe, Wikivoyage as a train crossing a mountain pass, Project Gutenberg as books, TED as a microphone and Wiktionary as a bilingual conversation. The general library motif is a shelf of volumes. These are navigation aids and do not indicate the media inside an edition.

@@ -6,7 +6,7 @@ In the desktop media player, click the video to play or pause. Space or K toggle
 
 ## Try it
 
-Open **Forests in the clouds** immediately, or tap **+** and pick a single .zim file. Select a collection to search within it or open its main page. Library search spans all collections. Save a page with the bookmark icon. The last opened article appears on the library cover.
+Start with **The Night Sky**, **Wild Earth**, **Ocean Life** or **Ancient Worlds**. Each built-in guide has three articles. Search the library for **night** to find articles across two collections, or open one collection to search just its pages. Save a page with the bookmark icon. The last opened article appears on the library cover.
 
 On Android, use **Explore** to compare sizes, editions, dates and languages. Large downloads default to unmetered networks. **Manage** opens a persistent transfer queue with pause, resume, retry and cancel actions. Android schedules background work, which may wait for a suitable network or device resources. Reopen Folio after an explicit force-stop. If a server does not support byte ranges, Folio restarts that file.
 
