@@ -16,6 +16,21 @@ import kotlinx.coroutines.*
 
 @Composable
 internal fun DesktopArticle(file: File, page: Page, zoom: Int, navigate: (Page) -> Unit) {
+    key(file, page.book, page.path) { ArticleBody(file, page, zoom, navigate) }
+}
+
+internal fun articlePositionKey(page: Page) =
+    "offset-zim-" +
+        java.util.UUID.nameUUIDFromBytes(listOf(page.copy(title = "")).encode().encodeToByteArray())
+
+internal fun restoreArticlePosition(raw: String?, size: Int): Pair<Int, Int> {
+    val parts = raw.orEmpty().split(':', limit = 2)
+    val index = parts.first().toIntOrNull()?.takeIf { it in 0 until size } ?: return 0 to 0
+    return index to (parts.getOrNull(1)?.toIntOrNull()?.coerceAtLeast(0) ?: 0)
+}
+
+@Composable
+private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> Unit) {
     val content by
         produceState<List<ArticleBlock>?>(null, file, page.path) {
             value =
@@ -57,40 +72,48 @@ internal fun DesktopArticle(file: File, page: Page, zoom: Int, navigate: (Page) 
     }
     val design = LocalReadingDesign.current
     val tracking = Desktop.read("track") != "false"
-    val ref =
-        remember(page) {
-            "offset-zim-" +
-                java.util.UUID.nameUUIDFromBytes(listOf(page).encode().encodeToByteArray())
-        }
-    val state =
-        rememberLazyListState(
-            remember(ref) {
-                if (tracking) Desktop.read(ref)?.toIntOrNull()?.coerceIn(blocks.indices) ?: 0 else 0
+    val ref = remember { articlePositionKey(page) }
+    val start =
+        remember(ref) {
+            if (!tracking) 0 to 0
+            else {
+                val legacy =
+                    "offset-zim-" +
+                        java.util.UUID.nameUUIDFromBytes(listOf(page).encode().encodeToByteArray())
+                restoreArticlePosition(Desktop.read(ref) ?: Desktop.read(legacy), blocks.size)
             }
-        )
+        }
+    val state = rememberLazyListState(start.first, start.second)
+    val savePosition by rememberUpdatedState(tracking)
     DisposableEffect(state) {
-        onDispose { if (tracking) Desktop.write(ref, state.firstVisibleItemIndex.toString()) }
+        onDispose {
+            if (savePosition)
+                Desktop.write(
+                    ref,
+                    "${state.firstVisibleItemIndex}:${state.firstVisibleItemScrollOffset}",
+                )
+        }
     }
     val scope = rememberCoroutineScope()
     fun jump(anchor: String?) {
+        if (anchor.isNullOrBlank()) return
         val target = blocks.indexOfFirst { it.anchor == anchor }
         if (target >= 0) scope.launch { state.animateScrollToItem(target) }
     }
     LaunchedEffect(page.anchor, blocks) { jump(page.anchor) }
-    var find by remember(page) { mutableStateOf("") }
+    var find by remember { mutableStateOf("") }
     val primary = MaterialTheme.colorScheme.primary
     val scrolls = remember(blocks) { mutableMapOf<Int, ScrollState>() }
     Column(
         Modifier.fillMaxSize(),
         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
     ) {
-        if (!LocalReadingFocus.current)
-            DesktopOutline(blocks, state, find, { find = it }) {
-                if (file.kind == "zim") {
-                    ArchiveIndex(file, page, navigate)
-                    InteractiveButton(file, page)
-                }
+        DesktopOutline(blocks, state, find, { find = it }) {
+            if (file.kind == "zim") {
+                ArchiveIndex(file, page, navigate)
+                InteractiveButton(file, page)
             }
+        }
         LazyColumn(
             Modifier.widthIn(max = 760.dp).fillMaxSize(),
             state,

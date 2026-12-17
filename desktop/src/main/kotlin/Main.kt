@@ -280,6 +280,7 @@ fun main(args: Array<String>) {
 }
 
 private fun launchFolio() = application {
+    val articleKeys = remember { MutableSharedFlow<String>(extraBufferCapacity = 4) }
     val keys = remember { MutableSharedFlow<WorkspaceCommand>(extraBufferCapacity = 8) }
     Window(
         onPreviewKeyEvent = { event ->
@@ -297,7 +298,16 @@ private fun launchFolio() = application {
                     }
                 else if (event.isAltPressed && event.key == Key.DirectionLeft) WorkspaceCommand.Back
                 else if (event.key == Key.F11) WorkspaceCommand.Focus else null
-            cmd != null && keys.tryEmit(cmd)
+            val article =
+                when {
+                    event.type != KeyEventType.KeyDown -> null
+                    event.key == Key.F3 -> if (event.isShiftPressed) "previous" else "next"
+                    (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> "find"
+                    else -> null
+                }
+            if (article != null && articleKeys.subscriptionCount.value > 0)
+                articleKeys.tryEmit(article)
+            else cmd != null && keys.tryEmit(cmd)
         },
         onCloseRequest = ::exitApplication,
         title = "Folio",
@@ -305,18 +315,20 @@ private fun launchFolio() = application {
     ) {
         val scope = rememberCoroutineScope()
         LaunchedEffect(Unit) { Desktop.restore() }
-        Folio(
-            Desktop,
-            commands = keys,
-            notices = desktopNotices,
-            pick = {
-                val dialog = FileDialog(window, "Open ZIM, PDF or EPUB", FileDialog.LOAD)
-                dialog.isMultipleMode = true
-                dialog.isVisible = true
-                val files = dialog.files
-                scope.launch { files.forEach { Desktop.add(it) } }
-                dialog.dispose()
-            },
-        )
+        CompositionLocalProvider(LocalArticleKeys provides articleKeys) {
+            Folio(
+                Desktop,
+                commands = keys,
+                notices = desktopNotices,
+                pick = {
+                    val dialog = FileDialog(window, "Open ZIM, PDF or EPUB", FileDialog.LOAD)
+                    dialog.isMultipleMode = true
+                    dialog.isVisible = true
+                    val files = dialog.files
+                    scope.launch { files.forEach { Desktop.add(it) } }
+                    dialog.dispose()
+                },
+            )
+        }
     }
 }

@@ -1,15 +1,54 @@
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import folio.*
+import kotlin.math.roundToInt
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 
+internal val LocalArticleKeys = staticCompositionLocalOf<Flow<String>> { emptyFlow() }
+
+internal fun ArticleBlock.level(): Int =
+    if (tag.length == 2 && tag[0] == 'h' && tag[1] in '1'..'6') tag[1] - '0' else 0
+
+internal fun List<Int>.sectionAt(index: Int): Int {
+    val pos = binarySearch(index)
+    return if (pos >= 0) pos else pos.inv() - 1
+}
+
+internal fun passagePreview(text: String, query: String): String {
+    val start =
+        if (query.isBlank()) 0 else (text.indexOf(query, ignoreCase = true) - 32).coerceAtLeast(0)
+    val end = minOf(text.length, start + 240)
+    return (if (start > 0) "…" else "") +
+        text.substring(start, end) +
+        (if (end < text.length) "…" else "")
+}
+
+internal fun passageMatches(
+    blocks: List<ArticleBlock>,
+    query: String,
+    contents: Boolean,
+): List<Int> =
+    blocks.indices.filter { i ->
+        val block = blocks[i]
+        (!contents || block.level() > 0) &&
+            (if (query.isBlank()) contents else block.text.contains(query, true))
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DesktopOutline(
     blocks: List<ArticleBlock>,
@@ -21,95 +60,231 @@ internal fun DesktopOutline(
     var mode by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val headings =
-        remember(blocks) { blocks.indices.filter { blocks[it].tag in listOf("h1", "h2", "h3") } }
-    val found by
-        produceState<List<Int>>(emptyList(), query, blocks) {
-            value =
-                if (query.isBlank()) headings
-                else
-                    withContext(Dispatchers.Default) {
-                        blocks.indices.filter { blocks[it].text.contains(query, true) }
-                    }
+    val headings = remember(blocks) { passageMatches(blocks, "", true) }
+    val section = headings.sectionAt(state.firstVisibleItemIndex)
+    val current = headings.getOrNull(section)
+    val percent =
+        when {
+            !state.canScrollBackward -> 0
+            !state.canScrollForward -> 100
+            else ->
+                (state.firstVisibleItemIndex * 100 / blocks.lastIndex.coerceAtLeast(1)).coerceIn(
+                    0,
+                    99,
+                )
         }
-    Row(
-        Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        browse()
-        TextButton(
-            {
-                query = ""
-                mode = "Contents"
-            },
-            enabled = headings.isNotEmpty(),
-        ) {
-            Text("Contents")
-        }
-        TextButton({
-            query = active
-            mode = "Find in page"
-        }) {
-            Text("Find in page")
-        }
-        if (active.isNotBlank())
-            IconButton({ highlightMatches("") }) {
-                Icon(androidx.compose.material.icons.Icons.Outlined.Close, "Clear highlights")
-            }
-        Spacer(Modifier.weight(1f))
-        Text(
-            "${100*(state.firstVisibleItemIndex+1)/blocks.size}%",
-            style = MaterialTheme.typography.labelLarge,
-        )
+    var hits by remember(blocks) { mutableStateOf(emptyList<Int>()) }
+    var selected by remember(blocks) { mutableIntStateOf(0) }
+    fun openFind() {
+        query = active
+        mode = "Find in page"
     }
-    LinearProgressIndicator(
-        progress = { (state.firstVisibleItemIndex + 1).toFloat() / blocks.size },
-        modifier = Modifier.fillMaxWidth(),
-    )
-    if (mode.isNotEmpty())
+    fun step(delta: Int) {
+        if (hits.isEmpty()) {
+            openFind()
+            return
+        }
+        selected = (selected + delta).mod(hits.size)
+        val target = hits[selected]
+        scope.launch { state.scrollToItem(target) }
+    }
+    val keys = LocalArticleKeys.current
+    val handler by
+        rememberUpdatedState<(String) -> Unit> { command ->
+            when (command) {
+                "next" -> step(1)
+                "previous" -> step(-1)
+                else -> openFind()
+            }
+        }
+    LaunchedEffect(keys) { keys.collect { handler(it) } }
+    if (!LocalReadingFocus.current) {
+        FlowRow(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 12.dp)) {
+            browse()
+            TextButton(
+                {
+                    query = ""
+                    mode = "Contents"
+                },
+                enabled = headings.isNotEmpty(),
+            ) {
+                Icon(Icons.AutoMirrored.Outlined.List, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Contents")
+            }
+            TextButton(::openFind) {
+                Icon(Icons.Outlined.Search, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Find in page")
+            }
+            if (current != null) {
+                Text(
+                    blocks[current].text,
+                    Modifier.weight(1f)
+                        .align(Alignment.CenterVertically)
+                        .padding(horizontal = 10.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            FilledTonalButton(
+                { mode = "Jump to position" },
+                Modifier.semantics { contentDescription = "Jump to position" },
+            ) {
+                Text("$percent%")
+                Icon(Icons.Outlined.ArrowDropDown, null)
+            }
+        }
+        if (hits.isNotEmpty())
+            Row(
+                Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(active, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${selected + 1} / ${hits.size}",
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                IconButton({ step(-1) }) {
+                    Icon(Icons.Outlined.KeyboardArrowUp, "Previous passage")
+                }
+                IconButton({ step(1) }) { Icon(Icons.Outlined.KeyboardArrowDown, "Next passage") }
+                IconButton({
+                    hits = emptyList()
+                    highlightMatches("")
+                }) {
+                    Icon(Icons.Outlined.Close, "Clear highlights")
+                }
+            }
+        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+    }
+    if (mode == "Jump to position") {
+        val slider = remember { SliderState(value = percent / 100f) }
+        val value = slider.value * 100f
+        val target = (value * blocks.lastIndex / 100).roundToInt()
         AlertDialog(
             { mode = "" },
             title = { Text(mode) },
             text = {
                 Column {
-                    if (mode == "Find in page")
-                        OutlinedTextField(
-                            query,
-                            { query = it },
-                            singleLine = true,
-                            placeholder = { Text("Search this article") },
+                    Text("${value.roundToInt()}%", style = MaterialTheme.typography.headlineMedium)
+                    val heading = headings.getOrNull(headings.sectionAt(target))
+                    Text(
+                        passagePreview(blocks[heading ?: target].text, ""),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Slider(
+                        state = slider,
+                        onValueChange = { slider.value = it },
+                        modifier = Modifier.semantics { contentDescription = "Article position" },
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton({ slider.value = 0f }) { Text("Start") }
+                        TextButton({ slider.value = 1f }) { Text("End") }
+                    }
+                }
+            },
+            confirmButton = {
+                Button({
+                    mode = ""
+                    scope.launch {
+                        state.scrollToItem(target)
+                        if (value == 100f) state.scrollBy(Float.MAX_VALUE)
+                    }
+                }) {
+                    Text("Jump")
+                }
+            },
+            dismissButton = { TextButton({ mode = "" }) { Text("Cancel") } },
+        )
+    } else if (mode.isNotEmpty()) {
+        val contents = mode == "Contents"
+        val term = query.trim()
+        val found by
+            key(mode, term) {
+                produceState<List<Int>?>(null, blocks) {
+                    value = null
+                    value =
+                        if (term.isBlank()) {
+                            if (contents) headings else emptyList()
+                        } else
+                            withContext(Dispatchers.Default) {
+                                passageMatches(blocks, term, contents)
+                            }
+                }
+            }
+        val requester = remember { FocusRequester() }
+        AlertDialog(
+            { mode = "" },
+            title = { Text(mode) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        query,
+                        { query = it },
+                        Modifier.fillMaxWidth().focusRequester(requester),
+                        singleLine = true,
+                        label = { Text(if (contents) "Find a section" else "Search this article") },
+                    )
+                    LaunchedEffect(Unit) { requester.requestFocus() }
+                    val rows = found
+                    if (rows == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else if (rows.isEmpty())
+                        Text(
+                            if (term.isBlank()) "Enter a word or phrase" else "No matches",
+                            Modifier.padding(12.dp),
                         )
-                    if (found.isEmpty()) Text("No matches", Modifier.padding(12.dp))
-                    key(query) {
-                        LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                            items(found) { index ->
-                                val block = blocks[index]
-                                val start =
-                                    if (query.isBlank()) 0
-                                    else
-                                        (block.text.indexOf(query, ignoreCase = true) - 26)
-                                            .coerceAtLeast(0)
-                                Text(
-                                    highlight(
-                                        (if (start > 0) "…" else "") + block.text.drop(start),
-                                        query,
-                                    ),
-                                    Modifier.fillMaxWidth()
-                                        .clickable {
-                                            highlightMatches(query)
-                                            mode = ""
-                                            scope.launch { state.scrollToItem(index) }
-                                        }
-                                        .padding(14.dp),
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                HorizontalDivider()
+                    else
+                        key(term, rows) {
+                            val start =
+                                if (contents && term.isBlank()) section.coerceAtLeast(0) else 0
+                            LazyColumn(
+                                Modifier.heightIn(max = 380.dp),
+                                state = rememberLazyListState(start),
+                            ) {
+                                itemsIndexed(rows) { pos, index ->
+                                    val block = blocks[index]
+                                    val here = contents && current == index
+                                    Text(
+                                        highlight(passagePreview(block.text, term), term),
+                                        Modifier.fillMaxWidth()
+                                            .clickable {
+                                                if (!contents) {
+                                                    hits = rows
+                                                    selected = pos
+                                                    highlightMatches(term)
+                                                }
+                                                mode = ""
+                                                scope.launch { state.scrollToItem(index) }
+                                            }
+                                            .semantics { this.selected = here }
+                                            .heightIn(min = 48.dp)
+                                            .padding(
+                                                start =
+                                                    if (contents) (block.level() * 10).dp
+                                                    else 10.dp,
+                                                end = 8.dp,
+                                                top = 14.dp,
+                                                bottom = 14.dp,
+                                            ),
+                                        color =
+                                            if (here) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurface,
+                                        fontWeight =
+                                            if (here) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    HorizontalDivider()
+                                }
                             }
                         }
-                    }
                 }
             },
             confirmButton = { TextButton({ mode = "" }) { Text("Done") } },
         )
+    }
 }

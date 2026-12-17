@@ -4,7 +4,9 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
-**In development** Android schedules unmetered downloads, unrestricted downloads and local imports separately, so waiting for Wi-Fi does not block a download allowed to use mobile data. In Downloads, pause a transfer to change Unmetered only, then resume it. Switching the preference preserves the partial file.
+**In development** In the desktop text reader for ZIM and EPUB, use Contents to filter section headings or select the percentage to jump through the article. Progress is estimated from the article’s text and media blocks. Ctrl+F or Command+F searches the current article or chapter. Select a passage, then use F3 or Shift+F3 to move between matching passages. Reading positions now include the scroll offset within the block while tracking is enabled.
+
+Android schedules unmetered downloads, unrestricted downloads and local imports separately, so waiting for Wi-Fi does not block a download allowed to use mobile data. In Downloads, pause a transfer to change Unmetered only, then resume it. Switching the preference preserves the partial file.
 
 Choose the cloud icon in Explore and Save catalog to download public listings in all languages. Folio switches to local search until you choose Switch to online search. Use the same menu to refresh or remove the copy. Offline searches match words in titles, descriptions, filenames and edition labels. Choose All sources beside the offline catalog date to browse by publisher or collection type. Source counts reflect the selected language. Search terms, size, image and sort controls apply within that source. Changing languages resets the source selection. Downloading an archive requires a connection.
 
