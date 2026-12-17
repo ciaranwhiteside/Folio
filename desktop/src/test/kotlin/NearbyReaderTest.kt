@@ -8,6 +8,40 @@ import org.jsoup.Jsoup
 class NearbyReaderTest {
     private val loopback = InetAddress.getByName("127.0.0.1")
 
+    @Test fun stopReleasesLongLivedExpiryTasks() {
+        val file = File.createTempFile("folio", ".zim")
+        try {
+            repeat(5) {
+                val server = LocalShare(file, loopback, minutes = 180)
+                server.close()
+                server.close()
+                assertTrue(server.awaitTimerShutdown(2, java.util.concurrent.TimeUnit.SECONDS))
+            }
+        } finally { file.delete() }
+    }
+
+    @Test fun partialHeadersCannotHoldAllTransferSlots() {
+        val file = File.createTempFile("folio", ".zim")
+        try {
+            LocalShare(file, loopback).use { server ->
+                val url = URL(server.url)
+                val clients = List(3) { Socket(loopback, url.port) }
+                try {
+                    clients.forEach { it.getOutputStream().write("GET ".toByteArray()) }
+                    Thread.sleep(3000)
+                    clients.forEach { it.getOutputStream().write('/'.code) }
+                    clients.forEach {
+                        it.soTimeout = 3500
+                        assertEquals(-1, it.getInputStream().read())
+                    }
+                    val request = url.openConnection(Proxy.NO_PROXY) as HttpURLConnection
+                    request.requestMethod = "HEAD"
+                    try { assertEquals(200, request.responseCode) } finally { request.disconnect() }
+                } finally { clients.forEach { it.close() } }
+            }
+        } finally { file.delete() }
+    }
+
     @Test fun onlyLocalLinksAndRasterRequestsSurvive() {
         val html = readingBody("A/entry", """
             <base href="https://example.org"><script>bad()</script><form>submit</form>

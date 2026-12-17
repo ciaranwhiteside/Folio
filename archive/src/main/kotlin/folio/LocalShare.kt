@@ -55,9 +55,15 @@ internal class LocalShare(
         }
     val url = "http://${address.hostAddress}:${listener.localPort}$path"
     private val timer =
-        Executors.newSingleThreadScheduledExecutor { r ->
+        ScheduledThreadPoolExecutor(1, ThreadFactory { r ->
             Thread(r, "Folio timeout").apply { isDaemon = true }
+        }).apply {
+            // A stopped session must release its expiry task and archive references immediately.
+            setExecuteExistingDelayedTasksAfterShutdownPolicy(false)
+            removeOnCancelPolicy = true
         }
+
+    internal fun awaitTimerShutdown(timeout: Long, unit: TimeUnit) = timer.awaitTermination(timeout, unit)
 
     init {
         timer.schedule({ close() }, minutes.toLong(), TimeUnit.MINUTES)
@@ -116,8 +122,16 @@ internal class LocalShare(
             )
         }
         val request = StringBuilder()
+        // Bound total header time even when a peer keeps resetting the read timeout.
+        val startedAt = System.nanoTime()
+        val budget = TimeUnit.SECONDS.toNanos(5)
         while (!request.endsWith("\r\n\r\n")) {
             if (request.length >= 8192) return
+            if (input.available() == 0) {
+                val remaining = budget - (System.nanoTime() - startedAt)
+                if (remaining <= 0) return
+                socket.soTimeout = TimeUnit.NANOSECONDS.toMillis(remaining).toInt().coerceAtLeast(1)
+            }
             val b = input.read()
             if (b < 0) return
             request.append(b.toChar())
