@@ -54,25 +54,49 @@ fun rememberSearchExcerpt(raw: String, query: String, before: Int = 16): Annotat
     return remember(raw, query, context) { searchExcerpt(raw, query, context) }
 }
 
+// Result rows display only a few lines. Avoid shaping the entire article tail.
+private fun String.previewSlice(start: Int): String {
+    if (length - start <= 1024) return substring(start)
+    var end = start + 1024
+    if (this[end].isLowSurrogate()) end--
+    return substring(start, end) + "…"
+}
+
 // Leave the underlying hit intact for Find. An index may match separate words
 // or offer only a prefix of the word present in the article.
 fun searchExcerpt(raw: String, query: String, before: Int = 16): AnnotatedString {
     val text = raw.trim().replace(excerptSpaces, " ")
     val phrase = query.trim().replace(excerptSpaces, " ")
-    if (phrase.isEmpty()) return AnnotatedString(text)
+    if (phrase.isEmpty()) return AnnotatedString(text.previewSlice(0))
     val exact = text.indexOf(phrase, ignoreCase = true)
     val words = if (exact >= 0) emptyList() else
-        excerptWords.findAll(phrase.take(512)).take(12).map { it.value }.toList()
+        excerptWords.findAll(phrase.take(512)).take(12).map { it.value }.distinctBy { it.lowercase() }.toList()
     val ranges = mutableListOf<IntRange>()
+    var focus = -1
     if (words.isNotEmpty()) {
-        PassageMatcher(words.toSet(), allowPrefixes = true).scan(text) { _, start, end ->
+        // Keep the most recent position per term. Prefer more distinct terms within
+        // a few lines, then a tighter cluster, then the first occurrence.
+        val recent = linkedMapOf<String, Int>()
+        var coverage = 0
+        var width = Int.MAX_VALUE
+        PassageMatcher(words.toSet(), allowPrefixes = true).scan(text) { word, start, end ->
+            recent.remove(word)
+            recent[word] = start
+            while (start - recent.values.first() > 100) recent.remove(recent.keys.first())
+            val first = recent.values.first()
+            if (recent.size > coverage || (recent.size == coverage && start - first < width)) {
+                focus = first
+                coverage = recent.size
+                width = start - first
+            }
             val last = ranges.lastOrNull()
             if (last != null && start <= last.last) {
                 if (end > last.last + 1) ranges[ranges.lastIndex] = last.first until end
             } else ranges.add(start until end)
         }
     }
-    val match = if (exact >= 0) exact else ranges.firstOrNull()?.first ?: return AnnotatedString(text)
+    val match = if (exact >= 0) exact else focus
+    if (match < 0) return AnnotatedString(text.previewSlice(0))
     // Prefer a word boundary. For unspaced scripts avoid splitting a surrogate pair.
     var start = (match - before.coerceAtLeast(0)).coerceAtLeast(0)
     if (start > 0 && text[start - 1] != ' ') {
@@ -81,13 +105,17 @@ fun searchExcerpt(raw: String, query: String, before: Int = 16): AnnotatedString
         else if (text[start].isLowSurrogate()) start++
     }
     val prefix = if (start > 0) "… " else ""
-    val visible = prefix + text.substring(start)
+    val visible = prefix + text.previewSlice(start)
     if (exact >= 0) return highlight(visible, phrase)
     return buildAnnotatedString {
         append(visible)
+        val offset = prefix.length - start
+        val limit = if (text.length - start > 1024) visible.lastIndex - offset else text.length
         for (range in ranges) {
-            val offset = prefix.length - start
-            addStyle(searchMarker, range.first + offset, range.last + 1 + offset)
+            if (range.first >= limit) break
+            if (range.last >= start) {
+                addStyle(searchMarker, maxOf(range.first, start) + offset, minOf(range.last + 1, limit) + offset)
+            }
         }
     }
 }

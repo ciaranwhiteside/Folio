@@ -13,6 +13,36 @@ class SearchExcerptTest {
             .openSearchResult("greenhouse gases").findPassage)
     }
 
+    @Test fun excerptFindsTheTightestClusterEvenWhenOneTermIsMissing() {
+        val raw = "carbon ".repeat(30) + "dioxide and other gases " +
+            "unrelated ".repeat(20) + "gases carbon dioxide"
+        val preview = searchExcerpt(raw, "carbon gases dioxide missing", before = 0)
+        assertEquals("… gases carbon dioxide", preview.text)
+        assertEquals(listOf("gases", "carbon", "dioxide"), preview.spanStyles.map {
+            preview.text.substring(it.start, it.end)
+        })
+    }
+
+    @Test fun isolatedRepetitionsDoNotOutrankDistinctTerms() {
+        val text = "月".repeat(250) + "星の海" + "月".repeat(250)
+        val preview = searchExcerpt(text, "海 月 星", before = 0)
+        assertTrue(preview.text.startsWith("… 月星の海"))
+        assertTrue(preview.spanStyles.all { it.start >= 2 && it.end <= preview.length })
+        assertEquals("Mars and Jupiter", searchExcerpt("Mars and Jupiter", "Mars Venus").text)
+    }
+
+    @Test fun longResultKeepsLateHitsAndClipsStylesBeforeTheEllipsis() {
+        val tail = "x".repeat(1023) + "🌙" + "z".repeat(50000)
+        assertEquals("x".repeat(1023) + "…", searchExcerpt(tail, "missing").text)
+        val preview = searchExcerpt(tail + " Sun and Moon " + "Sun ".repeat(20000), "Moon Sun missing", 0)
+        assertTrue(preview.text.startsWith("… Moon Sun"))
+        assertTrue(preview.length <= 1027)
+        val clipped = searchExcerpt("月".repeat(1025), "月 星", 0)
+        assertEquals(1024, clipped.spanStyles.last().end)
+        assertTrue(preview.spanStyles.all { it.end < preview.length })
+        assertTrue(searchExcerpt(tail + " target " + tail, "target").text.contains("target"))
+    }
+
     @Test fun separateWordsRemainDistinct() {
         val raw = "dioxide and later carbon emissions"
         val preview = searchExcerpt(raw, "carbon dioxide")
