@@ -1,7 +1,7 @@
 package folio
 
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,7 +91,8 @@ fun ShorterPassageSearch(input: String, failed: Boolean, choose: (String) -> Uni
     val choices = remember(query) { passageChoices(query) }
     if (choices.isEmpty()) return
     val scroll = key(input) { rememberScrollState() }
-    Row(Modifier.horizontalScroll(scroll)) {
+    // Let two actions wrap on narrow displays. Keep longer lists compact above the keyboard.
+    FlowRow(if (choices.size <= 2) Modifier else Modifier.horizontalScroll(scroll)) {
         if (retry != null) TextButton({
             state.value = null
             choose(original)

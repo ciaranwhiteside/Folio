@@ -9,6 +9,40 @@ import java.io.File
 import kotlin.test.*
 
 class DocumentSearchTest {
+    @Test fun retryAndRestoreAcrossRealPdfPages() {
+        val file = File.createTempFile("retry", ".pdf")
+        val dispatcher = FrameDispatcher()
+        val original = "aurora   orbit"
+        var selected = ""
+        val scene = ImageComposeScene(width = 320, height = 760, density = Density(1f, 1.5f),
+            coroutineContext = dispatcher) {
+            MaterialTheme {
+                DocumentSearch(file, original, {}) { page, term -> selected = "${page.path}/$term" }
+            }
+        }
+        try {
+            DocumentsTest().pdf(file, listOf("Aurora over Norway", "Earth in orbit"))
+            with(ReaderControls(scene, dispatcher::drain)) {
+                click("Find “aurora”")
+                await("Page 1")
+                val alternate = await("Find “orbit”")
+                assertTrue(alternate.boundsInRoot.width >= alternate.size.width - 1f)
+                click("Find “orbit”")
+                await("Page 2")
+                click("Restore phrase")
+                await("Find “aurora”")
+                assertEquals(original, await("input").config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+                click("Find “orbit”")
+                await("1 match")
+                click("Page 2")
+                assertEquals("2/orbit", selected)
+            }
+        } finally {
+            scene.close()
+            file.delete()
+        }
+    }
+
     @Test fun findPastThirtyAndReplaceResultsWhenQueryChanges() {
         val file = File.createTempFile("find", ".pdf")
         val dispatcher = FrameDispatcher()
