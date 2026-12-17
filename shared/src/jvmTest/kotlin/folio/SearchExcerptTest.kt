@@ -24,6 +24,21 @@ class SearchExcerptTest {
         assertTrue(searchExcerpt("sunflower", "flower moon").spanStyles.isEmpty())
     }
 
+    @Test fun unspacedTermsMatchInsideSentencesAndMergeOverlaps() {
+        fun marked(body: String, query: String) = searchExcerpt(body, query).let { result ->
+            result.spanStyles.map { result.text.substring(it.start, it.end) }
+        }
+        assertEquals(listOf("東京都", "気候"), marked("昔の東京都の気候です", "東京 京都 気候"))
+        assertEquals(listOf("𠀀山", "海"), marked("前𠀀山和海洋", "海 𠀀山"))
+        assertEquals(listOf("ไทย", "ภาษา"), marked("ประเทศไทยมีภาษา", "ภาษา ไทย"))
+        assertEquals(listOf("Mars"), marked("sunflower火星Marsupial", "flower Mars"))
+        val terms = mutableListOf<String>()
+        PassageMatcher(setOf("Mars", "ภาษา", "ไทย")).scan("Marsupialประเทศไทยมีภาษา") { word, _, _ ->
+            terms.add(word)
+        }
+        assertEquals(listOf("ไทย", "ภาษา"), terms)
+    }
+
     @Test fun unicodeAndMissingMatches() {
         val preview = searchExcerpt("海".repeat(45) + "🌙" + "星".repeat(15) + "天文学", "天文学")
         assertFalse(preview.text[2].isLowSurrogate())

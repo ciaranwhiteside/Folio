@@ -9,6 +9,44 @@ import androidx.compose.ui.text.buildAnnotatedString
 private val excerptWords = Regex("""[\p{L}\p{M}\p{N}]+""")
 private val excerptSpaces = Regex("""[\s\p{Z}]+""")
 
+// Share term boundaries between search results and the reader's nearby-term search.
+// High surrogates D840–D88F cover supplementary Han extensions in planes 2 and 3.
+private fun String.unspacedAt(index: Int): Boolean {
+    val c = getOrNull(index) ?: return false
+    return when (c) {
+        in '一'..'鿿', in '㐀'..'䶿', in 'ぁ'..'ヿ', in '豈'..'﫿',
+        in '\u0E00'..'\u0EFF', in '\u1000'..'\u109F', in '\u1780'..'\u17FF' -> true
+        in '\uD840'..'\uD88F' -> getOrNull(index + 1)?.isLowSurrogate() == true
+        else -> false
+    }
+}
+
+private fun String.unspacedBoundary(at: Int): Boolean {
+    val prior = if (at >= 2 && this[at - 1].isLowSurrogate()) at - 2 else at - 1
+    return unspacedAt(at) || unspacedAt(prior)
+}
+
+class PassageMatcher(terms: Set<String>, private val allowPrefixes: Boolean = false) {
+    private val byInitial = terms.filter { it.isNotEmpty() }.groupBy { it.first().lowercaseChar() }
+
+    fun scan(text: String, check: () -> Unit = {}, hit: (String, Int, Int) -> Unit) {
+        for (token in excerptWords.findAll(text)) {
+            check()
+            for (at in token.range) {
+                if (at % 1024 == 0) check()
+                val options = byInitial[text[at].lowercaseChar()] ?: continue
+                if (at != token.range.first && !text.unspacedBoundary(at)) continue
+                for (word in options) {
+                    val end = at + word.length
+                    if (end > token.range.last + 1 || !text.regionMatches(at, word, 0, word.length, true)) continue
+                    if (!allowPrefixes && end <= token.range.last && !text.unspacedBoundary(end)) continue
+                    hit(word, at, end)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun rememberSearchExcerpt(raw: String, query: String, before: Int = 16): AnnotatedString {
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -25,12 +63,15 @@ fun searchExcerpt(raw: String, query: String, before: Int = 16): AnnotatedString
     val exact = text.indexOf(phrase, ignoreCase = true)
     val words = if (exact >= 0) emptyList() else
         excerptWords.findAll(phrase.take(512)).take(12).map { it.value }.toList()
-    val ranges = if (words.isEmpty()) emptyList() else
-        excerptWords.findAll(text).mapNotNull { token ->
-            val length = words.filter { token.value.startsWith(it, ignoreCase = true) }
-                .maxOfOrNull { it.length } ?: return@mapNotNull null
-            token.range.first until token.range.first + length
-        }.toList()
+    val ranges = mutableListOf<IntRange>()
+    if (words.isNotEmpty()) {
+        PassageMatcher(words.toSet(), allowPrefixes = true).scan(text) { _, start, end ->
+            val last = ranges.lastOrNull()
+            if (last != null && start <= last.last) {
+                if (end > last.last + 1) ranges[ranges.lastIndex] = last.first until end
+            } else ranges.add(start until end)
+        }
+    }
     val match = if (exact >= 0) exact else ranges.firstOrNull()?.first ?: return AnnotatedString(text)
     // Prefer a word boundary. For unspaced scripts avoid splitting a surrogate pair.
     var start = (match - before.coerceAtLeast(0)).coerceAtLeast(0)

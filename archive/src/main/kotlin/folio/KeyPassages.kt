@@ -136,41 +136,6 @@ internal data class PassageResults(val rows: List<Passage>, val limited: Boolean
 private val passageWord = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}]*""")
 
 // A script transition can separate words without whitespace (for example 海洋CO2濃度).
-// Match contiguous Han and kana terms literally, including overlapping search terms.
-private fun compactAt(text: String, index: Int): Boolean {
-    val c = text.getOrNull(index) ?: return false
-    return c.compactScript() || (c.isHighSurrogate() && Character.isIdeographic(text.codePointAt(index)))
-}
-
-private fun compactBefore(text: String, index: Int) =
-    index > 0 && (text[index - 1].compactScript() ||
-        (text[index - 1].isLowSurrogate() && Character.isIdeographic(text.codePointBefore(index))))
-
-internal class PassageMatcher(terms: Set<String>) {
-    private val byInitial = terms.groupBy { it.first().lowercaseChar() }
-
-    fun scan(
-        text: String,
-        check: () -> Unit = {},
-        hit: (String, Int, Int) -> Unit,
-    ) {
-        for (token in passageWord.findAll(text)) {
-            check()
-            for (at in token.range) {
-                if (at % 1024 == 0) check()
-                val options = byInitial[text[at].lowercaseChar()] ?: continue
-                if (at != token.range.first && !compactAt(text, at) && !compactBefore(text, at)) continue
-                for (word in options) {
-                    val end = at + word.length
-                    if (end > token.range.last + 1 || !text.regionMatches(at, word, 0, word.length, true)) continue
-                    if (end <= token.range.last && !compactAt(text, end) && !compactBefore(text, end)) continue
-                    hit(word, at, end)
-                }
-            }
-        }
-    }
-}
-
 private suspend fun closestWords(text: String, terms: Set<String>, matcher: PassageMatcher): IntRange? {
     if (terms.isEmpty()) return null
     val context = currentCoroutineContext()
