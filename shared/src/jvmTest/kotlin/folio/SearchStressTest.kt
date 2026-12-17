@@ -7,6 +7,48 @@ import kotlinx.coroutines.flow.*
 
 class SearchStressTest {
     @Test
+    fun fairRankingKeepsCountsBeyondDisplayLimit() = runBlocking {
+        val books = List(5) { Book("$it", "Book $it", "") }
+        val first = CompletableDeferred<Unit>()
+        val last =
+            searchProgressively(books, "Moon", 6) { book, q, early ->
+                    if (book.id == "0") first.await()
+                    if (book.id == "1") {
+                        early(List(12) { Page(book.id, "$it", "Moon $it") })
+                        first.complete(Unit)
+                    }
+                    if (book.id == "2") {
+                        early(listOf(Page(book.id, "early", "Moon rise")))
+                        error("Body search failed")
+                    }
+                    listOf(Page(book.id, "body", if (book.id == "4") q else "Moon phases"))
+                }
+                .last()
+        assertEquals(listOf("4", "0", "1", "2", "3", "1"), last.pages.map { it.book })
+        assertEquals("1", last.pages.last().path)
+        assertEquals(setOf("2"), last.incomplete)
+        assertEquals(mapOf("0" to 1, "1" to 13, "2" to 1, "3" to 1, "4" to 1), last.matchesByBook)
+        assertTrue(last.more)
+    }
+
+    @Test
+    fun fifthSourcePublishesWhileItsBodySearchIsStillRunning() = runBlocking {
+        val books = List(5) { Book("$it", "Book $it", "") }
+        val first =
+            withTimeout(5000) {
+                searchProgressively(books, "Ice", 5) { book, q, early ->
+                        if (book.id == "4") {
+                            early(listOf(Page(book.id, "ice", q)))
+                            awaitCancellation()
+                        }
+                        emptyList()
+                    }
+                    .first { it.pages.isNotEmpty() }
+            }
+        assertEquals("4", first.pages.single().book)
+    }
+
+    @Test
     fun typoSuggestions() = runBlocking {
         val page = Page("sky", "meteor", "Meteor showers")
         val sky = Book("sky", "Astronomy", "", listOf(page))
@@ -121,6 +163,9 @@ class SearchStressTest {
                 peak.get()
         )
         assertEquals(50000, last.scanned)
+        assertEquals(50000, last.matchesByBook.size)
+        assertEquals(50, last.matchesByBook["42000"])
+        assertEquals(120, last.pages.map { it.book }.distinct().size)
         assertEquals("needle", last.pages.first().title)
         assertEquals(120, last.pages.size)
         assertTrue(last.more)

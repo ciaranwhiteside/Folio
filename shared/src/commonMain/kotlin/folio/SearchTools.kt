@@ -41,17 +41,63 @@ fun highlight(value: String, query: String) = buildAnnotatedString {
 internal fun SourcePicker(
     books: List<Book>,
     selected: String?,
+    result: Batch?,
     close: () -> Unit,
     choose: (String?) -> Unit,
 ) {
     var term by remember { mutableStateOf("") }
-    val rows = remember(term, books) { books.filter { it.title.contains(term.trim(), true) } }
+    val matching = result?.matchesByBook.orEmpty()
+    val incomplete = result?.incomplete.orEmpty()
+    var filter by remember { mutableStateOf("") }
+    val rows =
+        remember(term, books, matching, incomplete, filter) {
+            val q = term.trim()
+            books.filter {
+                when (filter) {
+                    "hits" -> it.id in matching
+                    "failed" -> it.id in incomplete
+                    else -> true
+                } && it.title.contains(q, true)
+            }
+        }
     AlertDialog(
         close,
         title = { Text("Search in") },
         text = {
             Column {
                 SearchBox(term, { term = it }, Modifier.fillMaxWidth(), hint = "Find a collection")
+                if (matching.isNotEmpty() || incomplete.isNotEmpty()) {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            FilterChip(
+                                filter.isEmpty(),
+                                { filter = "" },
+                                { Text("All") },
+                                Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                        if (matching.isNotEmpty())
+                            item {
+                                FilterChip(
+                                    filter == "hits",
+                                    { filter = "hits" },
+                                    { Text("Matches · ${matching.size}") },
+                                    Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                        if (incomplete.isNotEmpty())
+                            item {
+                                FilterChip(
+                                    filter == "failed",
+                                    { filter = "failed" },
+                                    { Text("Incomplete · ${incomplete.size}") },
+                                    Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                    }
+                }
                 LazyColumn {
                     item { TextButton({ choose(null) }) { Text("Entire library") } }
                     if (rows.isEmpty()) item { Text("No matching collections") }
@@ -65,6 +111,24 @@ internal fun SourcePicker(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(b.title, fontWeight = FontWeight.SemiBold)
+                                val count = matching[b.id]
+                                if (count != null || b.id in incomplete) {
+                                    val summary =
+                                        when (count) {
+                                            null -> ""
+                                            1 -> "1 result"
+                                            else -> "$count results"
+                                        }
+                                    Text(
+                                        listOfNotNull(
+                                                summary.takeIf { it.isNotEmpty() },
+                                                "Incomplete".takeIf { b.id in incomplete },
+                                            )
+                                            .joinToString(" · "),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                                 Text(
                                     b.info,
                                     style = MaterialTheme.typography.bodySmall,

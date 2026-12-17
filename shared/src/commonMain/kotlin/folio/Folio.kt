@@ -1898,7 +1898,12 @@ private fun Results(
             }
         }
     if (picking)
-        SourcePicker(books, scoped?.id, { picking = false }) { id ->
+        SourcePicker(
+            books,
+            scoped?.id,
+            if (scoped == null && !browse) result else null,
+            { picking = false },
+        ) { id ->
             choose(id)
             setCollections(false)
             picking = false
@@ -1926,7 +1931,13 @@ private fun Results(
                     { picking = true },
                     {
                         Text(
-                            if (browse) "Source" else scoped?.title ?: "Source",
+                            when {
+                                browse -> "Source"
+                                scoped != null -> scoped.title
+                                result.matchesByBook.isNotEmpty() ->
+                                    "Sources · ${result.matchesByBook.size}"
+                                else -> "Source"
+                            },
                             Modifier.widthIn(max = 160.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

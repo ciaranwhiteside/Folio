@@ -105,6 +105,41 @@ class ArchiveExperienceTest {
     }
 
     @Test
+    fun sourceBeyondDisplayLimit() {
+        val library = (context.applicationContext as FolioApp).store
+        runBlocking { library.ready.await() }
+        Assume.assumeTrue(library.archives.value.isEmpty())
+        val books =
+            (1..1001).map { i ->
+                val id = "fixture-$i"
+                folio.Book(
+                    id,
+                    "Field guide $i",
+                    "Test collection",
+                    listOf(folio.Page(id, "one", "Quartz specimen $i")),
+                )
+            }
+        try {
+            library.archives.value = books
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            )
+            find(By.text("Search your library")).click()
+            find(By.clazz("android.widget.EditText")).text = "Quartz"
+            find(By.text("Sources · 1001")).click()
+            find(By.text("Matches · 1001")).click()
+            find(By.clazz("android.widget.EditText")).text = "1001"
+            find(By.text("Field guide 1001")).click()
+            find(By.text("Quartz specimen 1001"))
+            find(By.text("1 match"))
+        } finally {
+            library.archives.value =
+                library.archives.value.filterNot { it.id.startsWith("fixture-") }
+        }
+    }
+
+    @Test
     fun realGlacierArticle() {
         Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("climate") == "yes")
         context.startActivity(
@@ -113,7 +148,7 @@ class ArchiveExperienceTest {
         )
         find(By.text("Search your library")).click()
         find(By.clazz("android.widget.EditText")).text = "glacier"
-        find(By.text("Source")).click()
+        find(By.textStartsWith("Source")).click()
         find(By.text("Climate change by Wikipedia")).click()
         find(By.text("Glacier")).click()
         find(By.text("Contents")).click()
