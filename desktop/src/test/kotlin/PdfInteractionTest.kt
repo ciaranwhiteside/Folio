@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.*
 import folio.Page
+import folio.LocalDocumentLocation
 import java.io.File
 import kotlin.test.*
 
@@ -26,16 +27,21 @@ class PdfInteractionTest {
             val hit = kotlinx.coroutines.runBlocking {
                 findDocument(file, describeFile(file), "aurora").single()
             }.copy(matchText = "")
+            var bookmark: Page? = null
             val scene = ImageComposeScene(width = 600, height = 500, density = Density(1f)) {
-                MaterialTheme { Surface { PdfView(file, hit, 100, tracking = false) } }
+                CompositionLocalProvider(LocalDocumentLocation provides { bookmark = it }) {
+                    MaterialTheme { Surface { PdfView(file, hit, 100, tracking = false) } }
+                }
             }
             try {
                 with(ReaderControls(scene)) {
                     await("1 of 2")
                     await("2 / 3")
+                    assertEquals(Page(hit.book, "2", "Page 2"), bookmark)
                     click("Next")
                     await("Page 3  ·  Extracted text")
                     await("No match")
+                    assertEquals(Page(hit.book, "3", "Page 3"), bookmark)
                     click("Original page")
                     await("Page 3")
                 }

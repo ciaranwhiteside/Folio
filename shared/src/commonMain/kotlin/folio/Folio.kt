@@ -30,6 +30,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
+// Only the main reading pane publishes a save target. Updating it must not reopen
+// the document, push a navigation entry or persist a transient search highlight.
+val LocalDocumentLocation = staticCompositionLocalOf<((Page) -> Unit)?> { null }
+
+@Composable
+fun ReportDocumentLocation(page: Page, path: String, title: String) {
+    val publish = LocalDocumentLocation.current ?: return
+    if (!isDocumentId(page.book)) return
+    SideEffect { publish(Page(page.book, path, title)) }
+}
+
 val LocalReadingFocus = compositionLocalOf { false }
 val LocalUseSerif = compositionLocalOf { true }
 
@@ -200,6 +211,8 @@ fun Folio(
     var focus by rememberSaveable { mutableStateOf(false) }
     var firstOpen by rememberSaveable { mutableStateOf(true) }
     val page = trail.lastOrNull()
+    var location by remember(page) { mutableStateOf<Page?>(null) }
+    val reportLocation = remember(page) { { p: Page -> location = p } }
     var tabChooser by rememberSaveable { mutableStateOf(initial.showTabs) }
     var other by remember { mutableStateOf<Page?>(null) }
     var parked by
@@ -463,7 +476,7 @@ fun Folio(
             WorkspaceCommand.Open -> pick?.invoke()
             WorkspaceCommand.Back -> back()
             WorkspaceCommand.Focus -> if (page != null) focus = !focus
-            WorkspaceCommand.Save -> if (page != null) toggle(page)
+            WorkspaceCommand.Save -> if (page != null) toggle(location ?: page)
             WorkspaceCommand.Preferences -> settings = true
         }
     }
@@ -600,12 +613,12 @@ fun Folio(
                                             { settings = true },
                                         )
                                         Action(
-                                            if (note(page).isBlank()) Icons.Outlined.Edit
+                                            if (note(location ?: page).isBlank()) Icons.Outlined.Edit
                                             else Icons.Outlined.EditNote,
                                             nav("Article note"),
-                                            { editing = page },
+                                            { editing = location ?: page },
                                         )
-                                        Mark(marked(page)) { toggle(page) }
+                                        Mark(marked(location ?: page)) { toggle(location ?: page) }
                                     }
                                     query != null ->
                                         SearchBox(
@@ -690,16 +703,13 @@ fun Folio(
                                         ) {
                                             Row(Modifier.fillMaxSize()) {
                                                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                                                    ReadingPane(
-                                                        page,
-                                                        platform,
-                                                        zoom,
-                                                        night,
-                                                        design,
-                                                        serif,
-                                                        focus,
-                                                        ::open,
-                                                    )
+                                                    CompositionLocalProvider(
+                                                        LocalDocumentLocation provides reportLocation
+                                                    ) {
+                                                        ReadingPane(
+                                                            page, platform, zoom, night, design, serif, focus, ::open,
+                                                        )
+                                                    }
                                                 }
                                                 if (compare != null) {
                                                     VerticalDivider()

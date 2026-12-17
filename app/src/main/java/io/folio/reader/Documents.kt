@@ -474,6 +474,8 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoo
         pan = pageBounds?.offset(pan, scale, next) ?: Offset.Zero
         scale = next
     }
+    val pageNumber = state.settledPage + 1
+    ReportDocumentLocation(page, pageNumber.toString(), "Page $pageNumber")
     LaunchedEffect(state.settledPage) {
         positions.save(key, state.settledPage, doc.count - 1)
         scale = 1f
@@ -604,6 +606,7 @@ private fun EpubPages(
     var passage by remember(doc) { mutableStateOf(page.findPassage) }
     var searchId by remember(doc) { mutableIntStateOf(0) }
     val chapter = doc.chapters[index]
+    ReportDocumentLocation(page, chapter.first, chapter.second)
     fun select(i: Int, fragment: String? = null) {
         anchor = fragment
         passage = ""

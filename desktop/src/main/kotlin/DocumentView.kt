@@ -113,6 +113,7 @@ private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> U
         return
     }
     val index = list.indexOfFirst { it.first == page.path }.coerceAtLeast(0)
+    ReportDocumentLocation(page, list[index].first, list[index].second)
     var finding by remember { mutableStateOf(false) }
     var term by remember(page) { mutableStateOf(page.findPassage) }
     var request by remember(page) { mutableIntStateOf(0) }
@@ -182,6 +183,7 @@ internal fun PdfView(
         )
     }
     var count by remember { mutableIntStateOf(0) }
+    if (index in 0 until count) ReportDocumentLocation(page, (index + 1).toString(), "Page ${index + 1}")
     var zoom by remember { mutableFloatStateOf(1f) }
     var jump by remember { mutableStateOf(false) }
     var failed by remember(index) { mutableStateOf(false) }

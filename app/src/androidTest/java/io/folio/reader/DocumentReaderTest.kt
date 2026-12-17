@@ -200,6 +200,7 @@ class DocumentReaderTest {
             if (device.hasObject(By.pkg("com.google.android.inputmethod.latin"))) device.pressBack()
             see("First 30 per document").click()
             see("Polar skies").click()
+            device.waitForIdle()
             see("Search linked documents").click()
             see("Up to 960 matching")
             see("35 matches")
@@ -214,7 +215,32 @@ class DocumentReaderTest {
             if (pdf) see("Page 35 of 35") else see("35/35")
             see("Aurora passage 35")
             shot("deep-$format")
+            press(if (pdf) "Previous page" else "Previous chapter")
+            see("Aurora passage 34")
+            device.waitForIdle()
+            press("Save")
+            requireNotNull(device.wait(Until.findObject(By.desc("Unsave")), 5000))
+            val path = if (pdf) "34" else "34.xhtml"
+            val saved = library.read("saved").orEmpty().decode(emptyList()).single { it.book == id }
+            Assert.assertEquals(path, saved.path)
+            press(if (pdf) "Next page" else "Next chapter")
+            see("Aurora passage 35")
+            requireNotNull(device.wait(Until.findObject(By.desc("Save")), 5000))
+            open(saved)
+            if (pdf) {
+                see("Page 34 of 35")
+                see("Text view").click()
+            }
+            see("Aurora passage 34")
+            press("Article note")
+            see(if (pdf) "Page 34" else "Chapter 34")
+            see("Cancel").click()
+            press("Unsave")
+            requireNotNull(device.wait(Until.findObject(By.desc("Save")), 5000))
         } finally {
+            val remaining = library.read("saved").orEmpty().decode(emptyList())
+            if (remaining.any { it.book == id })
+                library.write("saved", remaining.filterNot { it.book == id }.encode())
             library.archives.value = previous
             prefs.edit().remove(id).commit()
             file.delete()
