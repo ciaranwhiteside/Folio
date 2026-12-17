@@ -211,8 +211,9 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var start by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
     var next by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
-    var books by remember(term, lang, browse, offline, source) { mutableStateOf(emptyList<Listing>()) }
-    var loading by remember(term, lang, browse, offline, source) { mutableStateOf(true) }
+    var books by remember(term, lang, browse, offline) { mutableStateOf(emptyList<Listing>()) }
+    var matches by remember(term, lang, offline, copy) { mutableStateOf<OfflineMatches?>(null) }
+    var loading by remember(term, lang, browse, offline) { mutableStateOf(true) }
     var cached by remember(term, lang, browse, offline) { mutableStateOf(false) }
     var repeated by remember(term, lang, browse, offline) { mutableStateOf(false) }
     var more by remember(term, lang, browse, offline) { mutableStateOf(false) }
@@ -227,7 +228,6 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         offline,
         if (offline) copy else null,
         offline && ready,
-        source,
     ) {
         pageError = false
         loading = true
@@ -235,10 +235,9 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             if (!ready) return@LaunchedEffect
             val saved = copy
             pageError = saved == null
-            books =
-                withContext(Dispatchers.Default) {
-                    saved?.items.orEmpty().localCatalogSearch(term, lang, source) { ensureActive() }
-                }
+            matches = withContext(Dispatchers.Default) {
+                OfflineMatches(saved?.items.orEmpty(), term, lang) { ensureActive() }
+            }
             loading = false
             return@LaunchedEffect
         }
@@ -317,7 +316,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             if (isActive) scanning = false
         }
     }
-    val loadedBooks = books
+    val loadedBooks = if (offline) matches?.get(source).orEmpty() else books
     val snapshot = if (scopeSource.isEmpty() && browseKey.isEmpty()) loadedBooks
     else catalogWork(loadedBooks.size, loadedBooks, scopeSource, browseKey) { check ->
         if (scopeSource.isNotEmpty()) loadedBooks.localCatalogSearch("", "", scopeSource, check)
@@ -386,7 +385,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 }
         }
         if (offline) {
-            OfflineSources(copy, lang, category, criteria, { category = it }, { managing = true })
+            OfflineSources(copy, matches, lang, category, criteria, { category = it }, { managing = true })
         } else if (showSources) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ pickingSource = true }, Modifier.weight(1f).heightIn(min = 48.dp)) {
@@ -584,7 +583,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     )
                 CatalogSummary(
                     if (!browse) ui.catalog("Results") else if (offline) ui.catalog(sourceName(source)) else ui.catalog(topic.label),
-                    if (browseKey.isEmpty()) books.size else scoped.size,
+                    if (browseKey.isEmpty()) loadedBooks.size else scoped.size,
                     selection?.count ?: -1,
                     filters.active || updatesOnly || scopeSource.isNotEmpty(),
                 ) {
@@ -650,7 +649,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                 "No ${sourceName(scopeSource)} matches on these pages"
                             else if (categoryMiss) "No ${ui.catalog(topic.label)} editions on these pages"
                             else if (books.isEmpty() && more) "No downloadable editions on these pages"
-                            else if (books.isEmpty()) ui.catalog("No collections found")
+                            else if (loadedBooks.isEmpty()) ui.catalog("No collections found")
                             else if (more) ui.catalog("No matches in loaded editions") else ui.catalog("No editions match these filters"),
                             style = MaterialTheme.typography.titleLarge,
                         )

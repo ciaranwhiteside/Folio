@@ -64,6 +64,7 @@ internal fun sourceName(key: String) =
 @Composable
 internal fun OfflineSources(
     copy: CatalogCopy?,
+    matches: OfflineMatches?,
     lang: String,
     current: String,
     criteria: SourceCriteria,
@@ -99,8 +100,26 @@ internal fun OfflineSources(
             }
         }
     }
-    if (!open || copy == null) return
-    SourceDialog(copy.items, lang, current, false, criteria, { open = false }, choose)
+    if (!open || copy == null || matches == null) return
+    SourceDialog(matches.all, lang, current, false, criteria.copy(term = ""), { open = false }, choose)
+}
+
+// Keep one query's result and its source buckets. Switching sources never scans
+// the catalog again, and clearing the source restores the original result order.
+internal class OfflineMatches(
+    items: List<Listing>, term: String, language: String, check: () -> Unit = {},
+) {
+    val all = items.localCatalogSearch(term, language, "", check)
+    private val sources = mutableMapOf<String, MutableList<Listing>>()
+
+    init {
+        all.forEachIndexed { index, item ->
+            if (index % 128 == 0) check()
+            sources.getOrPut(item.sourceKey()) { mutableListOf() }.add(item)
+        }
+    }
+
+    operator fun get(key: String): List<Listing> = if (key.isEmpty()) all else sources[key].orEmpty()
 }
 
 internal data class SourceCriteria(

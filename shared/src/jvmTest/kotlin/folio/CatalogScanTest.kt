@@ -4,6 +4,35 @@ import kotlinx.coroutines.*
 import kotlin.test.*
 
 class CatalogScanTest {
+    @Test fun repeatedSourceSwitchesReuseTheSameKeywordResults() {
+        var reads = 0
+        val catalog = object : AbstractList<Listing>() {
+            override val size = 100_000
+            override fun get(index: Int): Listing {
+                reads++
+                val source = if (index % 2 == 0) "ted" else "wikivoyage"
+                val language = if (index % 5 == 0) "fra" else "eng"
+                return Listing(if (index % 3 == 0) "Ocean" else "Sky",
+                    "https://example.org/zim/$source/$index.zim", 123, "", language = language)
+            }
+        }
+        val matches = OfflineMatches(catalog, "Ocean", "eng")
+        val afterSearch = reads
+        assertEquals(100_000, afterSearch)
+        val talks = matches["ted"]
+        val travel = matches["wikivoyage"]
+        assertEquals(matches.all.size, talks.size + travel.size)
+        assertTrue(talks.isNotEmpty() && travel.isNotEmpty())
+        repeat(1000) {
+            assertSame(talks, matches["ted"])
+            assertSame(travel, matches["wikivoyage"])
+            assertSame(matches.all, matches[""])
+            assertTrue(matches["maps"].isEmpty())
+        }
+        assertEquals(afterSearch, reads)
+        assertFailsWith<CancellationException> { OfflineMatches(catalog, "", "") { throw CancellationException() } }
+    }
+
     @Test fun sourceCountsRespectQueryLanguageAndEditionFilters() {
         val hit = Listing("Ocean", "https://example.org/zim/ted/ocean.zim", 12, "",
             language = "eng", pictures = true)
