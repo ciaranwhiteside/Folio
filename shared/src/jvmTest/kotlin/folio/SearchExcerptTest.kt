@@ -68,6 +68,11 @@ class SearchExcerptTest {
         assertEquals("sea and ice", find("ice " + "far ".repeat(50) + "sea and ice"))
         assertEquals("星の海", find("夜の星の海へ", "海 星"))
         assertEquals("", find("sea … ice"))
+        for (decoy in listOf("sea … ice", "sea... ice", "seal iceberg")) {
+            val text = decoy + " far".repeat(40) + " sea under the ice"
+            assertEquals("sea under the ice", find(text))
+            assertEquals("… sea under the ice", searchExcerpt(text, "ice sea", 0).text)
+        }
         assertEquals("", find("sea... ice"))
         assertEquals("", find("seaside and ice"))
         assertEquals("", find("sea alone"))

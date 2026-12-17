@@ -85,6 +85,33 @@ private fun excerptCluster(text: String, words: List<String>, ranges: MutableLis
             } else ranges.add(start until end)
         }
     }
+    // A tighter prefix hit or a break between index fragments can hide a
+    // continuous passage that Find can actually open.
+    if (words.size > 1 && coverage == words.size) {
+        val passage = continuousPassage(text, words)
+        if (passage != null) return passage
+    }
+    return best
+}
+
+private fun continuousPassage(text: String, words: List<String>): IntRange? {
+    val recent = mutableMapOf<String, Int>()
+    var best: IntRange? = null
+    var width = Int.MAX_VALUE
+    PassageMatcher(words.toSet()).scan(text) { word, start, _ ->
+        recent[word] = start
+        if (recent.size == words.size) {
+            val first = recent.values.min()
+            val end = recent.maxOf { it.value + it.key.length }
+            if (end - first <= 100 && start - first < width) {
+                val candidate = text.substring(first, end)
+                if ('…' !in candidate && "..." !in candidate) {
+                    best = first until end
+                    width = start - first
+                }
+            }
+        }
+    }
     return best
 }
 
@@ -100,16 +127,7 @@ internal fun excerptPassage(raw: String, term: String): String {
     }
     val words = excerptWords.findAll(phrase).map { it.value }.distinctBy { it.lowercase() }.take(13).toList()
     if (words.size !in 2..12) return ""
-    val span = excerptCluster(text, words) ?: return ""
-    if (span.last - span.first >= 100) return ""
-    val literal = text.substring(span)
-    if ('…' in literal || "..." in literal) return ""
-    // Reject prefix-only and missing terms. The index can match both.
-    val found = mutableSetOf<String>()
-    PassageMatcher(words.toSet()).scan(text) { word, start, end ->
-        if (start >= span.first && end <= span.last + 1) found.add(word)
-    }
-    return if (found.size == words.size) literal else ""
+    return continuousPassage(text, words)?.let { text.substring(it) }.orEmpty()
 }
 
 // Leave the underlying hit intact for Find. An index may match separate words
