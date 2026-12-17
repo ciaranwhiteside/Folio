@@ -2,7 +2,7 @@
 
 ## Android UI checks
 
-The android-ui job uses a fresh API 36 Pixel 5 emulator. It runs Explore filter recovery at 200% text, then EPUB and PDF search at 160%. Each test runs offline in its own instrumentation invocation. The Folio-android-ui artifact contains raw test status and the emulator log.
+The android job uses a fresh API 36 Pixel 5 emulator. It runs Explore filter recovery at 200% text, then EPUB and PDF search at 160%. Each test runs offline in its own instrumentation invocation. Before uploading a preview, the job runs `tools/test-optimized-preview.ps1` on the same emulator. It checks the signature and ZIP alignment, installs the optimized APK over debug, compares the installed SHA-256 and waits for the library search control. The Folio-android-ui artifact contains the emulator log, raw test status, launch report and verified digest. This same-version smoke test complements the separate previous-version upgrade check.
 
 For a local run, assemble debug and debugAndroidTest, boot a fresh API 36 emulator named FolioQA followed by digits and run `./tools/test-android-ui.ps1 -Serial $Serial`. The script disables networking, changes font scale and leaves both packages installed. Dispose of the test emulator afterward.
 

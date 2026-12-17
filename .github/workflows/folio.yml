@@ -42,9 +42,9 @@ jobs:
         with:
           name: Folio-${{ matrix.os }}
           path: Folio.tgz
-  android-ui:
+  android:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -55,7 +55,7 @@ jobs:
       - name: Build Android app and UI tests
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0" "ndk;28.2.13676358" "emulator" "system-images;android-36;google_apis;x86_64"
-          bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+          bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintRelease :app:assemblePreview :app:nativeInventory
       - name: Run offline reader and Explore checks on Android 16
         run: |
           set -euo pipefail
@@ -74,23 +74,12 @@ jobs:
             sleep 2
           done
           pwsh -NoProfile -File tools/test-android-ui.ps1 -Serial emulator-5586
+          pwsh -NoProfile -File tools/test-optimized-preview.ps1 -Serial emulator-5586
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Folio-android-ui
           path: build/android-ui/
-  android:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Install Android release toolchain
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0" "ndk;28.2.13676358"'
-      - run: bash gradlew :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintRelease :app:assemblePreview :app:nativeInventory
       - name: Verify APK and bundle native libraries
         shell: pwsh
         run: |
@@ -107,4 +96,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Folio-android-preview
-          path: app/build/outputs/apk/preview/*.apk
+          if-no-files-found: error
+          path: app/build/outputs/apk/preview/app-preview.apk
