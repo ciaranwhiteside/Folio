@@ -32,7 +32,7 @@ class TransferRestartTest {
                     assertTrue(queue.tasks.value.isEmpty())
                     assertTrue(prefs.all.isEmpty())
                     if (phase == "empty") return@withTimeout
-                    queue.enqueue(Listing("Restart", url, 100, ""), false)
+                    queue.enqueue(Listing("Restart", url, 50_000_000, ""), false)
                 }
                 val task = queue.tasks.value.single()
                 val id = task.id
@@ -44,8 +44,8 @@ class TransferRestartTest {
                         queue.pause(id)
                         queue.tasks.first { it.single().paused }
                     }
-                    "explore" -> {
-                        check(task.paused && !task.unmetered)
+                    "explore", "retry" -> {
+                        check(task.paused && task.removing == (phase == "retry"))
                         check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
                         val file = context.filesDir.resolve("catalog-v1.json")
                         check(!file.exists() && library.read("offline-catalog") == null)
@@ -61,8 +61,8 @@ class TransferRestartTest {
                             control(label).click()
                         }
                         try {
-                            val mini = Listing("Restart", url, 100, "", "mini", "eng")
-                            val full = mini.copy(url = "https://example.invalid/folio-restart_maxi.zim",
+                            val mini = Listing("Restart", "https://example.invalid/folio-restart_mini.zim", 100, "", "mini", "eng")
+                            val full = mini.copy(url = url,
                                 bytes = 50_000_000, flavour = "maxi")
                             file.writeText(folio.snapshotJson(listOf(mini, full)))
                             library.write("offline-catalog", "yes")
@@ -71,17 +71,33 @@ class TransferRestartTest {
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
                             control("Offline catalog ·")
                             device.waitForIdle()
-                            if (!device.hasObject(By.textContains("In downloads"))) {
+                            if (!device.hasObject(By.textContains("From 100 B"))) {
                                 val x = device.displayWidth / 2
                                 device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight / 3, 36)
                             }
-                            tap("In downloads")
+                            control(if (task.removing) "Removal interrupted" else "In downloads")
+                            tap("From 100 B")
                             control("Choose an edition")
+                            if (task.removing) {
+                                check(!task.canChangeNetwork)
+                                val blocker = java.io.File(queue.stage(id).part.path + ".validator")
+                                val sentinel = blocker.resolve("keep")
+                                control("Retry removal")
+                                device.waitForIdle()
+                                device.takeScreenshot(context.cacheDir.resolve("retry-picker.png"))
+                                assertFalse(device.hasObject(By.text("Resume")))
+                                check(sentinel.readText() == "untouched" && sentinel.delete() && blocker.delete())
+                                tap("Retry removal")
+                                queue.tasks.first { it.isEmpty() }
+                                assertTrue(prefs.all.isEmpty())
+                                control("free after download")
+                                return@withTimeout
+                            }
                             control("Resume")
-                            tap("Full · 50.0 MB")
+                            tap("Mini · 100 B")
                             control("free after download")
                             assertFalse(device.hasObject(By.text("Resume")))
-                            tap("Mini · 100 B")
+                            tap("Full · 50.0 MB")
                             tap("May use mobile data when resumed")
                             queue.tasks.first { it.single().unmetered }
                             tap("Resume")
@@ -182,28 +198,19 @@ class TransferRestartTest {
                         assertTrue(queue.tasks.value.single().status, restored)
                         assertTrue(queue.tasks.value.single().unmetered)
                     }
-                    "blocked", "retry" -> {
+                    "blocked" -> {
                         check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
                         val part = queue.stage(id).part
                         val blocker = java.io.File(part.path + ".validator")
                         val sentinel = blocker.resolve("keep")
-                        if (phase == "blocked") {
-                            check(!task.paused && !part.exists() && blocker.mkdirs())
-                            sentinel.writeText("untouched")
-                            part.writeText("partial")
-                            queue.cancel(id)
-                            queue.tasks.first { it.single().let { item -> item.removing && item.paused } }
-                            assertFalse(part.exists())
-                            assertTrue(Ticket.decode(id, prefs.getString(id, null)!!).removing)
-                            assertEquals("untouched", sentinel.readText())
-                        } else {
-                            check(task.paused && task.removing && !task.canChangeNetwork)
-                            check(sentinel.readText() == "untouched" && sentinel.delete() && blocker.delete())
-                            queue.resume(id)
-                            queue.cancel(id)
-                            queue.tasks.first { it.isEmpty() }
-                            assertTrue(prefs.all.isEmpty())
-                        }
+                        check(!task.paused && !part.exists() && blocker.mkdirs())
+                        sentinel.writeText("untouched")
+                        part.writeText("partial")
+                        queue.cancel(id)
+                        queue.tasks.first { it.single().let { item -> item.removing && item.paused } }
+                        assertFalse(part.exists())
+                        assertTrue(Ticket.decode(id, prefs.getString(id, null)!!).removing)
+                        assertEquals("untouched", sentinel.readText())
                     }
                     "cancel" -> {
                         assertTrue(!task.paused && task.unmetered)

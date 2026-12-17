@@ -282,6 +282,22 @@ internal fun TransferCard(t: Transfer, queue: Transfers, remove: (() -> Unit)? =
                     )
                 }
             }
+            if (t.removing) {
+                Text(
+                    if (t.paused) t.status else "Removing temporary files…",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (t.paused) colors.error else colors.onSurface,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                if (t.paused) {
+                    Text(
+                        "Retry to finish clearing temporary files. Your library stays unchanged.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Button({ queue.cancel(t.id) }) { Text("Retry removal") }
+                }
+                return@Column
+            }
             val detail = editionDetails(t.label)
             val subtitle =
                 listOf(
@@ -344,9 +360,7 @@ internal fun TransferCard(t: Transfer, queue: Transfers, remove: (() -> Unit)? =
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
             }
-            if (t.removing) {
-                if (t.paused) Button({ queue.cancel(t.id) }) { Text("Retry removal") }
-            } else FlowRow(
+            FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 itemVerticalAlignment = Alignment.CenterVertically,
