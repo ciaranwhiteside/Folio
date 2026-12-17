@@ -142,7 +142,7 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
                 if (src != null) {
                     val bitmap by
                         produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, src) {
-                            value = articleImage(file, src)
+                            value = articleImage(file, src, 1600)
                         }
                     bitmap?.let { image ->
                         Image(image, block.text.ifBlank { block.caption.ifBlank { "Article image" } },

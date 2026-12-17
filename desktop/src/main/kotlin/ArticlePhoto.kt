@@ -4,6 +4,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import androidx.compose.material.icons.Icons
@@ -12,14 +15,16 @@ import kotlinx.coroutines.*
 import java.io.File
 import folio.*
 
-internal suspend fun articleImage(file: File, src: String, small: Boolean = false): ImageBitmap? =
-    withContext(Dispatchers.IO) {
+private val imageDispatcher = Dispatchers.IO.limitedParallelism(2)
+
+internal suspend fun articleImage(file: File, src: String, maxEdge: Int = Int.MAX_VALUE): ImageBitmap? =
+    withContext(imageDispatcher) {
         try {
             val bytes = file.source { it.resource(src).second }
             org.jetbrains.skia.Image.makeFromEncoded(bytes).use { image ->
                 require(image.width.toLong() * image.height <= 16_000_000)
-                val factor = 320f / maxOf(image.width, image.height)
-                if (!small || factor >= 1f) image.toComposeImageBitmap()
+                val factor = maxEdge.toFloat() / maxOf(image.width, image.height)
+                if (factor >= 1f) image.toComposeImageBitmap()
                 else {
                     val w = (image.width * factor).toInt().coerceAtLeast(1)
                     val h = (image.height * factor).toInt().coerceAtLeast(1)
@@ -46,12 +51,30 @@ internal fun ArticlePhoto(file: File, pictures: List<ArticleBlock>, index: Int, 
                 loading = false
             }
             var scale by remember { mutableFloatStateOf(1f) }
-            Surface(Modifier.fillMaxSize(), color = Color(0xff091b19), contentColor = Color.White) {
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(index) { focus.requestFocus() }
+            val shortcuts = Modifier.fillMaxSize().focusRequester(focus).onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown || event.isCtrlPressed ||
+                    event.isMetaPressed || event.isAltPressed) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.DirectionLeft, Key.PageUp -> if (index > 0) select(index - 1)
+                    Key.DirectionRight, Key.PageDown -> if (index < pictures.lastIndex) select(index + 1)
+                    Key.MoveHome -> select(0)
+                    Key.MoveEnd -> select(pictures.lastIndex)
+                    Key.Equals, Key.Plus, Key.NumPadAdd -> scale = (scale + .5f).coerceAtMost(5f)
+                    Key.Minus, Key.NumPadSubtract -> scale = (scale - .5f).coerceAtLeast(1f)
+                    Key.Zero, Key.NumPad0 -> scale = 1f
+                    Key.Escape -> close()
+                    else -> return@onPreviewKeyEvent false
+                }
+                true
+            }.focusable()
+            Surface(shortcuts, color = Color(0xff091b19), contentColor = Color.White) {
                 Column(Modifier.fillMaxSize().padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton({ select(index - 1) }, enabled = index > 0) { Icon(Icons.Outlined.ChevronLeft, "Previous image") }
                         Text("Image ${index + 1} of ${pictures.size}", Modifier.weight(1f))
-                        GalleryButton(captions, index, select) { articleImage(file, pictures[it].image!!, true) }
+                        GalleryButton(captions, index, select) { articleImage(file, pictures[it].image!!, 320) }
                         IconButton({ select(index + 1) }, enabled = index < pictures.lastIndex) { Icon(Icons.Outlined.ChevronRight, "Next image") }
                     }
                     BoxWithConstraints(
