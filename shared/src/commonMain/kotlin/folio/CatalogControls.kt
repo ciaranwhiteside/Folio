@@ -64,8 +64,14 @@ internal fun CatalogControls(
     val c = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        val stacked = maxWidth < 298.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            maxItemsInEachRow = if (stacked) 1 else 2,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Row(
                 Modifier.weight(1f)
                     .clip(CircleShape)
@@ -89,9 +95,10 @@ internal fun CatalogControls(
                 )
                 Icon(Icons.Outlined.ArrowDropDown, null, tint = c.primary)
             }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.weight(1f), contentAlignment = if (stacked) Alignment.CenterStart else Alignment.CenterEnd) {
                 Row(
-                    Modifier.clip(CircleShape)
+                    Modifier.then(if (stacked) Modifier.fillMaxWidth() else Modifier)
+                        .clip(CircleShape)
                         .clickable(role = Role.Button, onClickLabel = "Sort collections") {
                             focus.clearFocus()
                             menu = true
@@ -123,16 +130,11 @@ internal fun CatalogControls(
                     }
                 }
             }
-        }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Option("Under 1 GB", small, Modifier.weight(1f).fillMaxHeight()) {
+            Option("Under 1 GB", small, Modifier.weight(1f)) {
                 focus.clearFocus()
                 onSize(it)
             }
-            Option("With images", images, Modifier.weight(1f).fillMaxHeight()) {
+            Option("With images", images, Modifier.weight(1f)) {
                 focus.clearFocus()
                 onImages(it)
             }

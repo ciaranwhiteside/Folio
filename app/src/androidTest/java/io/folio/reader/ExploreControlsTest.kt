@@ -133,6 +133,54 @@ class ExploreControlsTest {
     }
 
     @Test
+    fun recoverEmptyFilters() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("filterRecovery") == "yes")
+        val library = (context.applicationContext as FolioApp).store
+        val file = context.filesDir.resolve("catalog-v1.json")
+        Assume.assumeTrue(!file.exists() && library.read("offline-catalog") == null)
+        fun edition(title: String, size: Long, images: Boolean) =
+            folio.Listing(title, "https://example.org/zim/test/$title.zim", size, "Test",
+                language = "eng", pictures = images)
+        fun reveal(label: String): UiObject2 {
+            repeat(5) {
+                device.waitForIdle()
+                val item = device.findObject(By.text(label))
+                if (item != null && item.visibleBounds.height() >= 16 * context.resources.displayMetrics.density)
+                    return item
+                val x = device.displayWidth / 2
+                device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight / 2, 32)
+            }
+            return find(By.text(label))
+        }
+        try {
+            file.writeText(folio.snapshotJson(listOf(
+                edition("Ocean", 1_000_000_000, true),
+                edition("Tides", 999_999_999, false),
+                edition("Waves", 0, false),
+            )))
+            library.write("offline-catalog", "yes")
+            context.startActivity(
+                Intent(context, WorkspaceActivity::class.java)
+                    .putExtra("tab", 1)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            )
+            find(By.textStartsWith("Offline catalog ·"))
+            option("Under 1 GB", false).click()
+            option("With images", false).click()
+            reveal("Images optional · 1")
+            device.takeScreenshot(context.cacheDir.resolve("alternatives.png"))
+            val relaxImages = InstrumentationRegistry.getArguments().getString("relaxImages") == "yes"
+            reveal(if (relaxImages) "Images optional · 1" else "Any size · 1").click()
+            reveal(if (relaxImages) "Tides" else "Ocean")
+            Assert.assertFalse(device.hasObject(By.text(if (relaxImages) "Ocean" else "Tides")))
+            Assert.assertFalse(device.hasObject(By.text("Waves")))
+        } finally {
+            context.getSharedPreferences("folio", 0).edit().remove("offline-catalog").commit()
+            file.delete()
+        }
+    }
+
+    @Test
     fun filtersAreIndependentlySelectable() {
         context.startActivity(
             Intent(context, WorkspaceActivity::class.java)

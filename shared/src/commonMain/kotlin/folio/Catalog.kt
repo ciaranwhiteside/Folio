@@ -126,10 +126,13 @@ internal fun Listing.editionName() =
         else -> flavour.replaceFirstChar { it.uppercase() }
     }
 
+internal fun Listing.matchesEdition(small: Boolean, images: Boolean) =
+    (!images || pictures == true) && (!small || bytes in 1..999_999_999)
+
 internal fun editions(items: List<Listing>, small: Boolean, images: Boolean = false) =
     items
         .distinctBy { it.url }
-        .filter { (!images || it.pictures == true) && (!small || it.bytes in 1..999_999_999) }
+        .filter { it.matchesEdition(small, images) }
         .groupBy { Triple(it.collectionKey(), it.language, it.date) }
         .values
         .map { variants -> variants.sortedBy { if (it.bytes > 0) it.bytes else Long.MAX_VALUE } }

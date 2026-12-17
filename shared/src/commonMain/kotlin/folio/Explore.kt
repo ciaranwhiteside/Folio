@@ -182,6 +182,19 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val visible = if (updatesOnly) updates else books
     val groups =
         remember(visible, small, images, order) { editions(visible, small, images).ordered(order) }
+    val alternatives = remember(term, lang, browse, offline, books, visible, small, images, updatesOnly, groups.isEmpty()) {
+        buildList {
+            if (groups.isNotEmpty()) return@buildList
+            fun offer(label: String, count: Int, apply: () -> Unit) {
+                if (count > 0) add(label + " · " + count to apply)
+            }
+            if (small) offer("Any size", visible.count { it.matchesEdition(false, images) }) { small = false }
+            if (images) offer("Images optional", visible.count { it.matchesEdition(small, false) }) { images = false }
+            if (updatesOnly) offer("Include other editions", books.count { it.matchesEdition(small, images) }) {
+                updatesOnly = false
+            }
+        }
+    }
     Column {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -212,9 +225,21 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             if (browse && !offline)
                 item {
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                        val roomy =
-                            maxWidth >= 380.dp &&
-                                androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.05f
+                        val density = androidx.compose.ui.platform.LocalDensity.current
+                        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                        val style = MaterialTheme.typography.labelMedium
+                        val tileSize = if (maxWidth < 440.dp) 54.dp else 62.dp
+                        val required = remember(measurer, style, density, tileSize) {
+                            with(density) {
+                                18.dp.roundToPx() + topics.sumOf { topic ->
+                                    maxOf(tileSize.roundToPx(), measurer.measure(
+                                        topic.label, style.copy(fontWeight = FontWeight.Bold),
+                                        softWrap = false,
+                                    ).size.width)
+                                }
+                            }
+                        }
+                        val roomy = density.fontScale <= 1.05f && constraints.maxWidth >= required
                         if (!roomy) CompactTopics(topicIndex) { topicIndex = it }
                         else
                             Row(
@@ -227,13 +252,13 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                     val chosen = topicIndex == i
                                     val tile = RoundedCornerShape(19.dp)
                                     Column(
-                                        Modifier.widthIn(min = 62.dp)
+                                        Modifier.widthIn(min = tileSize)
                                             .clip(RoundedCornerShape(14.dp))
                                             .selectable(chosen, role = Role.Tab) { topicIndex = i },
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
                                         Box(
-                                            Modifier.size(62.dp)
+                                            Modifier.size(tileSize)
                                                 .selectionMotion(chosen)
                                                 .then(
                                                     if (chosen)
@@ -267,7 +292,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                             color =
                                                 if (chosen) palette.primary
                                                 else palette.onSurfaceVariant,
-                                            modifier = Modifier.padding(top = 4.dp),
+                                            modifier = Modifier.padding(top = 4.dp, bottom = 9.dp),
                                         )
                                     }
                                 }
@@ -353,13 +378,26 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         )
                         Text(
                             when {
-                                more ->
-                                    "More editions are available. Load the next page or clear filters."
+                                alternatives.isNotEmpty() -> "Change one filter to see matching editions."
+                                more -> "More editions are available. Load the next page or clear filters."
                                 small || images -> "Try removing a filter or changing the language."
                                 else -> "Try another search or language."
                             },
                             color = palette.onSurfaceVariant,
                         )
+                        FlowRow(
+                            modifier = Modifier.padding(top = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            for ((label, apply) in alternatives) {
+                                OutlinedButton(apply, Modifier.heightIn(min = 48.dp)) { Text(label) }
+                            }
+                            if (source.isNotEmpty())
+                                TextButton({ category = "" }) { Text("Search all sources") }
+                            if (lang.isNotEmpty())
+                                TextButton({ languages = true }) { Text("Change language") }
+                        }
                     }
             }
             itemsIndexed(groups, key = { _, group -> group.first().url }) { index, group ->
