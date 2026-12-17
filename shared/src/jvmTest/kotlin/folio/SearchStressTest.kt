@@ -6,6 +6,30 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class SearchStressTest {
+    @Test fun enrichPublishedTitlesAndPreserveExcerptsAcrossRetries() = runBlocking {
+        val books = List(2) { Book("$it", "Volume $it", "") }
+        val title = Page("0", "shared", "River")
+        val excerpt = title.copy(matchText = "The river runs north")
+        val batches = searchProgressively(books, "River", 2) { book, _, early ->
+            if (book.id == "1") error("unavailable")
+            early(listOf(title))
+            early(listOf(title))
+            listOf(excerpt.copy(title = "Redirect"), Page("0", "delta", "River delta"))
+        }.toList()
+        assertEquals(title, batches.first { it.pages.isNotEmpty() }.pages.first())
+        val last = batches.last()
+        assertEquals(excerpt, last.pages.first())
+        assertEquals(mapOf("0" to 2), last.matchesByBook)
+        assertFalse(last.more)
+        val other = Page("1", "shared", "River")
+        val retried = searchSources(books, "River", 2, last) { book, _, _ ->
+            assertEquals("1", book.id)
+            listOf(other)
+        }.last()
+        assertEquals(listOf(excerpt, other), retried.pages)
+        assertTrue(retried.more)
+    }
+
     @Test fun fullWindowPublishesWhenAllWorkersAreWaiting() = runBlocking {
         val books = List(40) { Book("$it", "Volume $it", "") }
         val resume = CompletableDeferred<Unit>()

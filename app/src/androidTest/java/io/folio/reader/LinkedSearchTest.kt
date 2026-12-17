@@ -38,7 +38,14 @@ class LinkedSearchTest {
                 val early = mutableListOf<Page>()
                 val more = library.searchInStages(book, "Glacier") { early.addAll(it) }
                 Assert.assertTrue(early.any { it.title == "Glacier" })
-                Assert.assertTrue(more.none { p -> early.any { it.path == p.path } })
+                val merged = folio.mergeArchiveHits(early, more)
+                Assert.assertTrue("Expected a title enriched by the full-text stage",
+                    early.any { title -> title.matchText.isEmpty() &&
+                        merged.any { it.path == title.path && it.matchText.isNotBlank() } })
+                Assert.assertEquals((early + more).map { it.path }.toSet().size, merged.size)
+                for (hit in more.filter { it.matchText.isNotBlank() }) {
+                    Assert.assertTrue(merged.single { it.path == hit.path }.matchText.isNotBlank())
+                }
                 val copied = Book("climate", "Climate copy", "Local")
                 val both = searchProgressively(
                     listOf(copied, book), "greenhouse gases", 120, library::searchInStages
@@ -52,6 +59,8 @@ class LinkedSearchTest {
                         listOf(source), "climate", LIBRARY_LIMIT, library::searchArchive
                     ).last()
                     android.util.Log.i("FolioSearch", "${source.id}: ${fast.pages.size} -> ${expanded.pages.size}, more=${expanded.more}")
+                    Assert.assertTrue(fast.pages.any { it.title.contains("climate", true) && it.matchText.isNotBlank() })
+                    Assert.assertEquals(fast.pages.size, fast.matchesByBook[source.id])
                     Assert.assertTrue(expanded.incomplete.isEmpty())
                     Assert.assertTrue(expanded.pages.size > fast.pages.size)
                     Assert.assertTrue(expanded.pages.all { it.book == source.id })

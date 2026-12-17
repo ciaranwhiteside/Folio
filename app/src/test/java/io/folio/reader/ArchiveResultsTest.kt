@@ -11,6 +11,15 @@ class ArchiveResultsTest {
     private val title = Page(book.id, "a", "Ice")
     private val body = Page(book.id, "b", "Glacier")
 
+    @Test fun libraryTitleGainsExcerptWithoutLosingRank() = runBlocking {
+        val hit = title.copy(title = "Redirect", matchText = "Ice forms")
+        val expected = listOf(title.copy(matchText = hit.matchText), body)
+        val result = staged(full = { listOf(body, hit) })
+        assertEquals(expected, result.pages)
+        assertEquals(mapOf(book.id to 2), result.matchesByBook)
+        assertEquals(expected, archiveResults(title, null, { emptyList() }, { true }, { listOf(body, hit) }))
+    }
+
     @Test fun expandedTitlesPublishBeforeBody() = runBlocking {
         val early = mutableListOf<Page>()
         val enriched = title.copy(matchText = "Ice forms")

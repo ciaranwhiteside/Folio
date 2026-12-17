@@ -226,7 +226,7 @@ interface Platform {
 
     suspend fun search(book: Book, query: String): List<Page>
 
-    // A title batch may arrive before indexed text. Return only additional hits afterwards.
+    // A title batch may arrive before indexed text. Later batches may enrich an earlier path with an excerpt.
     suspend fun searchInStages(
         book: Book,
         query: String,

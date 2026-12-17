@@ -60,19 +60,21 @@ fun searchLibrary(
 
 // A collection's first hit precedes every second hit in the same relevance tier.
 // Break ties by library order so completion timing cannot decide the final ranking.
+private class RankedHit(var page: Page)
+
 private class Lane(private val limit: Int, size: Int) {
     private val ordinals = IntArray(size)
-    private val ranked = ArrayList<Pair<Long, Page>>()
+    private val ranked = ArrayList<Pair<Long, RankedHit>>()
 
-    fun add(source: Int, page: Page) {
+    fun add(source: Int, hit: RankedHit) {
         val key = (ordinals[source]++.toLong() shl 32) + source
         if (ranked.size == limit && key >= ranked.last().first) return
         val index = ranked.binarySearchBy(key) { it.first }.inv()
         if (ranked.size == limit) ranked.removeAt(limit - 1)
-        ranked.add(index, key to page)
+        ranked.add(index, key to hit)
     }
 
-    fun pages() = ranked.asSequence().map { it.second }
+    fun pages() = ranked.asSequence().map { it.second.page }
 }
 
 private data class Hits(
@@ -165,7 +167,7 @@ internal fun searchSources(
             // Partial hits can displace successful hits before their source fails.
             // Keep a second bounded ranking for completed sources only.
             val successful = List(Match.entries.size) { Lane(limit, books.size) }
-            val pending = mutableMapOf<Int, MutableList<List<Page>>>()
+            val pending = mutableMapOf<Int, LinkedHashMap<String, RankedHit>>()
             fun List<Lane>.top() = asSequence().flatMap { it.pages() }.take(limit).toList()
             val matches = IntArray(books.size)
             val incomplete = mutableSetOf<String>()
@@ -184,8 +186,9 @@ internal fun searchSources(
                 for (page in previous.retained) {
                     val source = indices.getValue(page.book)
                     val tier = page.tier(q)
-                    buckets[tier].add(source, page)
-                    successful[tier].add(source, page)
+                    val hit = RankedHit(page)
+                    buckets[tier].add(source, hit)
+                    successful[tier].add(source, hit)
                 }
                 emit(Batch(previous.retained, scanned, count > limit))
             }
@@ -238,22 +241,29 @@ internal fun searchSources(
                     }
                     unpublished = true
                     val firstHit = count == 0 && found.pages.isNotEmpty()
-                    matches[found.source] += found.pages.size
-                    // Retain early results first to preserve each archive's order on retry.
+                    // A full-text match can enrich a title already in a bounded lane.
+                    // Published batches hold immutable Pages, never these mutable slots.
+                    val staged = if (found.complete) pending.remove(found.source)
+                        else pending.getOrPut(found.source) { linkedMapOf() }
                     val retain = found.complete && !found.failed
-                    if (found.complete) {
-                        val early = pending.remove(found.source)
-                        if (retain) early?.forEach { batch ->
-                            for (p in batch) successful[p.tier(q)].add(found.source, p)
-                        }
-                    } else {
-                        pending.getOrPut(found.source) { mutableListOf() }.add(found.pages)
-                    }
+                    val before = count
                     for (p in found.pages) {
+                        val prior = staged?.get(p.path)
+                        if (prior != null) {
+                            if (prior.page.matchText.isBlank() && p.matchText.isNotBlank())
+                                prior.page = prior.page.copy(matchText = p.matchText)
+                            continue
+                        }
+                        val hit = RankedHit(p)
+                        staged?.put(p.path, hit)
                         val tier = p.tier(q)
-                        buckets[tier].add(found.source, p)
-                        if (retain) successful[tier].add(found.source, p)
+                        buckets[tier].add(found.source, hit)
+                        if (retain && staged == null) successful[tier].add(found.source, hit)
                         count++
+                    }
+                    matches[found.source] += count - before
+                    if (retain) staged?.values?.forEach { hit ->
+                        successful[hit.page.tier(q)].add(found.source, hit)
                     }
                     if (found.failed) {
                         failures++
@@ -264,7 +274,7 @@ internal fun searchSources(
                     val step = if (scanned < 256) 16 else 256
                     if (
                         firstHit ||
-                            (!found.complete && (count - found.pages.size < limit || books.size - scanned <= 3)) ||
+                            (!found.complete && (before < limit || books.size - scanned <= 3)) ||
                             scanned <= 3 ||
                             (found.complete && scanned % step == 0) ||
                             done ||

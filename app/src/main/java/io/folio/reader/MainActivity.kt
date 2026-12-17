@@ -709,7 +709,7 @@ class Library(private val app: Application, private val directory: String = "arc
                                     try {
                                         indexedSearch(handle, book, query, expanded, early?.let { publish ->
                                             { hits ->
-                                                val fresh = hits.filterNot { it.path in paths }
+                                                val fresh = hits.filter { it.path !in paths || it.matchText.isNotBlank() }
                                                 if (fresh.isNotEmpty()) publish(fresh)
                                             }
                                         })
@@ -722,8 +722,8 @@ class Library(private val app: Application, private val directory: String = "arc
                                     if (early != null) throw e
                                     emptyList()
                                 }
-                            val fresh = extra.filterNot { it.path in paths }
-                            if (early == null) prefixes + fresh else fresh
+                            if (early == null) folio.mergeArchiveHits(prefixes, extra)
+                            else extra.filter { it.path !in paths || it.matchText.isNotBlank() }
                         }
                     }
                     val a =

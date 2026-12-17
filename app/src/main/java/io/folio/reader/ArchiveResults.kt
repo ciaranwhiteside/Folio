@@ -43,12 +43,12 @@ internal suspend fun archiveResults(
         // Allow a superseded query to stop before entering native full-text search.
         if (indexed) delay(100)
     }
-    val extra = if (indexed) attempt(emptyList(), body).filter { seen.add(it.path) } else emptyList()
+    val extra = if (indexed) attempt(emptyList(), body).distinctBy { it.path } else emptyList()
     currentCoroutineContext().ensureActive()
-    if (early == null) return titles + extra
+    if (early == null) return folio.mergeArchiveHits(titles, extra)
     failure?.let {
         if (extra.isNotEmpty()) early(extra)
         throw it
     }
-    return if (indexed) extra else titles
+    return if (indexed) extra.filter { it.path !in seen || it.matchText.isNotBlank() } else titles
 }

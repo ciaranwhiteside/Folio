@@ -122,7 +122,6 @@ internal object Desktop : Platform {
         return withContext(Dispatchers.IO) {
             index.search(File(paths.get(book.id, "")), book, query)
                 .map { it.first.copy(matchText = it.second) }
-                .filterNot { hit -> titles.any { it.path == hit.path } }
         }
     }
 

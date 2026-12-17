@@ -104,13 +104,13 @@ class DistinctTest {
             repeat(3) {
                 for (q in words) {
                     val start = elapsedRealtimeNanos()
-                    val result = mutableListOf<folio.Page>()
+                    val previews = mutableListOf<folio.Page>()
                     val rest =
                         library.searchInStages(book, q) { batch ->
                             early.add((elapsedRealtimeNanos() - start) / 1000)
-                            result.addAll(batch)
+                            previews.addAll(batch)
                         }
-                    result.addAll(rest)
+                    val result = folio.mergeArchiveHits(previews, rest)
                     assertEquals(result.size, result.map { it.path }.distinct().size)
                     search.add((elapsedRealtimeNanos() - start) / 1000)
                     hits += result.size
