@@ -14,6 +14,53 @@ class NotebookFlowTest {
     private fun get(by: BySelector) =
         requireNotNull(device.wait(Until.findObject(by), 12000)) { "Missing $by" }
 
+    @Test fun exportSelectedCitations() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("exportCsl") == "yes")
+        check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+        val context = instrumentation.targetContext
+        val library = (context.applicationContext as FolioApp).store
+        kotlinx.coroutines.runBlocking { library.ready.await() }
+        val pages = listOf(
+            Page("qa", DocumentRoute.prefix("pdf", "private/Atlas.pdf?token=secret") + "41", "Page 41"),
+            Page("qa", "private/2", "Omitted page"),
+        )
+        val notes = listOf(pages.first().copy(title = "Confidential #private\n\n“Sea ice reflects sunlight.”"))
+        val snapshot = NotebookSnapshot(pages, notes, mapOf("qa" to "Climate archive"))
+        for ((key, value) in snapshot.entries) {
+            val prior = library.read(key).orEmpty()
+            check(prior.isEmpty() || prior == value)
+        }
+        val path = "/sdcard/Download/Folio-references.json"
+        check(device.executeShellCommand("if test -e $path; then echo exists; fi").isBlank())
+        library.commitNotebook(snapshot)
+        context.startActivity(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        get(By.text("Saved")).click()
+        get(By.text("Export")).click()
+        get(By.text("References (RIS)")).click()
+        get(By.text("Review references")).click()
+        get(By.text("PDF page 41"))
+        get(By.desc("Include reference 2")).click()
+        get(By.text("1 of 2 selected"))
+        get(By.text("Back")).click()
+        get(By.text("References (CSL JSON)")).click()
+        get(By.text("Review references")).click()
+        get(By.text("1 of 2 selected"))
+        get(By.text("Choose file")).click()
+        get(By.clazz("android.widget.EditText").textContains("Folio-references"))
+        get(By.text(java.util.regex.Pattern.compile("(?i)save"))).click()
+        get(By.text("CSL JSON saved"))
+        val records = org.json.JSONArray(device.executeShellCommand("cat $path"))
+        Assert.assertEquals(1, records.length())
+        val row = records.getJSONObject(0)
+        Assert.assertEquals(5, row.length())
+        Assert.assertTrue(row.getString("id").matches(Regex("folio-[0-9a-f]+-[0-9a-f]+")))
+        Assert.assertEquals("chapter", row.getString("type"))
+        Assert.assertEquals("Page 41 · Atlas", row.getString("title"))
+        Assert.assertEquals("Climate archive", row.getString("container-title"))
+        Assert.assertEquals("41", row.getString("page"))
+    }
+
     @Test fun exportEpubGuide() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("exportGuide") == "yes")
         check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))

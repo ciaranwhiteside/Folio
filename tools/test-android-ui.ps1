@@ -22,14 +22,19 @@ foreach ($apk in 'debug/app-debug.apk','androidTest/debug/app-debug-androidTest.
     $installed = Invoke-TestAdb install "app/build/outputs/apk/$apk"
     if ($installed -notcontains 'Success') { throw "Install failed for $apk ($installed)" }
 }
-foreach ($test in 'StoragePlanningTest#recoverCombinedFilters','DocumentReaderTest#formattedEpubMatch','DocumentReaderTest#pdfPaging') {
+foreach ($test in 'StoragePlanningTest#recoverCombinedFilters','DocumentReaderTest#formattedEpubMatch','DocumentReaderTest#pdfPaging','NotebookFlowTest#exportSelectedCitations') {
     $class, $method = $test.Split('#')
-    $scale = if ($class -eq 'StoragePlanningTest') { '2.0' } else { '1.6' }
+    $scale = switch ($class) {
+        'StoragePlanningTest' { '2.0' }
+        'NotebookFlowTest' { '1.0' }
+        default { '1.6' }
+    }
     Invoke-TestAdb shell settings put system font_scale $scale
     Start-Sleep -Seconds 2
     if ((Invoke-TestAdb shell settings get system font_scale) -ne $scale) { throw 'Text scale unavailable' }
     Write-Output "Running $test at $scale"
-    $result = Invoke-TestAdb shell am instrument -w -r -e class "io.folio.reader.$test" io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+    $options = if ($method -eq 'exportSelectedCitations') { @('-e', 'exportCsl', 'yes') } else { @() }
+    $result = Invoke-TestAdb shell am instrument -w -r @options -e class "io.folio.reader.$test" io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
     $result | Set-Content "$report/$method.txt"
     $codes = @($result -match '^INSTRUMENTATION_STATUS_CODE:')
     if ($result -notcontains "INSTRUMENTATION_STATUS: test=$method" -or
