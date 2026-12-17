@@ -81,24 +81,25 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
         }
     }
     val design = LocalReadingDesign.current
-    val tracking = LocalDesktopTracking.current ?: (Desktop.read("track") != "false")
-    val ref = remember { articlePositionKey(page) }
+    val tracking = LocalDesktopTracking.current != false
+    val ref = remember(page) { articlePositionKey(page) }
+    val session = remember(ref) { if (tracking) Desktop.positions.open() else null }
     val start =
         remember(ref) {
-            if (!tracking) 0 to 0
+            if (session == null) 0 to 0
             else {
                 val legacy =
                     "offset-zim-" +
                         java.util.UUID.nameUUIDFromBytes(listOf(page).encode().encodeToByteArray())
-                restoreArticlePosition(Desktop.read(ref) ?: Desktop.read(legacy), blocks.size)
+                restoreArticlePosition(session.restore(ref) ?: session.restore(legacy), blocks.size)
             }
         }
     val state = rememberLazyListState(start.first, start.second)
     val savePosition by rememberUpdatedState(tracking)
-    DisposableEffect(state) {
+    DisposableEffect(state, ref) {
         onDispose {
             if (savePosition)
-                Desktop.write(
+                session?.save(
                     ref,
                     "${state.firstVisibleItemIndex}:${state.firstVisibleItemScrollOffset}",
                 )

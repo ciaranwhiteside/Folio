@@ -192,6 +192,11 @@ interface Platform {
 
     suspend fun cover(page: Page): androidx.compose.ui.graphics.ImageBitmap? = null
 
+    fun positionSaver(key: String): ((String) -> Unit)? {
+        if (read("track") == "false") return null
+        return { value -> if (read("track") != "false") write(key, value) }
+    }
+
     fun clearReadingPositions()
 
     val archives: StateFlow<List<Book>>

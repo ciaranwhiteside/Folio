@@ -214,12 +214,13 @@ internal fun IntegratedMedia(file: File, page: Page, mime: String) {
             "offset-av-" +
                 java.util.UUID.nameUUIDFromBytes((page.book + "\n" + page.path).encodeToByteArray())
         }
-    val tracking = LocalDesktopTracking.current ?: remember(ref) { Desktop.read("track") != "false" }
-    val player = remember(ref) { Playback(if (tracking) Desktop.read(ref)?.toLongOrNull() ?: 0 else 0) }
+    val tracking = LocalDesktopTracking.current != false
+    val session = remember(ref) { if (tracking) Desktop.positions.open() else null }
+    val player = remember(ref) { Playback(session?.restore(ref)?.toLongOrNull() ?: 0) }
     val allowed = rememberUpdatedState(tracking)
     val checkpoint = remember(player) {
-        PlaybackCheckpoint({ allowed.value && Desktop.read("track") != "false" }) {
-            Desktop.write(ref, it.toString())
+        PlaybackCheckpoint({ allowed.value && session != null }) {
+            session?.save(ref, it.toString())
         }
     }
     var failed by remember(player) { mutableStateOf(false) }
@@ -243,7 +244,7 @@ internal fun IntegratedMedia(file: File, page: Page, mime: String) {
         }
     }
     LaunchedEffect(player, tracking, failed) {
-        if (tracking && !failed) withContext(Dispatchers.IO) {
+        if (session != null && tracking && !failed) withContext(Dispatchers.IO) {
             while (isActive) {
                 delay(15000)
                 checkpoint.save(player)

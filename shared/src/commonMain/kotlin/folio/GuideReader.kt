@@ -22,14 +22,15 @@ import androidx.compose.ui.unit.*
 @Composable
 internal fun Reader(page: Page, zoom: Int, platform: Platform, open: (Page) -> Unit) {
     val key = "offset-${page.book}-${page.path}"
-    val start = remember {
-        if (platform.read("track") == "false") 0
+    val save = remember(platform, key) { platform.positionSaver(key) }
+    val start = remember(platform, key) {
+        if (save == null) 0
         else platform.read(key)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
     }
     val scroll = rememberScrollState(start)
     DisposableEffect(page) {
         onDispose {
-            if (platform.read("track") != "false") platform.write(key, scroll.value.toString())
+            save?.invoke(scroll.value.toString())
         }
     }
     val guide = guides.find { it.id == page.book }

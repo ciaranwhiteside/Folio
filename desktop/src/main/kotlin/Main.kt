@@ -30,7 +30,14 @@ internal object Desktop : Platform {
         if (key in notebookKeys) notebook.read(key)
         else File(state, key).takeIf { it.isFile }?.readText()
 
+    val positions = PositionSessions(::read, ::writeState)
+
     override fun write(key: String, value: String) {
+        if (key == "track") positions.invalidate { writeState(key, value) }
+        else writeState(key, value)
+    }
+
+    private fun writeState(key: String, value: String) {
         if (key in notebookKeys) notebook.finish()
         val target = File(state, key)
         val temp = File.createTempFile("state-", ".tmp", state)
@@ -46,7 +53,12 @@ internal object Desktop : Platform {
         }
     }
 
-    override fun clearReadingPositions() {
+    override fun positionSaver(key: String): ((String) -> Unit)? {
+        val session = positions.open() ?: return null
+        return { value -> session.save(key, value) }
+    }
+
+    override fun clearReadingPositions() = positions.invalidate {
         state
             .listFiles()
             ?.filter { it.isFile && it.name.startsWith("offset-") }

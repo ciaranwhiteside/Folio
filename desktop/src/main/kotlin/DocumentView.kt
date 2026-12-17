@@ -175,7 +175,7 @@ internal fun PdfView(
     file: File,
     page: Page,
     textSize: Int,
-    tracking: Boolean = LocalDesktopTracking.current ?: remember { Desktop.read("track") != "false" },
+    tracking: Boolean = LocalDesktopTracking.current != false,
 ) {
     var textMode by remember { mutableStateOf(page.findPassage.isNotBlank()) }
     var finding by remember { mutableStateOf(false) }
@@ -186,10 +186,12 @@ internal fun PdfView(
             "offset-pdf-" +
                 java.util.UUID.nameUUIDFromBytes((prefix + listOf(page).encode()).encodeToByteArray())
         }
-    var index by remember {
+    val session = remember(ref) { if (tracking) Desktop.positions.open() else null }
+    val allowed by rememberUpdatedState(tracking)
+    var index by remember(ref) {
         mutableIntStateOf(
             (page.path.toIntOrNull()?.minus(1)
-                    ?: if (tracking) Desktop.read(ref)?.toIntOrNull() ?: 0 else 0)
+                    ?: session?.restore(ref)?.toIntOrNull() ?: 0)
                 .coerceAtLeast(0)
         )
     }
@@ -205,7 +207,7 @@ internal fun PdfView(
     var jump by remember { mutableStateOf(false) }
     var failed by remember(index) { mutableStateOf(false) }
     DisposableEffect(ref) {
-        onDispose { if (tracking && count > 0) Desktop.write(ref, index.toString()) }
+        onDispose { if (allowed && count > 0) session?.save(ref, index.toString()) }
     }
     val keys = LocalArticleKeys.current
     val steps = remember { kotlinx.coroutines.flow.MutableSharedFlow<Int>(extraBufferCapacity = 8) }
