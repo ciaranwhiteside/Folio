@@ -12,6 +12,45 @@ class DesktopRecoveryTest {
         Listing("Climate", "https://example.invalid/climate.zim", source.length(), "")
 
     @Test
+    fun cappedHttpMirrorResumesRealArchive() = runBlocking<Unit> {
+        assumeTrue(source.isFile)
+        val mirror = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        val archive = source.readBytes()
+        val offsets = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val stage = io.folio.reader.Staging(File.createTempFile("folio-capped", ".part"))
+        try {
+            stage.part.writeBytes(archive.copyOf(300000))
+            mirror.createContext("/archive") { exchange ->
+                exchange.use {
+                    val start = it.requestHeaders.getFirst("Range").removePrefix("bytes=").removeSuffix("-").toInt()
+                    offsets.add(start)
+                    val end = minOf(archive.size, start + 524288)
+                    it.responseHeaders.add("Content-Range", "bytes $start-${end - 1}/${archive.size}")
+                    it.sendResponseHeaders(206, (end - start).toLong())
+                    it.responseBody.write(archive, start, end - start)
+                }
+            }
+            mirror.start()
+            val url = java.net.URI("http://127.0.0.1:${mirror.address.port}/archive").toURL()
+            stage.fetchFrom({
+                check(offsets.size < 100)
+                (url.openConnection(java.net.Proxy.NO_PROXY) as java.net.HttpURLConnection).apply {
+                    readTimeout = 5000
+                    connectTimeout = 5000
+                }
+            }) { _, total -> assertEquals(source.length(), total) }
+            assertEquals(300000 - 65536, offsets.first())
+            assertTrue(offsets.size > 2)
+            assertTrue(offsets.zipWithNext().all { (a, b) -> b - a == 524288 - 65536 })
+            assertEquals("dbcc313b4dd30cf7abbb1e6481c493d82937262158ea97624ca879a0bcf98b67",
+                stage.verify { _, _ -> })
+        } finally {
+            mirror.stop(0)
+            stage.clear()
+        }
+    }
+
+    @Test
     fun windowsLockedPartialRemainsRecoverableAboveTwoGiB() = runBlocking<Unit> {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"))
         val dir = java.nio.file.Files.createTempDirectory("folio-lock").toFile()

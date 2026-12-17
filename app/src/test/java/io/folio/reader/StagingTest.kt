@@ -202,8 +202,48 @@ class StagingTest {
     }
 
     @Test
+    fun cappedMirrorContinuesFromFreshAndRestoredDownloads() = runBlocking<Unit> {
+        for (saved in listOf(0, 165536)) {
+            val file = stage()
+            file.part.writeBytes(content.copyOf(saved))
+            var requests = 0
+            var last = saved.toLong()
+            file.fetchFrom({
+                check(++requests < 40)
+                val offset = when {
+                    requests == 1 -> maxOf(0, saved - 65536)
+                    else -> last.toInt() - 8192
+                }
+                val end = minOf(offset + 32768, content.size)
+                Reply(206, content.copyOfRange(offset, end), "bytes $offset-${end - 1}/${content.size}",
+                    (end - offset).toLong())
+            }) { done, total ->
+                assertEquals(content.size.toLong(), total)
+                assertTrue(done >= last)
+                last = done
+            }
+            assertTrue(requests > 1)
+            assertArrayEquals(content, file.part.readBytes())
+            file.verify { _, _ -> }
+        }
+    }
+
+    @Test
+    fun cappedMirrorOverrunRollsBackOnlyTheCurrentRange() = runBlocking<Unit> {
+        val file = stage()
+        val first = Reply(206, content.copyOf(131072), "bytes 0-131071/${content.size}")
+        val next = Reply(206, content.copyOfRange(98304, 229377), "bytes 98304-229375/${content.size}")
+        val replies = listOf(first, next).iterator()
+        assertThrows(IOException::class.java) {
+            runBlocking { file.fetchFrom({ replies.next() }) { _, _ -> } }
+        }
+        assertEquals("bytes=98304-", next.getRequestProperty("Range"))
+        assertArrayEquals(content.copyOf(131072), file.part.readBytes())
+    }
+
+    @Test
     fun validatesRange() {
-        assertEquals(512L, expectedRange("bytes 7-511/512", 7))
+        assertEquals(ResponseRange(512, 512), expectedRange("bytes 7-511/512", 7))
         for (header in
             listOf(
                 null,

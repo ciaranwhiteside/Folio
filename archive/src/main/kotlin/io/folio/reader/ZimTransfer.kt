@@ -25,7 +25,9 @@ internal fun zimLength(header: ByteArray): Long {
     return end + 16
 }
 
-internal fun expectedRange(value: String?, offset: Long): Long {
+internal data class ResponseRange(val endExclusive: Long, val total: Long)
+
+internal fun expectedRange(value: String?, offset: Long): ResponseRange {
     val match =
         Regex("""bytes (\d+)-(\d+)/(\d+)""").matchEntire(value.orEmpty())
             ?: throw IOException("Missing byte range")
@@ -33,9 +35,9 @@ internal fun expectedRange(value: String?, offset: Long): Long {
         match.groupValues.drop(1).map {
             it.toLongOrNull() ?: throw IOException("Invalid range length")
         }
-    if (start != offset || last < start || last != total - 1)
+    if (start != offset || last < start || last >= total)
         throw IOException("Unexpected byte range")
-    return total
+    return ResponseRange(last + 1, total)
 }
 
 internal fun https(url: String) =
@@ -83,8 +85,9 @@ internal class Staging(
         matching: (Long, Long) -> Unit,
         report: (Long, Long) -> Unit,
     ) {
-        val current = part.length()
-        val expected =
+        var current = part.length()
+        var overlap = 65536L
+        var expected =
             if (current >= 80) part.inputStream().use { zimLength(it.readBytesExactly(80)) } else 0L
         if (current == expected && expected > 0) return
         // Request a small overlap even on mirrors without ETags. Never concatenate
@@ -94,26 +97,35 @@ internal class Staging(
             currentCoroutineContext().ensureActive()
             val connection = connect()
             try {
-                val offset = if (resume) maxOf(0L, current - 65536) else 0L
+                val offset = if (resume) maxOf(0L, current - overlap) else 0L
                 if (resume) {
                     connection.setRequestProperty("Range", "bytes=$offset-")
                     if (validator.isFile)
                         connection.setRequestProperty("If-Range", validator.readText())
                 }
                 val response = connection.responseCode
-                var rangeTotal: Long? = null
+                var range: ResponseRange? = null
                 when (response) {
                     200 -> Unit
                     206 -> {
-                        val length =
-                            expectedRange(connection.getHeaderField("Content-Range"), offset)
-                        rangeTotal = length
+                        range = expectedRange(connection.getHeaderField("Content-Range"), offset)
+                        val span = range.endExclusive - offset
                         val declared = connection.contentLengthLong
-                        if (declared >= 0 && declared != length - offset)
+                        if (declared >= 0 && declared != span)
                             throw IOException("Inconsistent response length")
-                        if (resume && length != expected) {
+                        if (resume && range.total != expected) {
                             resume = false
                             continue
+                        }
+                        if (range.endExclusive < range.total) {
+                            // Keep overlap below the mirror's cap so every request advances.
+                            val next = minOf(65536L, maxOf(1L, span / 4))
+                            if (resume && range.endExclusive <= current) {
+                                if (next >= overlap) throw IOException("Range made no progress")
+                                overlap = next
+                                continue
+                            }
+                            overlap = next
                         }
                     }
                     416 -> {
@@ -140,8 +152,11 @@ internal class Staging(
                             continue
                         }
                         report(current, expected)
-                        appendResponse(input, current, report)
-                        return
+                        val end = requireNotNull(range).endExclusive
+                        appendResponse(input, current, report, end)
+                        if (end == expected) return
+                        current = end
+                        continue
                     }
                     val header = input.readBytesExactly(80)
                     val length =
@@ -152,9 +167,10 @@ internal class Staging(
                                 throw IOException("Mirror did not return an archive", e)
                             throw e
                         }
-                    if (rangeTotal != null && rangeTotal != length)
+                    if (range != null && range.total != length)
                         throw IOException("Unexpected range total")
-                    if (connection.contentLengthLong >= 0 && connection.contentLengthLong != length)
+                    val end = range?.endExclusive ?: length
+                    if (end < 80 || (connection.contentLengthLong >= 0 && connection.contentLengthLong != end))
                         throw IOException("Unexpected archive size")
                     val token =
                         connection.getHeaderField("ETag")?.takeIf { it.startsWith('"') }
@@ -164,6 +180,7 @@ internal class Staging(
                     // matching bytes in place so a second interruption loses no work.
                     if (current in 80 until expected) {
                         if (length != expected) throw EditionChanged()
+                        if (end <= current) throw IOException("Range made no progress")
                         val buf = ByteArray(65536)
                         var matched = 0L
                         matching(0, current)
@@ -188,13 +205,16 @@ internal class Staging(
                         report(current, expected)
                         // The complete prefix matched. A new mirror may use a different validator.
                         updateValidator(token, expected - current)
-                        appendResponse(full, current, report)
-                        return
+                        appendResponse(full, current, report, end)
+                    } else {
+                        currentCoroutineContext().ensureActive()
+                        updateValidator(token, length - current)
+                        copyResponse(full, false, report, end)
                     }
-                    currentCoroutineContext().ensureActive()
-                    updateValidator(token, length - current)
-                    copyStream(full, false, report)
-                    return
+                    if (end == length) return
+                    current = end
+                    expected = length
+                    resume = true
                 } finally {
                     input.close()
                 }
@@ -216,9 +236,10 @@ internal class Staging(
         input: InputStream,
         checkpoint: Long,
         report: (Long, Long) -> Unit,
+        end: Long,
     ) {
         try {
-            copyStream(input, true, report)
+            copyResponse(input, true, report, end)
         } catch (e: InvalidArchive) {
             RandomAccessFile(part, "rw").use {
                 if (it.length() > checkpoint) it.setLength(checkpoint)
@@ -268,7 +289,10 @@ internal class Staging(
         open().use { copyStream(it, false, report) }
     }
 
-    suspend fun copyStream(input: InputStream, append: Boolean, report: (Long, Long) -> Unit) {
+    suspend fun copyStream(input: InputStream, append: Boolean, report: (Long, Long) -> Unit) =
+        copyResponse(input, append, report, null)
+
+    private suspend fun copyResponse(input: InputStream, append: Boolean, report: (Long, Long) -> Unit, end: Long?) {
         currentCoroutineContext().ensureActive()
         val start = if (append) part.length() else 0L
         val header = if (append) part.inputStream().use { it.readBytesExactly(80) }
@@ -290,7 +314,7 @@ internal class Staging(
                     currentCoroutineContext().ensureActive()
                     val n = input.read(buf)
                     if (n < 0) break
-                    if (n > limit - total) throw InvalidArchive("Unexpected data after archive")
+                    if (n > (end ?: limit) - total) throw InvalidArchive("Unexpected data after archive")
                     if (total - checkedAt >= STORAGE_RESERVE) {
                         requireSpace(limit - total)
                         checkedAt = total
@@ -306,7 +330,7 @@ internal class Staging(
             if (e !is InvalidArchive) requireSpace((limit - part.length()).coerceAtLeast(0))
             throw e
         }
-        if (total != limit) throw EOFException("Incomplete archive")
+        if (total != (end ?: limit)) throw EOFException("Incomplete archive")
     }
 
     // One bounded pass checks the ZIM trailer and derives the same SHA-256 ID used by v0.1.
