@@ -375,7 +375,9 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                     } else {
                         val reason =
                             when (e) {
-                                is InvalidArchive -> e.message
+                                is InvalidArchive,
+                                is EditionUnavailable,
+                                is EditionChanged -> e.message
                                 is IllegalStateException ->
                                     "Not enough space"
                                         .takeIf { e.message?.startsWith("Not enough") == true }

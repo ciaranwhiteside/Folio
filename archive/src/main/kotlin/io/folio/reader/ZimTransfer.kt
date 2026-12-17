@@ -8,6 +8,12 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 import kotlinx.coroutines.*
 
+internal class EditionUnavailable :
+    IllegalStateException("This edition is unavailable. Choose a newer one.")
+
+internal class EditionChanged :
+    IllegalStateException("The archive changed. Remove this transfer and download again.")
+
 internal class InvalidArchive(message: String) : IOException(message)
 
 // OPDS sizes are rounded. The embedded checksum offset gives the exact end of a modern ZIM.
@@ -36,7 +42,7 @@ internal fun https(url: String) =
     (URL(url).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
         connectTimeout = 15000
         readTimeout = 25000
-        setRequestProperty("User-Agent", "Folio/0.17")
+        setRequestProperty("User-Agent", "Folio/0.19")
         setRequestProperty("Accept-Encoding", "identity")
     }
 
@@ -48,50 +54,115 @@ internal class Staging(val part: File) {
         validator.delete()
     }
 
-    suspend fun fetch(url: String, report: (Long, Long) -> Unit) {
+    suspend fun fetch(url: String, report: (Long, Long) -> Unit) = fetchFrom({ https(url) }, report)
+
+    internal suspend fun fetchFrom(connect: () -> HttpURLConnection, report: (Long, Long) -> Unit) {
         val current = part.length()
-        if (current >= 80) {
-            val expected = part.inputStream().use { zimLength(it.readBytesExactly(80)) }
-            if (current == expected) return
-            if (current > expected) clear()
-        }
-        val connection = https(url)
-        try {
-            val offset = part.length()
-            if (offset > 0) {
-                connection.setRequestProperty("Range", "bytes=$offset-")
-                if (validator.exists())
-                    connection.setRequestProperty("If-Range", validator.readText())
-            }
-            val response = connection.responseCode
-            val append =
+        val expected =
+            if (current >= 80) part.inputStream().use { zimLength(it.readBytesExactly(80)) } else 0L
+        if (current == expected && expected > 0) return
+        // Request a small overlap even on mirrors without ETags. Never concatenate
+        // incompatible byte streams or drop a usable prefix on an HTTP error.
+        var resume = current in 80 until expected
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val connection = connect()
+            try {
+                val offset = if (resume) maxOf(0L, current - 65536) else 0L
+                if (resume) {
+                    connection.setRequestProperty("Range", "bytes=$offset-")
+                    if (validator.isFile)
+                        connection.setRequestProperty("If-Range", validator.readText())
+                }
+                val response = connection.responseCode
                 when (response) {
-                    HttpURLConnection.HTTP_OK -> false
-                    HttpURLConnection.HTTP_PARTIAL -> {
-                        expectedRange(connection.getHeaderField("Content-Range"), offset)
-                        offset > 0
+                    200 -> Unit
+                    206 -> {
+                        val length =
+                            expectedRange(connection.getHeaderField("Content-Range"), offset)
+                        if (resume && length != expected) {
+                            resume = false
+                            continue
+                        }
                     }
                     416 -> {
-                        clear()
-                        throw IOException("Restart required")
+                        if (!resume) throw IOException("Server rejected the download")
+                        resume = false
+                        continue
                     }
                     403,
                     404,
-                    410 -> error("This edition is no longer available. Choose a newer one.")
+                    410 -> throw EditionUnavailable()
                     else -> throw IOException("HTTP $response")
                 }
-            connection.inputStream.use { input ->
-                if (!append) {
-                    clear()
+                val input = connection.inputStream
+                try {
+                    if (resume && response == 206) {
+                        val size = (current - offset).toInt()
+                        val tail =
+                            part.inputStream().use {
+                                it.channel.position(offset)
+                                it.readBytesExactly(size)
+                            }
+                        if (!input.readBytesExactly(size).contentEquals(tail)) {
+                            resume = false
+                            continue
+                        }
+                        report(current, expected)
+                        copyStream(input, true, report)
+                        return
+                    }
+                    val header = input.readBytesExactly(80)
+                    val length =
+                        try {
+                            zimLength(header)
+                        } catch (e: InvalidArchive) {
+                            if (current >= 80)
+                                throw IOException("Mirror did not return an archive", e)
+                            throw e
+                        }
+                    if (connection.contentLengthLong >= 0 && connection.contentLengthLong != length)
+                        throw IOException("Unexpected archive size")
                     val token =
                         connection.getHeaderField("ETag")?.takeIf { it.startsWith('"') }
                             ?: connection.getHeaderField("Last-Modified")
+                    val full = SequenceInputStream(header.inputStream(), input)
+                    // A server ignoring Range still sends the entire file. Compare
+                    // matching bytes in place so a second interruption loses no work.
+                    if (current in 80 until expected) {
+                        if (length != expected) throw EditionChanged()
+                        val buf = ByteArray(65536)
+                        var matched = 0L
+                        part.inputStream().use { old ->
+                            val stream = DataInputStream(full)
+                            val local = DataInputStream(old)
+                            val previous = ByteArray(buf.size)
+                            while (matched < current) {
+                                currentCoroutineContext().ensureActive()
+                                val n = minOf(current - matched, buf.size.toLong()).toInt()
+                                stream.readFully(buf, 0, n)
+                                local.readFully(previous, 0, n)
+                                if (!(0 until n).all { buf[it] == previous[it] }) {
+                                    throw EditionChanged()
+                                }
+                                matched += n
+                            }
+                        }
+                        report(current, expected)
+                        copyStream(full, true, report)
+                        return
+                    }
+                    currentCoroutineContext().ensureActive()
+                    validator.delete()
                     if (token != null) validator.writeText(token)
+                    copyStream(full, false, report)
+                    return
+                } finally {
+                    input.close()
                 }
-                copyStream(input, append, report)
+            } finally {
+                connection.disconnect()
             }
-        } finally {
-            connection.disconnect()
         }
     }
 

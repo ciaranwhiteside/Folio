@@ -120,8 +120,28 @@ internal class DesktopTransfers(private val dir: File) : Transfers {
                     }
                 }
                 try {
+                    var attempts = 0
+                    while (true) {
+                        try {
+                            slots.withPermit {
+                                staging.fetch(id) { n, t -> progress("Downloading", n, t) }
+                            }
+                            break
+                        } catch (e: java.io.IOException) {
+                            ensureActive()
+                            if (e is InvalidArchive || attempts >= 4) throw e
+                            val seconds = 3L shl attempts++
+                            change(id) {
+                                it.copy(
+                                    status = "Interrupted · Retrying in ${seconds}s",
+                                    retained = staging.part.length(),
+                                )
+                            }
+                            delay(seconds * 1000)
+                            ensureActive()
+                        }
+                    }
                     slots.withPermit {
-                        staging.fetch(id) { n, t -> progress("Downloading", n, t) }
                         val hash = staging.verify { n, t -> progress("Checking", n, t) }
                         ensureActive()
                         LocalZim(staging.part).use { it.describe() }
@@ -139,7 +159,11 @@ internal class DesktopTransfers(private val dir: File) : Transfers {
                 } catch (e: Exception) {
                     if (e is InvalidArchive) staging.clear()
                     change(id) {
-                        it.copy(status = e.message ?: "Download interrupted", paused = true)
+                        it.copy(
+                            status = e.message ?: "Download interrupted",
+                            paused = true,
+                            retained = staging.part.length(),
+                        )
                     }
                 }
             }

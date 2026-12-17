@@ -18,6 +18,87 @@ class StagingTest {
         }
     private val content = payload + MessageDigest.getInstance("MD5").digest(payload)
 
+    private class Reply(val code: Int, val bytes: ByteArray, val range: String? = null) :
+        java.net.HttpURLConnection(java.net.URL("https://example.invalid/test")) {
+        override fun connect() {}
+
+        override fun disconnect() {}
+
+        override fun usingProxy() = false
+
+        override fun getResponseCode() = code
+
+        override fun getInputStream() = bytes.inputStream()
+
+        override fun getHeaderField(name: String?) = if (name == "Content-Range") range else null
+
+        override fun getContentLengthLong() = -1L
+    }
+
+    @Test
+    fun interruptedFullResponseKeepsPrefix() =
+        runBlocking<Unit> {
+            val file = stage()
+            val prefix = content.copyOf(350000)
+            file.part.writeBytes(prefix)
+            assertThrows(EOFException::class.java) {
+                runBlocking { file.fetchFrom({ Reply(200, content.copyOf(118000)) }) { _, _ -> } }
+            }
+            assertArrayEquals(prefix, file.part.readBytes())
+            file.fetchFrom({ Reply(200, content) }) { _, _ -> }
+            assertArrayEquals(content, file.part.readBytes())
+        }
+
+    @Test
+    fun resumesAfterRangeRejectionWithoutDestructiveRestart() =
+        runBlocking<Unit> {
+            val file = stage()
+            val prefix = content.copyOf(270000)
+            file.part.writeBytes(prefix)
+            var calls = 0
+            file.fetchFrom({
+                assertArrayEquals(prefix, file.part.readBytes())
+                if (++calls == 1) Reply(416, byteArrayOf()) else Reply(200, content)
+            }) { _, _ ->
+            }
+            assertEquals(2, calls)
+            assertArrayEquals(content, file.part.readBytes())
+        }
+
+    @Test
+    fun changedEditionKeepsExistingBytes() {
+        val file = stage()
+        val prefix = content.copyOf(150000)
+        file.part.writeBytes(prefix)
+        for (changeLength in listOf(true, false)) {
+            val other = content.copyOf()
+            if (changeLength)
+                ByteBuffer.wrap(other).order(ByteOrder.LITTLE_ENDIAN).putLong(72, 450000)
+            else other[27] = 4
+            assertThrows(EditionChanged::class.java) {
+                runBlocking { file.fetchFrom({ Reply(200, other) }) { _, _ -> } }
+            }
+            assertArrayEquals(prefix, file.part.readBytes())
+        }
+    }
+
+    @Test
+    fun checksMirrorOverlap() =
+        runBlocking<Unit> {
+            for (changed in listOf(true, false)) {
+                val file = stage()
+                file.part.writeBytes(content.copyOf(265536))
+                val rest = content.copyOfRange(200000, content.size)
+                if (changed) rest[12] = 1
+                val response = Reply(206, rest, "bytes 200000-600015/600016")
+                var calls = 0
+                file.fetchFrom({ if (++calls == 1) response else Reply(200, content) }) { _, _ -> }
+                assertEquals("bytes=200000-", response.getRequestProperty("Range"))
+                assertEquals(if (changed) 2 else 1, calls)
+                assertArrayEquals(content, file.part.readBytes())
+            }
+        }
+
     private fun stage() = Staging(temp.newFile())
 
     @Test
