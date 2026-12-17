@@ -45,6 +45,41 @@ class CompatibilityTest {
     }
 
     @Test
+    fun nearbyCatalogExposesOnlySelectedFiles() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val a = dir.resolve("private-a.zim").apply { writeText("alphabet") }
+            val b = dir.resolve("private-b.zim").apply { writeText("second") }
+            dir.resolve("hidden.zim").writeText("unselected")
+            val selected = mutableListOf(SharedArchive(a, "Coast & <script>"), SharedArchive(b, "Éire"))
+            LocalShare(selected, InetAddress.getByName("127.0.0.1")).use { server ->
+                selected.clear()
+                fun request(path: String) = URL(server.url + path).openConnection(Proxy.NO_PROXY) as HttpURLConnection
+                val root = request("")
+                assertContains(root.getHeaderField("Content-Security-Policy"), "default-src 'none'")
+                val html = root.inputStream.bufferedReader().use { it.readText() }
+                assertContains(html, "Coast &amp; &lt;script&gt;")
+                assertContains(html, "Éire")
+                assertContains(html, "href=\"1.zim\"")
+                assertFalse(html.contains("private-") || html.contains("hidden") || html.contains("<script>"))
+                assertEquals(0L, server.bytesSent)
+                assertEquals(404, request("2.zim").responseCode)
+                assertEquals(404, request("hidden.zim").responseCode)
+                assertEquals(404, request("../0.zim").responseCode)
+                val first = request("0.zim").apply { setRequestProperty("Range", "bytes=2-4") }
+                assertEquals("pha", first.inputStream.bufferedReader().use { it.readText() })
+                assertEquals("second", request("1.zim").inputStream.bufferedReader().use { it.readText() })
+                assertEquals(9L, server.bytesSent)
+                b.writeText("changed archive")
+                assertEquals(410, request("1.zim").responseCode)
+                assertEquals(200, request("0.zim").apply { requestMethod = "HEAD" }.responseCode)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun sharing() {
         val file = File.createTempFile("folio", ".zim")
         try {

@@ -196,7 +196,7 @@ Windows opens local files in place. Leave them at the selected path. Windows sup
 
 ### Share a collection nearby
 
-On a trusted private network, open **Share nearby** on a supported local ZIM. Choose a timer before starting, then scan the QR code with the receiving device. The link uses unencrypted HTTP. Keep the dialog open until the recipient confirms the download. The byte count includes retries and partial requests, so it cannot confirm delivery. Closing the dialog or reaching the time limit stops all active transfers.
+On a trusted private network, open **Share nearby** on a supported local ZIM. Choose **Add collections** to include other local ZIMs. Search by title and check each collection to include. The original collection stays selected. Choose a timer before starting, then scan the QR code with the receiving device. A single selection downloads directly. Multiple selections open a browser catalog with individual download links. Linked Android archives and standalone documents are excluded. The link uses unencrypted HTTP. Keep the dialog open until the recipient confirms the download. The byte count includes retries and partial requests, so it cannot confirm delivery. Closing the dialog or reaching the time limit stops all active transfers.
 
 ### Navigate a long PDF
 

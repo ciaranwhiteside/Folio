@@ -2,6 +2,9 @@ package folio
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Wifi
@@ -20,24 +23,52 @@ import kotlinx.coroutines.*
 internal fun ShareButton(
     book: Book,
     file: File,
+    library: List<Book> = emptyList(),
+    resolve: (Book) -> File = { file },
     permission: ((Boolean) -> Unit) -> Unit = { it(true) },
     extra: @Composable () -> Unit = {},
 ) {
     var open by remember(book.id) { mutableStateOf(false) }
     IconButton({ open = true }) { Icon(Icons.Outlined.Wifi, "Share collection") }
     if (!open) return
+    val candidates = remember(library, book.id) {
+        library.filter { it.id != book.id && it.pages.isEmpty() && !it.id.startsWith("link-") &&
+            !it.id.startsWith("doc-") }.distinctBy { it.id }
+    }
+    var extras by remember(book.id) { mutableStateOf(emptyList<Book>()) }
+    var minutes by remember { mutableIntStateOf(15) }
+    var picking by remember { mutableStateOf(false) }
+    if (picking) {
+        NearbyPicker(candidates, extras, { picking = false }) {
+            extras = it
+            picking = false
+        }
+        return
+    }
     var active by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
-    var minutes by remember { mutableIntStateOf(15) }
     var seconds by remember { mutableIntStateOf(900) }
     var sent by remember { mutableLongStateOf(0L) }
     var transfers by remember { mutableIntStateOf(0) }
+    LaunchedEffect(candidates, extras) {
+        if (extras.isNotEmpty() && !candidates.toSet().containsAll(extras)) {
+            active = false
+            url = ""
+            extras = extras.intersect(candidates.toSet()).toList()
+            error = "The library changed. Review your selection before sharing."
+        }
+    }
     if (active)
-        LaunchedEffect(file) {
+        LaunchedEffect(file, extras) {
             try {
                 withContext(Dispatchers.IO) {
-                    LocalShare(file, lanAddress(), book.title, minutes).use { server ->
+                    val selection = listOf(SharedArchive(file, book.title)) + extras.map {
+                        val source = resolve(it)
+                        require(source.extension.equals("zim", true))
+                        SharedArchive(source, it.title)
+                    }
+                    LocalShare(selection, lanAddress(), minutes).use { server ->
                         withContext(Dispatchers.Main) {
                             seconds = minutes * 60
                             url = server.url
@@ -54,8 +85,9 @@ internal fun ShareButton(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                error = "Connect to a private Wi-Fi or hotspot and try again."
+            } catch (e: Exception) {
+                error = if (e is IllegalArgumentException) "Check that the selected ZIM files are still available."
+                    else "Connect to a private Wi-Fi or hotspot and try again."
                 active = false
             }
         }
@@ -68,8 +100,16 @@ internal fun ShareButton(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(book.title, style = MaterialTheme.typography.titleMedium)
+                if (extras.isNotEmpty()) {
+                    Text("Also sharing · ${extras.size}")
+                    extras.take(3).forEach { Text(it.title, style = MaterialTheme.typography.bodyMedium) }
+                    if (extras.size > 3) Text("+ ${extras.size - 3} more")
+                }
+                if (candidates.isNotEmpty() && !active) TextButton({ picking = true }) {
+                    Text(if (extras.isEmpty()) "Add collections" else "Review selection")
+                }
                 Text(
-                    "Anyone on this network with the link can download this collection. The connection is unencrypted. Only use trusted networks."
+                    "Anyone on this network with the link can download the selected collections. The connection is unencrypted. Only use trusted networks."
                 )
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
                 if (!active) {
@@ -125,15 +165,66 @@ internal fun ShareButton(
             if (!active)
                 Button({
                     permission {
-                        if (it) { error = ""; active = true }
+                        if (it) { error = ""; url = ""; sent = 0; transfers = 0; active = true }
                         else error = "Allow local network access to start sharing."
                     }
                 }) {
-                    Text("Start sharing")
+                    Text(if (extras.isEmpty()) "Start sharing" else "Share ${extras.size + 1} collections")
                 }
         },
         dismissButton = {
             TextButton({ open = false }) { Text(if (active) "Stop sharing" else "Cancel") }
         },
+    )
+}
+
+@Composable
+internal fun NearbyPicker(
+    books: List<Book>,
+    initial: List<Book>,
+    close: () -> Unit,
+    apply: (List<Book>) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val selected = remember { mutableStateMapOf<String, Book>().apply { initial.forEach { put(it.id, it) } } }
+    val rows = remember(books, query) {
+        val term = query.trim()
+        if (term.isEmpty()) books else books.filter { it.title.contains(term, true) }
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Add collections") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    query, { query = it },
+                    Modifier.fillMaxWidth().semantics { contentDescription = "Find a local ZIM" },
+                    singleLine = true, placeholder = { Text("Find a local ZIM") },
+                )
+                if (rows.isEmpty()) Text("No matching collections", Modifier.padding(vertical = 16.dp))
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    items(rows, key = { it.id }) { item ->
+                        val checked = selected.containsKey(item.id)
+                        Row(
+                            Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox) {
+                                if (it) selected[item.id] = item else selected.remove(item.id)
+                            }.heightIn(min = 56.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked, null)
+                            Column(Modifier.weight(1f).padding(10.dp)) {
+                                Text(item.title, style = MaterialTheme.typography.titleSmall)
+                                if (item.info.isNotBlank()) Text(item.info, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                if (selected.isNotEmpty()) TextButton({ selected.clear() }) { Text("Clear selection") }
+            }
+        },
+        confirmButton = {
+            TextButton({ apply(books.filter { it.id in selected }) }) { Text("Done · ${selected.size}") }
+        },
+        dismissButton = { TextButton(close) { Text("Cancel") } },
     )
 }

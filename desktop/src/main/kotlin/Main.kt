@@ -195,7 +195,10 @@ internal object Desktop : Platform {
     @Composable
     override fun ShareCollection(book: Book) {
         val file = File(paths.get(book.id, ""))
-        if (file.isFile && file.kind == "zim") ShareButton(book, file)
+        if (file.isFile && file.kind == "zim") ShareButton(
+            book, file, library = archives.collectAsState().value,
+            resolve = { File(paths.get(it.id, "")) },
+        )
     }
 
     private var narration by mutableStateOf<Narration?>(null)

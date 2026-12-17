@@ -427,6 +427,8 @@ class Library(private val app: Application, private val directory: String = "arc
         ShareButton(
             book,
             file(book.id),
+            library = archives.collectAsState().value,
+            resolve = { file(it.id) },
             permission = { answer ->
                 if (android.os.Build.VERSION.SDK_INT >= 37) {
                     result = answer

@@ -25,24 +25,30 @@ internal fun shareDisposition(title: String): String {
 }
 
 internal class LocalShare(
-    private val file: File,
+    selection: List<SharedArchive>,
     address: InetAddress,
-    title: String = "collection",
     minutes: Int = 15,
 ) : Closeable {
+    constructor(file: File, address: InetAddress, title: String = "collection", minutes: Int = 15) :
+        this(listOf(SharedArchive(file, title)), address, minutes)
     init { require(minutes in setOf(15, 60, 180)) }
-    private val disposition = shareDisposition(title)
+    private val archives = selection.toList()
+    private val root = "/" + UUID.randomUUID() + "/"
+    private val catalog = if (archives.size > 1) nearbyCatalog(archives) else null
+    private val routes = archives.mapIndexed { index, archive ->
+        (root + if (catalog == null) "collection.zim" else "$index.zim") to archive
+    }.toMap()
     private val sent = AtomicLong()
     private val transfers = AtomicInteger()
     val bytesSent get() = sent.get()
     val activeTransfers get() = transfers.get()
     val isRunning get() = running.get()
     private val running = AtomicBoolean(true)
-    private val path = "/" + UUID.randomUUID() + "/collection.zim"
+    private val path = if (catalog == null) root + "collection.zim" else root
     private val clients = ConcurrentHashMap.newKeySet<Socket>()
     private val listener =
         ServerSocket().apply {
-            require(file.isFile && (address.isSiteLocalAddress || address.isLoopbackAddress))
+            require(archives.isNotEmpty() && (address.isSiteLocalAddress || address.isLoopbackAddress))
             bind(InetSocketAddress(address, 0), 4)
         }
     val url = "http://${address.hostAddress}:${listener.localPort}$path"
@@ -108,12 +114,19 @@ internal class LocalShare(
         }
         val lines = request.toString().lines()
         val verb = lines.first().substringBefore(' ')
-        if (
-            verb !in listOf("GET", "HEAD") ||
-                lines.first().substringAfter(' ').substringBefore(' ') != path
-        )
-            return headers("404 Not Found")
-        RandomAccessFile(file, "r").use { archive ->
+        val target = lines.first().substringAfter(' ').substringBefore(' ')
+        if (verb != "GET" && verb != "HEAD") return headers("404 Not Found")
+        if (catalog != null && target == root) {
+            headers("200 OK", "Content-Type: text/html; charset=utf-8\r\n" +
+                "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'\r\n" +
+                "Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Length: ${catalog.size}\r\n")
+            if (verb == "GET") output.write(catalog)
+            return
+        }
+        val selected = routes[target] ?: return headers("404 Not Found")
+        if (!selected.unchanged()) return headers("410 Gone")
+        val disposition = selected.disposition
+        RandomAccessFile(selected.file, "r").use { archive ->
             val size = archive.length()
             val range =
                 lines.firstOrNull { it.startsWith("Range:", true) }?.substringAfter(':')?.trim()

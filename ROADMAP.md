@@ -33,4 +33,5 @@ Verify portable notebook and library round trips before adding optional sync. Te
 - `4f79568` flushed pending ranked results while full-text workers were busy.
 - `b44a33f` enriched matching titles with full-text excerpts without double counting.
 - `c2a2ab6` added full-text paging beyond 960 ranked hits.
+- Nearby sharing offers a selected archive catalog. Loopback tests cover access boundaries and transfer controls. A desktop UI fixture exercises 10,000 selectable entries at 160% text size.
 - Search navigation now keeps the current completed batch and ranked results in memory while reading. Leaving search or changing the query, scope or tracking setting drops the session. Process restart recovery is outside this cache.

@@ -15,7 +15,7 @@ Reference revisions are pinned in the [kiwix-android](https://github.com/kiwix/k
 | Tabs and history | Shared Folio workspace, PositionPrivacyTest and PositionSessionsTest | Check cold-start tab recovery and clearing history during active reading. |
 | Speech and controls | Android SpeechPlayback and WindowsVoice | Verify available voices, interruption recovery and seek behavior on devices. |
 | Search widget and random articles | Android SearchWidget and shared shelf shuffle | Verify launcher resizing, deep links and selection over large archives. |
-| Local server and QR access | LocalShare, ShareButton and CompatibilityTest cover one selected ZIM, byte ranges, transfer counters and stop behavior. | A browser downloads the file. Browsing a multi-book library remotely remains a gap. Test real Wi-Fi and simultaneous recipients. |
+| Local server and QR access | LocalShare, ShareButton and CompatibilityTest cover selected ZIMs, catalog access, byte ranges, transfer counters and stop behavior. | Browsers can list and download selected archives. Reading articles remotely remains a gap. Test real Wi-Fi and simultaneous recipients. |
 
 ## Related projects
 
