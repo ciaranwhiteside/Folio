@@ -10,6 +10,18 @@ import kotlinx.coroutines.flow.flowOn
 const val DOCUMENT_PREVIEW = 30
 const val LIBRARY_LIMIT = 960
 
+// Keep title order and attach excerpts from overlapping full-text results.
+fun mergeArchiveHits(titles: List<Page>, indexed: List<Page>): List<Page> {
+    val pages = linkedMapOf<String, Page>()
+    for (page in titles + indexed) {
+        val previous = pages[page.path]
+        if (previous == null) pages[page.path] = page
+        else if (previous.matchText.isBlank() && page.matchText.isNotBlank())
+            pages[page.path] = previous.copy(matchText = page.matchText)
+    }
+    return pages.values.toList()
+}
+
 internal fun isDocumentId(id: String) = id.startsWith("link-doc-") || id.startsWith("doc-")
 
 data class Batch(

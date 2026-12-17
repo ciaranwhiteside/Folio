@@ -629,6 +629,12 @@ class Library(private val app: Application, private val directory: String = "arc
         early: suspend (List<Page>) -> Unit,
     ) = lookup(book, query, early)
 
+    override suspend fun searchArchive(
+        book: Book,
+        query: String,
+        early: suspend (List<Page>) -> Unit,
+    ) = lookup(book, query, early, expanded = true)
+
     override suspend fun searchSingleDocument(
         book: Book,
         query: String,
@@ -640,6 +646,7 @@ class Library(private val app: Application, private val directory: String = "arc
         query: String,
         early: (suspend (List<Page>) -> Unit)?,
         documentLimit: Int = folio.DOCUMENT_PREVIEW,
+        expanded: Boolean = false,
     ): List<Page> =
         withContext(searchIO) {
             if (book.id.startsWith("link-doc-")) {
@@ -653,7 +660,25 @@ class Library(private val app: Application, private val directory: String = "arc
                 try {
                     if (book.id.startsWith("link-")) {
                         return@withLock linked.open(book.id).use { zim ->
-                            val prefixes = zim.search(query).distinctBy { it.path }.map { it.copy(book = book.id) }
+                            val prefixes = zim.search(query, if (expanded) folio.LIBRARY_LIMIT + 1 else 30) { ensureActive() }.distinctBy { it.path }.map { it.copy(book = book.id) }
+                            if (expanded && early != null) {
+                                val indexed = mutableListOf<Page>()
+                                try {
+                                    native
+                                    val handle = Archive(zim.descriptor)
+                                    try {
+                                        indexed.addAll(indexedSearch(handle, book, query, true) { indexed.addAll(it) })
+                                    } finally {
+                                        handle.dispose()
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    early(folio.mergeArchiveHits(prefixes, indexed))
+                                    throw e
+                                }
+                                return@withLock folio.mergeArchiveHits(prefixes, indexed)
+                            }
                             val paths = prefixes.mapTo(hashSetOf()) { it.path }
                             if (early != null && prefixes.isNotEmpty()) early(prefixes)
                             ensureActive()
@@ -662,7 +687,7 @@ class Library(private val app: Application, private val directory: String = "arc
                                     native
                                     val handle = Archive(zim.descriptor)
                                     try {
-                                        indexedSearch(handle, book, query, early?.let { publish ->
+                                        indexedSearch(handle, book, query, expanded, early?.let { publish ->
                                             { hits ->
                                                 val fresh = hits.filterNot { it.path in paths }
                                                 if (fresh.isNotEmpty()) publish(fresh)
@@ -687,7 +712,7 @@ class Library(private val app: Application, private val directory: String = "arc
                             native
                             Archive(file(book.id).path).also { temporary = it }
                         }
-                    indexedSearch(a, book, query, early)
+                    indexedSearch(a, book, query, expanded, early)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -703,8 +728,10 @@ class Library(private val app: Application, private val directory: String = "arc
         a: Archive,
         book: Book,
         query: String,
+        expanded: Boolean,
         early: (suspend (List<Page>) -> Unit)?,
     ): List<Page> {
+        val context = currentCoroutineContext()
         // A redirect suggested by the title index can outrank the article itself.
         val exact =
             runCatching {
@@ -717,15 +744,17 @@ class Library(private val app: Application, private val directory: String = "arc
         return archiveResults(
             exact,
             early,
+            expand = expanded,
             suggestions = {
                 val finder = SuggestionSearcher(a)
                 try {
                     val results = finder.suggest(query)
                     try {
-                        val it = results.getResults(0, 30)
+                        val it = results.getResults(0, if (expanded) folio.LIBRARY_LIMIT + 1 else 30)
                         try {
                             buildList {
                                 while (it.hasNext()) {
+                                    context.ensureActive()
                                     val hit = it.next()
                                     add(Page(book.id, hit.path, hit.title))
                                 }
@@ -741,20 +770,21 @@ class Library(private val app: Application, private val directory: String = "arc
                 }
             },
             hasBody = { a.hasFulltextIndex() },
-            body = { fullText(a, book.id, query) },
+            body = { fullText(a, book.id, query, expanded, context) },
         )
     }
 
-    private fun fullText(a: Archive, id: String, text: String): List<Page> {
+    private fun fullText(a: Archive, id: String, text: String, expanded: Boolean, context: kotlin.coroutines.CoroutineContext): List<Page> {
         val finder = Searcher(a)
         val query = Query(text)
         try {
             val results = finder.search(query)
             try {
-                val hits = results.getResults(0, 20)
+                val hits = results.getResults(0, if (expanded) folio.LIBRARY_LIMIT + 1 else 20)
                 try {
                     return buildList {
                         while (hits.hasNext()) {
+                            context.ensureActive()
                             val snippet =
                                 runCatching {
                                         org.jsoup.Jsoup.parse(hits.snippet.take(1200))

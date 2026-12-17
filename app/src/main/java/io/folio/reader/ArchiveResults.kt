@@ -11,6 +11,7 @@ internal suspend fun archiveResults(
     suggestions: () -> List<Page>,
     hasBody: () -> Boolean,
     body: () -> List<Page>,
+    expand: Boolean = false,
 ): List<Page> {
     var failure: Exception? = null
     fun <T> attempt(fallback: T, read: () -> T): T =
@@ -27,6 +28,14 @@ internal suspend fun archiveResults(
     val titles = (listOfNotNull(exact) + attempt(emptyList(), suggestions)).filter { seen.add(it.path) }
     currentCoroutineContext().ensureActive()
     val indexed = attempt(false, hasBody)
+    if (expand) {
+        val merged = folio.mergeArchiveHits(titles, if (indexed) attempt(emptyList(), body) else emptyList())
+        if (early != null) failure?.let {
+            if (merged.isNotEmpty()) early(merged)
+            throw it
+        }
+        return merged
+    }
     if (early != null && titles.isNotEmpty() && (indexed || failure != null)) {
         early(titles)
         // Allow a superseded query to stop before entering native full-text search.

@@ -180,7 +180,8 @@ internal class SearchIndex(private val folder: File) {
         }
     }
 
-    fun search(file: File, book: Book, query: String): List<Pair<Page, String>> {
+    fun search(file: File, book: Book, query: String, limit: Int = 32): List<Pair<Page, String>> {
+        require(limit in 1..LIBRARY_LIMIT + 1)
         if (!db(book).isFile) return emptyList()
         val words =
             Regex("[\\p{L}\\p{N}]+").findAll(query.take(512)).take(12).map { it.value }.toList()
@@ -189,10 +190,11 @@ internal class SearchIndex(private val folder: File) {
         return connect(book).use { c ->
             if (status(c, file) == null) return emptyList()
             c.prepareStatement(
-                    "SELECT path,title,snippet(pages,2,'','',' … ',22) FROM pages WHERE pages MATCH ? ORDER BY bm25(pages,0,6,1) LIMIT 32"
+                    "SELECT path,title,snippet(pages,2,'','',' … ',22) FROM pages WHERE pages MATCH ? ORDER BY bm25(pages,0,6,1) LIMIT ?"
                 )
                 .use { s ->
                     s.setString(1, match)
+                    s.setInt(2, limit)
                     s.executeQuery().use { r ->
                         buildList {
                             while (r.next()) add(

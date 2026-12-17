@@ -20,6 +20,18 @@ class IndexTest {
                 val scan = db.inspect(file, book)
                 assertTrue(scan.done)
                 assertTrue(scan.articles > 100)
+                val quick = db.search(file, book, "climate")
+                val expanded = db.search(file, book, "climate", LIBRARY_LIMIT + 1)
+                assertEquals(32, quick.size)
+                assertTrue(expanded.size > quick.size)
+                assertEquals(quick, expanded.take(quick.size))
+                LocalZim(file).use { zim ->
+                    val first = zim.search("C")
+                    val all = zim.search("C", LIBRARY_LIMIT + 1)
+                    assertEquals(30, first.size)
+                    assertTrue(all.size > first.size)
+                    assertEquals(first, all.take(first.size))
+                }
                 val hits = db.search(file, book, "greenhouse gases")
                 assertTrue(
                     hits.any {

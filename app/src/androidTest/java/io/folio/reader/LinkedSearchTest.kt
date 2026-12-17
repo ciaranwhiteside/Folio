@@ -45,6 +45,18 @@ class LinkedSearchTest {
                 ).last()
                 Assert.assertTrue(both.incomplete.isEmpty())
                 for (source in listOf(copied, book)) {
+                    val fast = searchProgressively(
+                        listOf(source), "climate", LIBRARY_LIMIT, library::searchInStages
+                    ).last()
+                    val expanded = searchProgressively(
+                        listOf(source), "climate", LIBRARY_LIMIT, library::searchArchive
+                    ).last()
+                    android.util.Log.i("FolioSearch", "${source.id}: ${fast.pages.size} -> ${expanded.pages.size}, more=${expanded.more}")
+                    Assert.assertTrue(expanded.incomplete.isEmpty())
+                    Assert.assertTrue(expanded.pages.size > fast.pages.size)
+                    Assert.assertTrue(expanded.pages.all { it.book == source.id })
+                    Assert.assertTrue(expanded.pages.any { it.matchText.isNotBlank() })
+                    Assert.assertEquals(expanded.pages.size, expanded.pages.distinctBy { it.path }.size)
                     val pages = both.pages.filter { it.book == source.id }
                     Assert.assertTrue(pages.any { it.matchText.isNotBlank() })
                     Assert.assertEquals(pages.size, pages.distinctBy { it.path }.size)

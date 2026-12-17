@@ -206,6 +206,12 @@ interface Platform {
         early: suspend (List<Page>) -> Unit,
     ): List<Page> = search(book, query)
 
+    suspend fun searchArchive(
+        book: Book,
+        query: String,
+        early: suspend (List<Page>) -> Unit,
+    ): List<Page> = searchInStages(book, query, early)
+
     suspend fun searchSingleDocument(
         book: Book,
         query: String,

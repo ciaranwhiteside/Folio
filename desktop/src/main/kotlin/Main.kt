@@ -76,6 +76,24 @@ internal object Desktop : Platform {
         findDocument(File(paths.get(book.id, "")), book, query, early, LIBRARY_LIMIT + 1)
     }
 
+    override suspend fun searchArchive(
+        book: Book,
+        query: String,
+        early: suspend (List<Page>) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        val file = File(paths.get(book.id, ""))
+        val titles = LocalZim(file).use { it.search(query, LIBRARY_LIMIT + 1) { ensureActive() } }
+        ensureActive()
+        try {
+            val indexed = index.search(file, book, query, LIBRARY_LIMIT + 1)
+            mergeArchiveHits(titles, indexed.map { (page, snippet) -> page.copy(matchText = snippet) })
+        } catch (e: Exception) {
+            ensureActive()
+            if (titles.isNotEmpty()) early(titles)
+            throw e
+        }
+    }
+
     override suspend fun searchInStages(
         book: Book,
         query: String,

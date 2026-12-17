@@ -1979,24 +1979,27 @@ private fun Results(
         }
     }
     val notebook = personal.orEmpty()
-    var retry by remember(sources, query, browse) { mutableIntStateOf(0) }
+    val archive = sources.singleOrNull()?.takeIf { it.pages.isEmpty() && !isDocumentId(it.id) }
+    var deeper by remember(sources, query, browse) { mutableStateOf(false) }
+    var retry by remember(sources, query, browse, deeper) { mutableIntStateOf(0) }
     var personalLimit by remember(query, searchBook) { mutableIntStateOf(2) }
     val scope = rememberCoroutineScope()
     var limit by remember(query, searchBook) { mutableIntStateOf(120) }
-    var result by remember(sources, query, browse) { mutableStateOf(Batch(emptyList(), 0, false)) }
+    var result by remember(sources, query, browse, deeper) { mutableStateOf(Batch(emptyList(), 0, false)) }
     val loading = personal == null || (query.isNotBlank() && result.scanned < sources.size)
     val documentPreviewFull = remember(result.matchesByBook) {
         result.matchesByBook.any { (id, count) ->
             count >= DOCUMENT_PREVIEW && isDocumentId(id)
         }
     }
-    LaunchedEffect(sources, query, browse, retry) {
+    LaunchedEffect(sources, query, browse, retry, deeper) {
         if (query.isBlank() || browse) return@LaunchedEffect
         // Single-volume title lookups should respond at typing speed.
         val previous = result.takeIf { retry > 0 && it.incomplete.isNotEmpty() }
         if (previous == null && (sources.size > 8 || query.trim().length < 3)) delay(140)
         searchSources(sources, query, LIBRARY_LIMIT, previous) { book, term, early ->
-            if (sources.size == 1 && isDocumentId(book.id))
+            if (deeper && archive != null) platform.searchArchive(book, term, early)
+            else if (sources.size == 1 && isDocumentId(book.id))
                 platform.searchSingleDocument(book, term, early)
             else platform.searchInStages(book, term, early)
         }.collect { result = it }
@@ -2215,6 +2218,15 @@ private fun Results(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.primary,
                                 )
+                        }
+                    }
+                    if (archive != null && !loading && result.failures == 0) {
+                        if (deeper) Text(
+                            "Expanded search · Up to $LIBRARY_LIMIT matches",
+                            Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                        ) else TextButton({ deeper = true }, Modifier.padding(horizontal = 12.dp)) {
+                            Text("Search deeper in this archive")
                         }
                     }
                     if (!loading && sources.size > 1 && documentPreviewFull)

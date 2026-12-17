@@ -258,7 +258,8 @@ class LocalZim(
         return found.values.toList()
     }
 
-    fun search(query: String): List<Page> {
+    fun search(query: String, limit: Int = 30, checkActive: () -> Unit = {}): List<Page> {
+        require(limit in 1..LIBRARY_LIMIT + 1)
         val name = query.trim().replace(' ', '_')
         val keys =
             listOf(
@@ -272,12 +273,13 @@ class LocalZim(
         for (prefix in keys.distinct()) {
             val key = "C$prefix"
             val start = lower(key)
-            for (i in start until minOf(count, start + 50)) {
+            for (i in start until start + minOf(count - start, maxOf(50, limit * 2))) {
+                if ((i - start) % 32 == 0) checkActive()
                 val e = entry(i)
                 if (!e.key.startsWith(key)) break
                 if (e.mime == 65535 || e.isArticle())
                     result[e.key] = Page(id, e.key.drop(1), e.title)
-                if (result.size >= 30) return result.values.toList()
+                if (result.size >= limit) return result.values.toList()
             }
         }
         return result.values.toList()

@@ -4,6 +4,8 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
+**In development** Choose a ZIM under Sources, then select Search deeper in this archive to expand the quick results. Folio can display up to 960 matches from titles and available full-text indexes. A plus sign means more results were found. Narrow the query to see more specific results. On desktop, build the archive’s full-text index to include article bodies.
+
 **[0.27 preview](FOLIO_027.md)** On Windows, choose Read aloud in Reading preferences to hear the current article, EPUB chapter or PDF page with the default installed desktop voice. Pause, resume or stop from the reader. Changing the document source stops playback. This requires Windows PowerShell and System.Speech.
 
 On desktop, open Reading preferences and choose Copy or save text to preview the active article, PDF page or EPUB chapter. Copy all puts the text on the system clipboard. Save TXT writes a new UTF-8 file without replacing an existing file. Both use the full extracted text, excluding private notes. PDF extraction restrictions apply.
