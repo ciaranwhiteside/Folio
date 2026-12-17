@@ -80,7 +80,14 @@ internal fun DesktopOutline(
     }
     var selected by remember(blocks, initialSearch) { mutableIntStateOf(0) }
     LaunchedEffect(blocks, initialSearch) {
-        if (initialSearch.isNotBlank()) state.scrollToItem(hits.firstOrNull() ?: 0)
+        if (initialSearch.isNotBlank()) {
+            val target = hits.firstOrNull()
+            if (target != null) state.scrollToItem(target)
+            else {
+                query = initialSearch
+                mode = "Find in page"
+            }
+        }
     }
     fun openFind() {
         query = active

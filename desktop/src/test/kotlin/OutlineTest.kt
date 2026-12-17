@@ -148,6 +148,47 @@ class OutlineTest {
                 .encodeToByteArray(),
         )
 
+    @Test fun savedQuoteChooserAndRevisedSource() {
+        val book = Book("fixture", "Frozen seas", "")
+        val page = Page(book.id, "climate", "Arctic")
+        val note = page.copy(title = "Private #fieldwork\n\n“Old wording”\n\n“…Ice at sea…”")
+        val prefs = mutableMapOf("saved" to listOf(page).encode(), "notes" to listOf(note).encode())
+        val platform = object : Platform by Desktop {
+            override fun read(key: String) = prefs[key]
+            override fun write(key: String, value: String) { prefs[key] = value }
+            override val archives = kotlinx.coroutines.flow.MutableStateFlow(listOf(book))
+            @androidx.compose.runtime.Composable
+            override fun Article(page: Page, zoom: Int, dark: Boolean, navigate: (Page) -> Unit) {
+                val state = rememberLazyListState()
+                Column {
+                    DesktopOutline(blocks, state, page.findPassage, {}, page.findPassage) {}
+                    LazyColumn(state = state) { items(blocks) { Text(it.text) } }
+                }
+            }
+        }
+        val scene = ImageComposeScene(width = 370, height = 760, density = Density(1f)) {
+            Folio(platform, initial = Destination(tab = 2))
+        }
+        try {
+            with(ReaderControls(scene)) {
+                click("Find a quote · 2")
+                click("Old wording")
+                await("No matches")
+                assertEquals("Old wording", await("input").config[
+                    androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+                click("Done")
+                click("Back")
+                click("Find a quote · 2")
+                click("Ice at sea")
+                await("1 / 1")
+                assertEquals(listOf(note).encode(), prefs["notes"])
+                assertEquals(listOf(page).encode(), prefs["history"])
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test fun nestedSectionSearch() {
         val headings = listOf(
             SectionHeading("Regions", 1),

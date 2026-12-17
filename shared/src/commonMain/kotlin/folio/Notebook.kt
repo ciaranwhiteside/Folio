@@ -95,6 +95,7 @@ internal fun notebookEntries(
             book?.title ?: previous[page.book] ?: "Unknown collection",
             annotations[page.book to page.path]?.title.orEmpty(),
             book != null,
+            linkedPdf = page.book.startsWith("link-doc-") && book?.info?.endsWith("PDF") == true,
         )
     }
 
@@ -103,7 +104,11 @@ internal data class Clip(
     val source: String,
     val note: String,
     val available: Boolean = true,
+    val linkedPdf: Boolean = false,
 ) {
+    fun canFindQuote(pdfSearch: Boolean) = available && guides.none { it.id == page.book } &&
+        (pdfSearch || (!linkedPdf && DocumentRoute.parse(page.path)?.format != "pdf"))
+
     val displayTitle = page.notebookTitle()
     val tags = tagsIn(note)
 
@@ -188,6 +193,34 @@ internal fun Notebook(
     val save = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Markdown)
     val references = if (history) null else platform.rememberNotebookSaver(NotebookFormat.References)
     val bib = if (history) null else platform.rememberNotebookSaver(NotebookFormat.BibTeX)
+    var quoteSource by remember(notebook, query, filter) { mutableStateOf<Clip?>(null) }
+    quoteSource?.let { clip ->
+        val quotes = remember(clip) { savedQuotes(clip.note) }
+        AlertDialog(
+            onDismissRequest = { quoteSource = null },
+            title = { Text("Find a quote") },
+            text = {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        Text(clip.displayTitle, style = MaterialTheme.typography.labelLarge, color = c.primary)
+                    }
+                    items(quotes) { quote ->
+                        Surface(
+                            onClick = {
+                                quoteSource = null
+                                open(clip.page.copy(findPassage = quote))
+                            },
+                            shape = MaterialTheme.shapes.medium,
+                            color = c.surfaceContainerHigh,
+                        ) {
+                            Text(quote, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(12.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ quoteSource = null }) { Text("Cancel") } },
+        )
+    }
     var selection by remember { mutableStateOf<List<Clip>?>(null) }
     if (notebook == null) {
         LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = "Loading pages" })
@@ -417,8 +450,12 @@ internal fun Notebook(
                         )
                     }
                     if (entry.note.isNotBlank()) {
+                        val quotes = remember(entry, platform.supportsPdfSearch) {
+                            if (entry.canFindQuote(platform.supportsPdfSearch)) savedQuotes(entry.note)
+                            else emptyList()
+                        }
                         Row(
-                            Modifier.padding(top = 5.dp, bottom = 16.dp)
+                            Modifier.padding(top = 5.dp, bottom = if (quotes.isEmpty()) 16.dp else 0.dp)
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(c.surfaceVariant)
@@ -439,6 +476,19 @@ internal fun Notebook(
                                 Modifier.padding(start = 8.dp),
                                 tint = c.primary,
                             )
+                        }
+                        if (quotes.isNotEmpty()) {
+                            TextButton(
+                                {
+                                    if (quotes.size == 1) open(p.copy(findPassage = quotes.single()))
+                                    else quoteSource = entry
+                                },
+                                Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Icon(Icons.Outlined.Search, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (quotes.size == 1) "Find quote" else "Find a quote · ${quotes.size}")
+                            }
                         }
                     } else if (!history) {
                         TextButton({ edit(p) }, Modifier.padding(start = 56.dp)) {

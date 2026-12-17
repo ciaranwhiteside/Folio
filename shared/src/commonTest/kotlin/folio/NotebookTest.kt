@@ -3,6 +3,28 @@ package folio
 import kotlin.test.*
 
 class NotebookTest {
+    @Test fun quoteSearchRequiresAnAvailableReaderWithTextSupport() {
+        val page = Page("link-doc-one", "2", "Page 2")
+        val book = Book(page.book, "Atlas", "Linked · PDF")
+        val linked = notebookEntries(listOf(page), mapOf(book.id to book), emptyMap(), emptyMap(), false).single()
+        assertFalse(linked.canFindQuote(false))
+        assertTrue(linked.canFindQuote(true))
+        assertFalse(linked.copy(available = false).canFindQuote(true))
+        val embedded = Clip(Page("zim", DocumentRoute.prefix("pdf", "study.pdf") + "2", "Page 2"), "Study", "")
+        assertFalse(embedded.canFindQuote(false))
+        assertTrue(embedded.canFindQuote(true))
+        assertTrue(Clip(Page("zim", "Article", "Title"), "Book", "").canFindQuote(false))
+    }
+
+    @Test fun savedQuotesSeparatePrivateNotesFromSourceText() {
+        val first = PassageNotes("My private note #night") {}.draft("…Dawn at sea…")!!
+        val both = PassageNotes(first) {}.draft("A “blue” sky.")!!
+        val note = "$both\r\n“Dawn at sea”\n“…”\n“unfinished\nprivate”\nSee “other” here"
+        assertEquals(listOf("Dawn at sea", "A “blue” sky."), savedQuotes(note))
+        val page = Page("volume", "chapter", "Title")
+        assertEquals(listOf(page).encode(), listOf(page.copy(findPassage = "Dawn at sea")).encode())
+    }
+
     @Test fun lateUndoProtectsNewNotesAndOpenDrafts() {
         val deleted = Page("one", "index", "Old title")
         val current = deleted.copy(title = "Current title")

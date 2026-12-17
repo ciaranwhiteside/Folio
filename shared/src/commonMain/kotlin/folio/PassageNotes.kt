@@ -15,3 +15,12 @@ class PassageNotes(val existing: String, val review: (String) -> Unit) {
 }
 
 val LocalPassageNotes = compositionLocalOf<PassageNotes?> { null }
+
+// Folio appends each excerpt as a standalone curly-quoted line. Never search the surrounding note.
+internal fun savedQuotes(note: String): List<String> = note.lineSequence()
+    .map { it.trim() }
+    .filter { it.length > 2 && it.first() == '“' && it.last() == '”' }
+    .map { it.substring(1, it.lastIndex).trim().removePrefix("…").removeSuffix("…").trim() }
+    .filter { it.isNotEmpty() }
+    .distinct()
+    .toList()

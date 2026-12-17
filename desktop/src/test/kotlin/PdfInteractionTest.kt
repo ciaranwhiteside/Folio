@@ -58,6 +58,12 @@ class PdfInteractionTest {
                     await("Unsave")
                     assertEquals(Page(book.id, "2", "Page 2"), prefs.getValue("saved").decode(emptyList()).single())
                     assertEquals(Page(book.id, "2", "“Aurora at dusk”"), prefs.getValue("notes").decode(emptyList()).single())
+                    click("Back")
+                    click("Saved")
+                    click("Find quote")
+                    await("Page 2  ·  Extracted text")
+                    await("1 of 1")
+                    assertFalse(prefs["history"].orEmpty().contains("Aurora at dusk"))
                 }
             } finally {
                 scene.close()
