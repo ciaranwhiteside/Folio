@@ -50,7 +50,7 @@ The desktop reader copies extracted text to the system clipboard or writes it to
 
 Read aloud requests an installed voice marked as offline from the Android text-to-speech engine. The engine receives the text being read. Voice search opens a separate speech recognition app and requests offline recognition. That provider may process audio online. Share text opens the Android chooser with a title and up to 50,000 characters of text.
 
-Nearby sharing starts only after you tap Start sharing. Folio may request local network access. Folio encodes the link in a QR code locally. The link grants access to the selected collection without another password. Local HTTP traffic is unencrypted and may be observed on the network. Use a trusted network and only share material you can redistribute. The link expires after 15 minutes or when you close the sharing dialog. Moving the app to the background may leave sharing active until timeout. Stop sharing explicitly when done.
+Nearby sharing starts only after you tap Start sharing. Folio may request local network access. Folio encodes the link in a QR code locally. The link grants access to the selected collection without another password. Local HTTP traffic is unencrypted and may be observed on the network. Use a trusted network and only share material you can redistribute. The download name includes the collection title. The link and any active transfers expire after 15 minutes by default, or after one or three hours if you select a longer timer. Closing the sharing dialog stops sharing immediately. Moving the app to the background may leave sharing active until timeout. Stop sharing explicitly when done.
 
 ## Reading on this device
 

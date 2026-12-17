@@ -4,7 +4,7 @@ import java.io.*
 import java.net.*
 import java.util.UUID
 import java.util.concurrent.*
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.*
 import kotlin.concurrent.thread
 
 internal fun lanAddress(): InetAddress =
@@ -15,7 +15,28 @@ internal fun lanAddress(): InetAddress =
         .flatMap { it.inetAddresses.toList() }
         .first { it is Inet4Address && it.isSiteLocalAddress }
 
-internal class LocalShare(private val file: File, address: InetAddress) : Closeable {
+internal fun shareDisposition(title: String): String {
+    val stem = title.replace(Regex("[^\\p{L}\\p{N} _-]+"), " ").trim().take(60).trim()
+        .ifEmpty { "collection" }
+    val name = "Folio - $stem.zim"
+    val ascii = name.replace(Regex("[^a-zA-Z0-9 _.-]"), "_")
+    val encoded = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+    return "attachment; filename=\"$ascii\"; filename*=UTF-8''$encoded"
+}
+
+internal class LocalShare(
+    private val file: File,
+    address: InetAddress,
+    title: String = "collection",
+    minutes: Int = 15,
+) : Closeable {
+    init { require(minutes in setOf(15, 60, 180)) }
+    private val disposition = shareDisposition(title)
+    private val sent = AtomicLong()
+    private val transfers = AtomicInteger()
+    val bytesSent get() = sent.get()
+    val activeTransfers get() = transfers.get()
+    val isRunning get() = running.get()
     private val running = AtomicBoolean(true)
     private val path = "/" + UUID.randomUUID() + "/collection.zim"
     private val clients = ConcurrentHashMap.newKeySet<Socket>()
@@ -31,7 +52,7 @@ internal class LocalShare(private val file: File, address: InetAddress) : Closea
         }
 
     init {
-        timer.schedule({ close() }, 15, TimeUnit.MINUTES)
+        timer.schedule({ close() }, minutes.toLong(), TimeUnit.MINUTES)
         thread(isDaemon = true, name = "Folio share") {
             try {
                 while (running.get()) {
@@ -109,16 +130,22 @@ internal class LocalShare(private val file: File, address: InetAddress) : Closea
             headers(
                 if (range == null) "200 OK" else "206 Partial Content",
                 partial +
-                    "Content-Type: application/x-zim\r\nContent-Disposition: attachment; filename=collection.zim\r\nAccept-Ranges: bytes\r\nContent-Length: $left\r\n",
+                    "Content-Type: application/x-zim\r\nContent-Disposition: $disposition\r\nAccept-Ranges: bytes\r\nContent-Length: $left\r\n",
             )
             if (verb == "HEAD") return
-            archive.seek(start)
-            val buffer = ByteArray(128 * 1024)
-            while (left > 0 && running.get()) {
-                val count = archive.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
-                if (count < 0) break
-                output.write(buffer, 0, count)
-                left -= count
+            transfers.incrementAndGet()
+            try {
+                archive.seek(start)
+                val buffer = ByteArray(128 * 1024)
+                while (left > 0 && running.get()) {
+                    val count = archive.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                    sent.addAndGet(count.toLong())
+                    left -= count
+                }
+            } finally {
+                transfers.decrementAndGet()
             }
         }
     }

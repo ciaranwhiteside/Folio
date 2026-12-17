@@ -192,7 +192,11 @@ On Android, use **Explore** to compare sizes, editions, dates and languages. Lar
 
 **Find** searches within an archive article. **Contents** lists section headings with link targets. The pencil adds a private note and saves the article. Search these notes under **Saved**. Reading preferences let you pause new history entries. This does not erase existing history, reading positions, notes or saved articles.
 
-Windows opens local files in place. Leave them at the selected path. Windows supports version 5.0 and 6 single-file archives with uncompressed, XZ or Zstandard content, page path prefix lookup, headings, internal article links, compatible images, in-page search, Explore and verified downloads. Partial downloads reopen paused. If a verified archive was moved into place but registration was interrupted, Downloads shows Downloaded · Ready to add. Retry checks the stored file against its recorded SHA-256 and adds it without another download. Cancelling removes the queue entry and partial files, leaving completed archives intact. Completed files remain under .folio/downloads when removed from the library. Desktop does not run archive scripts.
+Windows opens local files in place. Leave them at the selected path. Windows supports version 5.0 and 6 single-file archives with uncompressed, XZ or Zstandard content, page path prefix lookup, headings, internal article links, compatible images, in-page search, Explore and verified downloads. Partial downloads reopen paused. If a verified archive was moved into place but registration was interrupted, Downloads shows Downloaded · Ready to add. Retry checks the stored file against its recorded SHA-256 and adds it without another download. Cancelling removes the queue entry and partial files, leaving completed archives intact. Completed files remain under .folio/downloads when removed from the library. The standard desktop reader leaves archive scripts off. For trusted content, the interactive view opens a separate temporary browser window. It requires Edge on Windows or Chrome on macOS or Linux.
+
+### Share a collection nearby
+
+On a trusted private network, open **Share nearby** on a supported local ZIM. Choose a timer before starting, then scan the QR code with the receiving device. The link uses unencrypted HTTP. Keep the dialog open until the recipient confirms the download. The byte count includes retries and partial requests, so it cannot confirm delivery. Closing the dialog or reaching the time limit stops all active transfers.
 
 ### Navigate a long PDF
 

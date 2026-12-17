@@ -5,11 +5,53 @@ import kotlin.test.*
 
 class CompatibilityTest {
     @Test
+    fun safeDownloadNames() {
+        val header = shareDisposition("../Éire\r\nX: \"Atlas\"")
+        assertFalse(header.contains('\r') || header.contains('\n') || header.contains('/'))
+        assertContains(header, "filename*=UTF-8''Folio%20-%20%C3%89ire")
+        assertContains(header, "Atlas.zim")
+    }
+
+    @Test
+    fun stoppingShareInterruptsSlowReceiver() {
+        val file = File.createTempFile("folio-slow", ".zim")
+        try {
+            java.io.RandomAccessFile(file, "rw").use { it.setLength(32L * 1024 * 1024) }
+            LocalShare(file, InetAddress.getByName("127.0.0.1")).use { server ->
+                val url = URL(server.url)
+                Socket().use { client ->
+                    client.receiveBufferSize = 8192
+                    client.soTimeout = 5000
+                    client.connect(InetSocketAddress(url.host, url.port))
+                    client.getOutputStream().write("GET ${url.path} HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
+                    assertTrue(client.getInputStream().read() >= 0)
+                    fun waitUntil(condition: () -> Boolean) {
+                        repeat(500) {
+                            if (condition()) return
+                            Thread.sleep(10)
+                        }
+                        fail("Transfer state did not change")
+                    }
+                    waitUntil { server.activeTransfers == 1 && server.bytesSent > 0 }
+                    server.close()
+                    waitUntil { server.activeTransfers == 0 }
+                    assertTrue(server.bytesSent < file.length())
+                    assertFalse(server.isRunning)
+                }
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun sharing() {
         val file = File.createTempFile("folio", ".zim")
         try {
             file.writeText("0123456789")
-            val server = LocalShare(file, InetAddress.getByName("127.0.0.1"))
+            val address = InetAddress.getByName("127.0.0.1")
+            assertFailsWith<IllegalArgumentException> { LocalShare(file, address, minutes = 0) }
+            val server = LocalShare(file, address, "Ocean atlas", 60)
             fun connect(url: String = server.url) =
                 URL(url).openConnection(Proxy.NO_PROXY) as HttpURLConnection
             server.use {
@@ -18,7 +60,9 @@ class CompatibilityTest {
                     connect(server.url.substringBeforeLast('/') + "/else").responseCode,
                 )
                 assertEquals(10, connect().apply { requestMethod = "HEAD" }.contentLength)
+                assertEquals(0L, server.bytesSent)
                 val request = connect().apply { setRequestProperty("Range", "bytes=4-6") }
+                assertContains(request.getHeaderField("Content-Disposition"), "Ocean atlas.zim")
                 assertEquals(206, request.responseCode)
                 assertEquals("456", request.inputStream.bufferedReader().use { it.readText() })
                 assertEquals(
@@ -30,6 +74,8 @@ class CompatibilityTest {
                     connect().inputStream.bufferedReader().use { it.readText() },
                 )
             }
+            assertFalse(server.isRunning)
+            assertEquals(13L, server.bytesSent)
             assertFails { connect().inputStream }
         } finally {
             file.delete()
