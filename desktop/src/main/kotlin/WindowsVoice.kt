@@ -9,6 +9,7 @@ import java.io.File
 import java.util.Base64
 import javax.sound.sampled.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 
 internal val windowsVoice = System.getProperty("os.name").startsWith("Windows")
 
@@ -44,8 +45,11 @@ internal class WindowsVoice : AutoCloseable {
         return Base64.getDecoder().decode(checkNotNull(output.readLine()))
     }
 
+    val running get() = process.isAlive
+
     override fun close() {
         process.destroyForcibly()
+        check(process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS))
     }
 }
 
@@ -67,44 +71,72 @@ internal fun speechSections(text: String) = sequence {
     }
 }
 
+internal enum class VoiceState(val label: String) {
+    Preparing("Preparing voice…"), Playing("Reading aloud"), Finished("Finished reading"),
+    Empty("No readable text here"), Restricted("Text extraction restricted"),
+    Failed("Check your Windows voice and audio output")
+}
+
 internal class Narration(val source: DocumentText) {
     var paused by mutableStateOf(false)
-    var status by mutableStateOf("Preparing voice…")
+    var state by mutableStateOf(VoiceState.Preparing)
 
     suspend fun play() {
         val text = source.load()
         if (text.isBlank()) {
-            status = "No readable text here"
+            state = VoiceState.Empty
             return
         }
         withContext(Dispatchers.IO) {
-            WindowsVoice().use { voice ->
-                val worker = async(Dispatchers.IO) {
-                    val format = AudioFormat(22050f, 16, 1, true, false)
-                    AudioSystem.getSourceDataLine(format).use { line ->
-                        line.open(format, 8820)
-                        line.start()
-                        for (section in speechSections(text)) {
-                            ensureActive()
-                            val audio = voice.render(section)
-                            var offset = 0
-                            while (offset < audio.size) {
-                                ensureActive()
-                                if (paused) {
-                                    delay(50)
-                                    continue
-                                }
-                                status = "Reading aloud"
-                                offset += line.write(audio, offset, minOf(4410, audio.size - offset))
-                            }
-                        }
-                        line.drain()
-                    }
-                }
-                try { worker.await() } finally { voice.close() }
+            val format = AudioFormat(22050f, 16, 1, true, false)
+            AudioSystem.getSourceDataLine(format).use { line ->
+                line.open(format, 8820)
+                line.start()
+                stream(text) { audio, offset, size -> line.write(audio, offset, size) }
+                line.drain()
             }
         }
-        status = "Finished reading"
+        state = VoiceState.Finished
+    }
+
+    // Prepare the next phrase during playback, keeping memory bounded even for whole books.
+    internal suspend fun stream(
+        text: String,
+        open: () -> WindowsVoice = { WindowsVoice() },
+        write: (ByteArray, Int, Int) -> Int,
+    ) = withContext(Dispatchers.IO) {
+        val voice = open()
+        val queue = Channel<ByteArray>(Channel.RENDEZVOUS)
+        val producer = launch {
+            try {
+                for (section in speechSections(text)) {
+                    ensureActive()
+                    queue.send(voice.render(section))
+                }
+            } finally {
+                queue.close()
+            }
+        }
+        try {
+            for (audio in queue) {
+                var offset = 0
+                while (offset < audio.size) {
+                    ensureActive()
+                    if (paused) {
+                        delay(50)
+                        continue
+                    }
+                    state = VoiceState.Playing
+                    val size = minOf(4410, audio.size - offset)
+                    val written = write(audio, offset, size)
+                    check(written in 1..size)
+                    offset += written
+                }
+            }
+        } finally {
+            producer.cancel()
+            voice.close()
+        }
     }
 }
 
@@ -116,9 +148,9 @@ internal fun NarrationBar(session: Narration, close: () -> Unit) {
         } catch (e: CancellationException) {
             throw e
         } catch (_: SecurityException) {
-            session.status = "Text extraction restricted"
+            session.state = VoiceState.Restricted
         } catch (_: Exception) {
-            session.status = "Check your Windows voice and audio output"
+            session.state = VoiceState.Failed
         }
     }
     NarrationControls(session, close)
@@ -128,12 +160,12 @@ internal fun NarrationBar(session: Narration, close: () -> Unit) {
 internal fun NarrationControls(session: Narration, close: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            val active = session.status == "Reading aloud"
-            Text(if (active && session.paused) "Paused" else session.status, Modifier.weight(1f))
+            val active = session.state == VoiceState.Playing
+            Text(if (active && session.paused) "Paused" else session.state.label, Modifier.weight(1f))
             if (active) TextButton({ session.paused = !session.paused }) {
                 Text(if (session.paused) "Resume" else "Pause")
             }
-            TextButton(close) { Text(if (active || session.status == "Preparing voice…") "Stop" else "Close") }
+            TextButton(close) { Text(if (active || session.state == VoiceState.Preparing) "Stop" else "Close") }
         }
     }
 }

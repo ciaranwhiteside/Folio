@@ -47,7 +47,22 @@ internal fun verifyRuntime() {
             }
             pdf.save(sample)
         }
-        check(pdfPageText(sample, 0) == "Folio text")
+        val extracted = pdfPageText(sample, 0)
+        check(extracted == "Folio text")
+        if (windowsVoice) {
+            val session = Narration(folio.DocumentText("Sample", null) { extracted })
+            var audible = false
+            var bytesPlayed = 0
+            kotlinx.coroutines.runBlocking {
+                session.stream(session.source.load()) { audio, offset, size ->
+                    audible = audible || (offset until offset + size).any { audio[it].toInt() != 0 }
+                    bytesPlayed += size
+                    size
+                }
+            }
+            check(audible && bytesPlayed > 4400)
+            println("Windows narration OK")
+        }
         kotlinx.coroutines.runBlocking {
             check(findDocument(sample, describeFile(sample), "folio").single().path == "1")
         }
