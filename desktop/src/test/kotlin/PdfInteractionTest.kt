@@ -18,10 +18,55 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.*
 import folio.Page
 import folio.LocalDocumentLocation
+import folio.decode
 import java.io.File
 import kotlin.test.*
 
 class PdfInteractionTest {
+    @Test fun saveQuoteAfterChangingPage() {
+        val file = File.createTempFile("quote-page", ".pdf")
+        try {
+            DocumentsTest().pdf(file, listOf("Aurora at dawn", "Aurora at dusk"))
+            val book = describeFile(file)
+            val prefs = java.util.concurrent.ConcurrentHashMap<String, String>()
+            val platform = object : folio.Platform by Desktop {
+                override fun read(key: String) = prefs[key]
+                override fun write(key: String, value: String) { prefs[key] = value }
+                override fun commitNotebook(snapshot: folio.NotebookSnapshot) { prefs.putAll(snapshot.entries) }
+                override val archives = kotlinx.coroutines.flow.MutableStateFlow(listOf(book))
+                @androidx.compose.runtime.Composable
+                override fun Article(page: Page, zoom: Int, dark: Boolean, navigate: (Page) -> Unit) {
+                    PdfView(file, page, zoom, tracking = false)
+                }
+            }
+            val page = Page(book.id, "1", "Page 1", findPassage = "aurora")
+            val scene = ImageComposeScene(width = 520, height = 780, density = Density(1f)) {
+                folio.Folio(platform, initial = folio.Destination(page = page))
+            }
+            try {
+                with(ReaderControls(scene)) {
+                    await("Aurora at dawn")
+                    click("Next")
+                    await("Aurora at dusk")
+                    click("Quote this match")
+                    await("Quote from page 2")
+                    click("Add to note")
+                    val input = await("input")
+                    assertEquals("“Aurora at dusk”", input.config[SemanticsProperties.EditableText].text)
+                    assertTrue(prefs["notes"].isNullOrEmpty())
+                    click("Save note")
+                    await("Unsave")
+                    assertEquals(Page(book.id, "2", "Page 2"), prefs.getValue("saved").decode(emptyList()).single())
+                    assertEquals(Page(book.id, "2", "“Aurora at dusk”"), prefs.getValue("notes").decode(emptyList()).single())
+                }
+            } finally {
+                scene.close()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun embeddedPdfReopensSavedPage() {
         val archive = File("../build/nopic15.zim")
         org.junit.Assume.assumeTrue(archive.isFile)
@@ -109,12 +154,14 @@ class PdfInteractionTest {
     }
 
     private fun navigate(width: Int, zoomOnly: Boolean = false) {
+        var draft = ""
+        val notes = folio.PassageNotes("Field notes") { draft = it }
         val keys = MutableSharedFlow<String>(extraBufferCapacity = 4)
         val pdf = File.createTempFile("folio-pointer", ".pdf")
         DocumentsTest().pdf(pdf, listOf("Beginning", "Aurora over the bay, aurora inland", ""))
         val scene = ImageComposeScene(width = width, height = 640, density = Density(1f)) {
             MaterialTheme {
-                CompositionLocalProvider(LocalArticleKeys provides keys) {
+                CompositionLocalProvider(LocalArticleKeys provides keys, folio.LocalPassageNotes provides notes) {
                     val root = remember { FocusRequester() }
                     LaunchedEffect(root) { root.requestFocus() }
                     Surface(Modifier.focusRequester(root).onPreviewKeyEvent { event ->
@@ -181,6 +228,13 @@ class PdfInteractionTest {
             click("Next match on page")
             await("1 of 2")
             if (width == 350) shortcut(Key.F3, shift = true) else click("Previous match on page")
+            await("2 of 2")
+            click("Quote this match")
+            await("Quote from page 2")
+            await("Aurora over the bay, aurora inland")
+            click("Include surrounding text")
+            click("Add to note")
+            assertEquals("Field notes\n\n“aurora”", draft)
             await("2 of 2")
             click("Clear PDF search")
             click("Next")

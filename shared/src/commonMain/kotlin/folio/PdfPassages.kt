@@ -3,6 +3,7 @@ package folio
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -39,6 +40,74 @@ fun pdfMatches(text: String, query: String): List<IntRange> {
     }
 }
 
+// Work from the selected source range, even if the same words appear elsewhere on this page.
+internal fun pdfQuote(text: String, range: IntRange, context: Boolean): String {
+    var start = range.first
+    var end = range.last + 1
+    if (context) {
+        start = (start - 110).coerceAtLeast(0)
+        end = (end + 150).coerceAtMost(text.length)
+        if (start > 0) {
+            val boundary = (start until range.first).firstOrNull { text[it].isWhitespace() }
+            if (boundary != null) start = boundary + 1
+            else if (text[start].isLowSurrogate()) start--
+        }
+        if (end < text.length) {
+            val boundary = (end downTo range.last + 1).firstOrNull { text[it].isWhitespace() }
+            if (boundary != null) end = boundary
+            else if (text[end].isLowSurrogate()) end--
+        }
+    }
+    val excerpt = text.substring(start, end).trim().replace(Regex("\\s+"), " ")
+    return (if (context && start > 0) "…" else "") + excerpt +
+        (if (context && end < text.length) "…" else "")
+}
+
+@Composable
+private fun PdfQuoteDialog(
+    page: Int,
+    text: String,
+    active: IntRange,
+    notes: PassageNotes,
+    close: () -> Unit,
+) {
+    var context by remember { mutableStateOf(true) }
+    val quote = remember(context) { pdfQuote(text, active, context) }
+    val draft = notes.draft(quote)
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Quote from page $page") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(context, role = Role.Checkbox) { context = it },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(context, onCheckedChange = null)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Include surrounding text")
+                }
+                Text(quote, Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                if (draft == null) Text("This quote won’t fit. Shorten the note or quote first.")
+            }
+        },
+        confirmButton = {
+            TextButton({
+                close()
+                notes.review(draft ?: notes.existing)
+            }) {
+                Text(when (draft) {
+                    null -> "Edit note"
+                    notes.existing -> "View in note"
+                    else -> "Add to note"
+                })
+            }
+        },
+        dismissButton = { TextButton(close) { Text("Cancel") } },
+    )
+}
+
 @Composable
 fun PdfPassages(
     text: String,
@@ -51,12 +120,16 @@ fun PdfPassages(
 ) {
     val colors = MaterialTheme.colorScheme
     val matches = remember(text, query) { pdfMatches(text, query) }
-    var selected by remember(text, query) { mutableIntStateOf(0) }
+    var selected by remember(page, text, query) { mutableIntStateOf(0) }
     fun step(delta: Int) {
         if (matches.isNotEmpty()) selected = (selected + delta).mod(matches.size)
     }
-    LaunchedEffect(steps, text, query) { steps.collect { step(it) } }
+    LaunchedEffect(steps, page, text, query) { steps.collect { step(it) } }
     val active = matches.getOrNull(selected)
+    val notes = LocalPassageNotes.current
+    var quoting by remember(page, text, query, active) { mutableStateOf(false) }
+    if (quoting && active != null && notes != null)
+        PdfQuoteDialog(page, text, active, notes) { quoting = false }
     val scroll = rememberScrollState()
     var layout by remember(text, size) { mutableStateOf<TextLayoutResult?>(null) }
     LaunchedEffect(active, layout) {
@@ -95,6 +168,10 @@ fun PdfPassages(
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.labelLarge,
                 )
+                if (active != null && notes != null)
+                    IconButton({ quoting = true }) {
+                        Icon(Icons.Outlined.EditNote, "Quote this match")
+                    }
                 if (matches.size > 1) {
                     IconButton({ step(-1) }) {
                         Icon(Icons.Outlined.KeyboardArrowUp, "Previous match on page")
