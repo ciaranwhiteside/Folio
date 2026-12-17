@@ -3,6 +3,7 @@ import io.folio.reader.*
 import java.io.*
 import java.util.UUID
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.rendering.PDFRenderer
@@ -57,36 +58,16 @@ internal suspend fun findDocument(
     early: (suspend (List<Page>) -> Unit)? = null,
     maxHits: Int = DOCUMENT_PREVIEW,
 ): List<Page> {
-    val context = currentCoroutineContext()
     val q = documentTerm(query)
     if (q.isEmpty()) return emptyList()
     return when (file.kind) {
-        "pdf" ->
-            Loader.loadPDF(file).use { pdf ->
-                if (!pdf.currentAccessPermission.canExtractContent()) return emptyList()
-                // Traverse the page tree once. Keep only one page of extracted text at a time.
-                val hits = mutableListOf<Page>()
-                val writer = StringWriter()
-                val limit = object : IOException() {}
-                val strip = object : PDFTextStripper() {
-                    override fun processPage(page: PDPage) {
-                        context.ensureActive()
-                        writer.buffer.setLength(0)
-                        super.processPage(page)
-                        val i = currentPageNo
-                        pdfExcerpt(writer.toString(), q)?.let {
-                            hits.add(Page(book.id, i.toString(), "Page $i", matchText = it, findPassage = q))
-                        }
-                        if (hits.size == maxHits) throw limit
-                    }
-                }
-                try {
-                    strip.writeText(pdf, writer)
-                } catch (e: IOException) {
-                    if (e !== limit) throw e
-                }
-                hits
+        "pdf" -> {
+            val hits = mutableListOf<Page>()
+            pdfMatches(file, book, q, maxHits).collect { batch ->
+                if (early == null) hits.addAll(batch) else early(batch)
             }
+            hits
+        }
         "epub" ->
             EpubSource.open(file).use { epub ->
                 epub.searchChapters(book.id, q, early, maxHits)
@@ -94,6 +75,50 @@ internal suspend fun findDocument(
         else -> LocalZim(file).use { it.search(q) }
     }
 }
+
+// PDFBox invokes processPage synchronously. Keep the scanner on IO and invoke the
+// suspending result callback in the caller's context, even with a slow consumer.
+private fun pdfMatches(file: File, book: Book, query: String, maxHits: Int) = channelFlow<List<Page>> {
+    require(maxHits > 0)
+    val pending = mutableListOf<Page>()
+    val scanner = currentCoroutineContext()
+    var total = 0
+    try {
+        Loader.loadPDF(file).use { pdf ->
+            if (!pdf.currentAccessPermission.canExtractContent())
+                throw SecurityException("PDF text extraction is restricted")
+            val writer = StringWriter()
+            val limit = object : IOException() {}
+            val strip = object : PDFTextStripper() {
+                override fun processPage(page: PDPage) {
+                    scanner.ensureActive()
+                    writer.buffer.setLength(0)
+                    super.processPage(page)
+                    val i = currentPageNo
+                    val excerpt = pdfExcerpt(writer.toString(), query) ?: return
+                    pending.add(Page(book.id, i.toString(), "Page $i", matchText = excerpt, findPassage = query))
+                    total++
+                    // If the consumer is busy, retain hits up to the search limit.
+                    if ((total == 1 || pending.size % 8 == 0) && trySend(pending.toList()).isSuccess)
+                        pending.clear()
+                    if (total == maxHits) throw limit
+                }
+            }
+            try {
+                strip.writeText(pdf, writer)
+            } catch (e: IOException) {
+                if (e !== limit) throw e
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (pending.isNotEmpty()) send(pending.toList())
+        close(e)
+        return@channelFlow
+    }
+    if (pending.isNotEmpty()) send(pending.toList())
+}.buffer(2).flowOn(Dispatchers.IO)
 
 internal fun pdfPageText(file: File, index: Int): String = readPdfText(file, index).second
 

@@ -8,6 +8,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.toList
 import org.apache.pdfbox.pdmodel.*
 import org.apache.pdfbox.pdmodel.font.*
+import org.apache.pdfbox.pdmodel.encryption.*
+import org.apache.pdfbox.Loader
 
 class DocumentsTest {
     internal fun pdf(file: File, labels: List<String> = listOf("Beginning", "Aurora on the coast")) {
@@ -25,6 +27,51 @@ class DocumentsTest {
                 }
             }
             pdf.save(file)
+        }
+    }
+
+    @Test
+    fun progressivePdfSearchPreservesOrderUnderBackpressure() = runBlocking {
+        val file = File.createTempFile("stream", ".pdf")
+        try {
+            pdf(file, (1..120).map { "Aurora $it" })
+            val book = describeFile(file)
+            val batches = mutableListOf<List<Page>>()
+            val tail = findDocument(file, book, "Aurora", {
+                batches.add(it)
+                if (batches.size == 1) delay(50)
+            }, 113)
+            assertEquals("1", batches.first().single().path)
+            assertEquals((1..113).map { it.toString() }, (batches.flatten() + tail).map { it.path })
+            val updates = searchProgressively(listOf(book), "Aurora", 120) { b, q, emit ->
+                findDocument(file, b, q, emit)
+            }.toList()
+            assertTrue(updates.any { it.scanned == 0 && it.pages.isNotEmpty() })
+            assertEquals(DOCUMENT_PREVIEW, updates.last().pages.size)
+            assertEquals(0, updates.last().failures)
+        } finally { file.delete() }
+    }
+
+    @Test
+    fun restrictedPdfIsIncompleteWithoutDisclosingText() = runBlocking {
+        val original = File.createTempFile("original", ".pdf")
+        val file = File.createTempFile("restricted", ".pdf")
+        try {
+            pdf(original)
+            Loader.loadPDF(original).use { doc ->
+                val access = AccessPermission().apply { setCanExtractContent(false) }
+                doc.protect(StandardProtectionPolicy("test-owner", "", access))
+                doc.save(file)
+            }
+            val book = describeFile(file)
+            val updates = searchProgressively(listOf(book), "Aurora", 120) { b, q, emit ->
+                findDocument(file, b, q, emit)
+            }.toList()
+            assertTrue(updates.all { it.pages.isEmpty() })
+            assertEquals(setOf(book.id), updates.last().incomplete)
+        } finally {
+            original.delete()
+            file.delete()
         }
     }
 
