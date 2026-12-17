@@ -248,6 +248,7 @@ class Library(private val app: Application, private val directory: String = "arc
                     .put("title", book.title)
                     .put("info", book.info)
                     .put("editionFile", book.editionFile)
+                    .put("archiveId", book.archiveId)
                     .put("modified", f.lastModified())
                     .put("size", f.length())
                     .toString(),
@@ -270,6 +271,7 @@ class Library(private val app: Application, private val directory: String = "arc
                     entry.getString("title"),
                     entry.getString("info"),
                     editionFile = entry.optString("editionFile", ""),
+                    archiveId = entry.optString("archiveId", ""),
                 )
             }
             .getOrNull()
@@ -352,7 +354,8 @@ class Library(private val app: Application, private val directory: String = "arc
     override fun NotebookTools(
         saved: List<Page>,
         notes: List<Page>,
-        merge: (List<Page>, List<Page>) -> Unit,
+        sources: Map<String, String>,
+        merge: (List<Page>, List<Page>, Map<String, String>) -> Unit,
     ) =
         NotebookFiles(
             {
@@ -360,6 +363,7 @@ class Library(private val app: Application, private val directory: String = "arc
                     archives.value.associate { book ->
                         book.id to
                             when {
+                                book.archiveId.isNotEmpty() -> book.archiveId
                                 book.id.startsWith("link-zim-") -> book.id.removePrefix("link-")
                                 book.id.startsWith("link-doc-") -> book.id
                                 else ->
@@ -371,6 +375,7 @@ class Library(private val app: Application, private val directory: String = "arc
             },
             saved,
             notes,
+            sources,
             merge,
         )
 
@@ -435,6 +440,7 @@ class Library(private val app: Application, private val directory: String = "arc
         native
         val a = Archive(f.path)
         try {
+            val archiveId = runCatching { LocalZim(f).use { it.id } }.getOrDefault("")
             check(a.hasMainEntry()) { "Missing main page" }
             val title = runCatching { a.getMetadata("Title") }.getOrDefault("ZIM archive")
             if (
@@ -448,11 +454,13 @@ class Library(private val app: Application, private val directory: String = "arc
                     f.nameWithoutExtension,
                     title,
                     "Offline map · ${f.length().sizeLabel()}",
+                    archiveId = archiveId,
                 )
             return Book(
                 f.nameWithoutExtension,
                 title,
                 "${java.text.NumberFormat.getIntegerInstance().format(a.articleCount)} ${if(a.articleCount==1) "article" else "articles"} · ${f.length().sizeLabel()}",
+                archiveId = archiveId,
             )
         } finally {
             a.dispose()

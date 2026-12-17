@@ -4,6 +4,23 @@ import kotlin.test.*
 
 class NotebookTest {
     @Test
+    fun reconnectOnlyUnambiguousUnoccupiedPaths() {
+        val uuid = "zim-" + "a".repeat(32)
+        val page = Page(uuid, "A/sky", "Sky")
+        val linked = Book("link-$uuid", "Sky", "")
+        val copy = Book("hash", "Sky", "", archiveId = uuid)
+        fun moves(vararg books: Book) = reconnectPages(listOf(page), books.associateBy { it.id })
+        assertEquals(linked.id, moves(linked)[uuid to page.path])
+        assertEquals(copy.id, moves(copy)[uuid to page.path])
+        assertTrue(moves(linked, copy).isEmpty())
+        assertTrue(moves(copy.copy(archiveId = "")).isEmpty())
+        assertTrue(
+            reconnectPages(listOf(page, page.copy(book = copy.id)), mapOf(copy.id to copy))
+                .isEmpty()
+        )
+    }
+
+    @Test
     fun disconnectedCollectionKeepsNotesAndMatchesOnlyItsOwnIdentity() {
         val page = Page("archive", "A/1", "Summer")
         val pages = listOf(page)

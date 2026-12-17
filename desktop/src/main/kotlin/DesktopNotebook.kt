@@ -10,7 +10,8 @@ import kotlinx.coroutines.*
 internal fun DesktopNotebook(
     saved: List<Page>,
     notes: List<Page>,
-    merge: (List<Page>, List<Page>) -> Unit,
+    sources: Map<String, String>,
+    merge: (List<Page>, List<Page>, Map<String, String>) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }
@@ -33,7 +34,7 @@ internal fun DesktopNotebook(
                             NotebookExchange(Desktop.archives.value.associate { it.id to it.id })
                         if (export) {
                             withContext(Dispatchers.IO) {
-                                val data = exchange.encode(saved, notes)
+                                val data = exchange.encode(saved, notes, sources)
                                 java.nio.file.Files.write(
                                     file.toPath(),
                                     data,
@@ -48,7 +49,8 @@ internal fun DesktopNotebook(
                                         file.inputStream().use { it.limitedBytes(4000000) }
                                     )
                                 }
-                            if (result.saved.isNotEmpty()) merge(result.saved, result.notes)
+                            if (result.saved.isNotEmpty())
+                                merge(result.saved, result.notes, result.sources)
                             result.message
                         }
                     }
@@ -60,7 +62,7 @@ internal fun DesktopNotebook(
     }
     Text("Bookmarks and notes", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Import Folio JSON or Kiwix XML. Open matching ZIMs first.",
+        "Import Folio JSON or Kiwix XML. Keep bookmarks even when collections are unavailable.",
         style = MaterialTheme.typography.bodySmall,
     )
     Row {

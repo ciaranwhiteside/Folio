@@ -119,6 +119,15 @@ fun Folio(
         )
     }
     LaunchedEffect(saved, byId) {
+        val moves = reconnectPages(saved, byId)
+        if (moves.isNotEmpty()) {
+            fun move(rows: List<Page>) =
+                rows.map { p -> moves[p.book to p.path]?.let { p.copy(book = it) } ?: p }
+            saved = move(saved)
+            notes = move(notes)
+            platform.write("saved", saved.encode())
+            platform.write("notes", notes.encode())
+        }
         val sources = savedSources(saved, byId, previousSources)
         if (sources != previousSources) {
             platform.write("saved-sources", sources.map { Page(it.key, "", it.value) }.encode())
@@ -1192,7 +1201,16 @@ fun Folio(
                                 )
                             }
                         }
-                        platform.NotebookTools(saved, notes) { marks, annotations ->
+                        platform.NotebookTools(
+                            saved,
+                            notes,
+                            savedSources(saved, byId, previousSources),
+                        ) { marks, annotations, names ->
+                            previousSources = names + previousSources
+                            platform.write(
+                                "saved-sources",
+                                previousSources.map { Page(it.key, "", it.value) }.encode(),
+                            )
                             saved = (saved + marks).distinctBy { it.book to it.path }
                             notes = (notes + annotations).distinctBy { it.book to it.path }
                             platform.write("saved", saved.encode())

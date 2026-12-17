@@ -192,7 +192,8 @@ internal fun NotebookFiles(
     exchange: () -> NotebookExchange,
     saved: List<Page>,
     notes: List<Page>,
-    merge: (List<Page>, List<Page>) -> Unit,
+    sources: Map<String, String>,
+    merge: (List<Page>, List<Page>, Map<String, String>) -> Unit,
 ) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
@@ -204,7 +205,7 @@ internal fun NotebookFiles(
                     message =
                         runCatching {
                                 withContext(Dispatchers.IO) {
-                                    val bytes = exchange().encode(saved, notes)
+                                    val bytes = exchange().encode(saved, notes, sources)
                                     requireNotNull(resolver.openOutputStream(uri, "wt")).use {
                                         it.write(bytes)
                                     }
@@ -228,7 +229,8 @@ internal fun NotebookFiles(
                                             }
                                         exchange().decode(bytes)
                                     }
-                                if (result.saved.isNotEmpty()) merge(result.saved, result.notes)
+                                if (result.saved.isNotEmpty())
+                                    merge(result.saved, result.notes, result.sources)
                                 result.message
                             }
                             .getOrDefault("Choose Folio JSON or Kiwix bookmark XML up to 4 MB.")
@@ -236,7 +238,7 @@ internal fun NotebookFiles(
         }
     Text("Bookmarks and notes", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Import Folio JSON or Kiwix XML. Open matching ZIMs first.",
+        "Import Folio JSON or Kiwix XML. Keep bookmarks even when collections are unavailable.",
         style = MaterialTheme.typography.bodySmall,
     )
     Row {

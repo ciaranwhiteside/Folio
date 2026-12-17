@@ -18,6 +18,7 @@ data class Book(
     val info: String,
     val pages: List<Page> = emptyList(),
     val editionFile: String = "",
+    val archiveId: String = "",
 )
 
 data class Listing(
@@ -115,7 +116,8 @@ interface Platform {
     fun NotebookTools(
         saved: List<Page>,
         notes: List<Page>,
-        merge: (List<Page>, List<Page>) -> Unit,
+        sources: Map<String, String>,
+        merge: (List<Page>, List<Page>, Map<String, String>) -> Unit,
     ) {}
 
     suspend fun storage(): StorageSnapshot? = null

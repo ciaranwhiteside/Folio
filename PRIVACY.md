@@ -8,6 +8,8 @@ By default Folio keeps saved page titles, collection names, page identifiers and
 
 ## Notebook exports
 
+Folio JSON backups include saved page titles, archive identifiers, article paths, notes and available collection names. The backup is unencrypted. Imported bookmarks can remain on this device even without their source collections.
+
 When you select Export Markdown in Saved, the file contains the matching page titles, collection names and notes, including tags. The file is unencrypted. The destination you choose may sync it to a cloud provider. Deleting notes in Folio leaves exported copies intact.
 
 ## Edition checks

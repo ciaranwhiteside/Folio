@@ -29,6 +29,26 @@ internal fun tagsIn(text: String): Set<String> = buildSet {
     }
 }
 
+private val portableZim = Regex("zim-[a-f0-9]{32}")
+
+// Only reconnect unique UUIDs. Never merge two existing notes for the same path.
+internal fun reconnectPages(
+    saved: List<Page>,
+    books: Map<String, Book>,
+): Map<Pair<String, String>, String> {
+    val waiting =
+        saved.filter { it.book !in books && portableZim.matches(it.book.removePrefix("link-")) }
+    if (waiting.isEmpty()) return emptyMap()
+    val candidates = books.values.groupBy { it.archiveId.ifEmpty { it.id.removePrefix("link-") } }
+    val occupied = saved.mapTo(hashSetOf()) { it.book to it.path }
+    return buildMap {
+        for (page in waiting) {
+            val id = candidates[page.book.removePrefix("link-")]?.singleOrNull()?.id ?: continue
+            if (occupied.add(id to page.path)) put(page.book to page.path, id)
+        }
+    }
+}
+
 internal fun savedSources(
     saved: List<Page>,
     books: Map<String, Book>,

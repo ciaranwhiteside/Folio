@@ -10,11 +10,12 @@ internal data class ImportResult(
     val saved: List<Page>,
     val notes: List<Page>,
     val skipped: Int = 0,
+    val sources: Map<String, String> = emptyMap(),
 ) {
     val message
         get() =
             if (skipped > 0)
-                "Loaded ${saved.size} bookmarks. $skipped unmatched or invalid. Existing notes kept."
+                "Loaded ${saved.size} bookmarks. Skipped $skipped invalid entries. Existing notes kept."
             else "Loaded ${saved.size} bookmarks. Existing notes kept."
 }
 
@@ -30,22 +31,47 @@ private fun Page.validate() {
 // Map each library's local keys to portable archive UUIDs. Linked files and copies
 // may both exist, so prefer the exact local key whenever it is present.
 internal class NotebookExchange(private val ids: Map<String, String>) {
-    private val local = ids.entries.associate { it.value to it.key }
+    private val local = ids.entries.groupBy { it.value }.mapValues { it.value.singleOrNull()?.key }
 
-    private fun List<Page>.portable() =
+    // A portable UUID may describe several local copies. Never collapse distinct
+    // notebook keys during export or import, even when the article paths coincide.
+    private fun uniqueMoves(pages: List<Page>, target: (String) -> String): Map<String, String> {
+        val keys = pages.mapTo(hashSetOf()) { it.book }
+        return keys
+            .groupBy(target)
+            .mapNotNull { (dest, from) ->
+                if (dest !in keys && from.size == 1) from.single() to dest else null
+            }
+            .toMap()
+    }
+
+    private fun List<Page>.portable(moves: Map<String, String>) =
         map { p ->
                 p.validate()
-                p.copy(book = ids[p.book] ?: p.book)
+                p.copy(book = moves[p.book] ?: p.book)
             }
             .encode()
 
-    fun encode(saved: List<Page>, notes: List<Page>): ByteArray {
+    fun encode(
+        saved: List<Page>,
+        notes: List<Page>,
+        sources: Map<String, String> = emptyMap(),
+    ): ByteArray {
+        val moves = uniqueMoves(saved) { ids[it] ?: it }
+        val labels =
+            saved
+                .asSequence()
+                .map { it.book }
+                .distinct()
+                .mapNotNull { id -> sources[id]?.let { Page(id, "", it.take(8192)) } }
+                .toList()
         require(saved.size <= 20000 && notes.size <= 20000)
         val bytes =
             JSONObject()
                 .put("folio", 1)
-                .put("saved", saved.portable())
-                .put("notes", notes.portable())
+                .put("saved", saved.portable(moves))
+                .put("notes", notes.portable(moves))
+                .put("sources", labels.portable(moves))
                 .toString()
                 .encodeToByteArray()
         require(bytes.size <= 4000000)
@@ -63,17 +89,28 @@ internal class NotebookExchange(private val ids: Map<String, String>) {
             val raw = json.getString(key)
             val entries = raw.decode(emptyList())
             require(entries.size <= 20000 && entries.encode() == raw)
-            return entries.map { p ->
-                p.validate()
-                val key = p.book.removePrefix("link-")
-                p.copy(book = if (p.book in ids) p.book else local[key] ?: p.book)
-            }
+            return entries.onEach { it.validate() }
         }
-        val bookmarks = rows("saved")
+        val original = rows("saved")
+        val moves =
+            uniqueMoves(original) { id ->
+                if (id in ids) id else local[id.removePrefix("link-")] ?: id
+            }
+        fun resolve(p: Page) = moves[p.book]?.let { p.copy(book = it) } ?: p
+        val bookmarks = original.map(::resolve)
         val keys = bookmarks.map { it.book to it.path }.toSet()
+        val books = bookmarks.mapTo(hashSetOf()) { it.book }
+        val labels =
+            if (json.has("sources"))
+                rows("sources")
+                    .map(::resolve)
+                    .filter { it.book in books && it.title.isNotBlank() }
+                    .associate { it.book to it.title }
+            else emptyMap()
         return ImportResult(
             bookmarks.encode().decode(guides),
-            rows("notes").filter { it.book to it.path in keys },
+            rows("notes").map(::resolve).filter { it.book to it.path in keys },
+            sources = labels,
         )
     }
 
@@ -81,6 +118,7 @@ internal class NotebookExchange(private val ids: Map<String, String>) {
         require(!text.contains("<!DOCTYPE", true) && !text.contains("<!ENTITY", true))
         val root = Jsoup.parse(text, "", Parser.xmlParser()).children().single()
         require(root.tagName() == "bookmarks" && root.childrenSize() <= 20000)
+        val names = mutableMapOf<String, String>()
         val entries =
             root.children().mapNotNull { item ->
                 runCatching {
@@ -90,7 +128,7 @@ internal class NotebookExchange(private val ids: Map<String, String>) {
                             field("book").selectFirst("id")!!.text().replace("-", "").lowercase()
                         val key = "zim-$uuid"
                         require(zimId.matches(key))
-                        val id = requireNotNull(local[key])
+                        val id = local[key] ?: key
                         val uri = URI(field("url").text().replace(" ", "%20"))
                         require(
                             (!uri.isAbsolute && uri.authority == null) ||
@@ -105,10 +143,15 @@ internal class NotebookExchange(private val ids: Map<String, String>) {
                         )
                         Page(id, path, field("title").text().ifBlank { path }).also {
                             it.validate()
+                            field("book")
+                                .selectFirst("title")
+                                ?.text()
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let { name -> names[id] = name.take(8192) }
                         }
                     }
                     .getOrNull()
             }
-        return ImportResult(entries, emptyList(), root.childrenSize() - entries.size)
+        return ImportResult(entries, emptyList(), root.childrenSize() - entries.size, names)
     }
 }

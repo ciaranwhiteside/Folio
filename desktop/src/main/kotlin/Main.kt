@@ -165,9 +165,10 @@ internal object Desktop : Platform {
     override fun NotebookTools(
         saved: List<Page>,
         notes: List<Page>,
-        merge: (List<Page>, List<Page>) -> Unit,
+        sources: Map<String, String>,
+        merge: (List<Page>, List<Page>, Map<String, String>) -> Unit,
     ) {
-        DesktopNotebook(saved, notes, merge)
+        DesktopNotebook(saved, notes, sources, merge)
     }
 
     override suspend fun storage() =

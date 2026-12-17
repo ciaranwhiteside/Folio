@@ -161,6 +161,20 @@ class DocumentsTest {
     private val id = "zim-123456789abcdef0123456789abcdef0"
 
     @Test
+    fun identicalPathsInLinkedAndCopiedArchivesKeepBothNotes() {
+        val linked = "link-$id"
+        val both = NotebookExchange(mapOf(linked to id, "copy" to id))
+        val pages = listOf(Page(linked, "Snow", "Snow"), Page("copy", "Snow", "Snow"))
+        val notes = pages.map { it.copy(title = "Note for " + it.book) }
+        val backup = both.encode(pages, notes)
+        assertEquals(notes, both.decode(backup).notes)
+        assertEquals(notes, NotebookExchange(emptyMap()).decode(backup).notes)
+        val portable =
+            NotebookExchange(emptyMap()).encode(listOf(Page(id, "Snow", "Snow")), emptyList())
+        assertEquals(id, both.decode(portable).saved.single().book)
+    }
+
+    @Test
     fun migration() {
         val codec = NotebookExchange(mapOf("local" to id))
         val xml =
@@ -171,12 +185,27 @@ class DocumentsTest {
             1,
             codec.decode(xml.replace("kiwix.app", "elsewhere.net").encodeToByteArray()).skipped,
         )
-        assertEquals(1, NotebookExchange(emptyMap()).decode(xml.encodeToByteArray()).skipped)
+        val offline = NotebookExchange(emptyMap()).decode(xml.encodeToByteArray())
+        assertEquals(0, offline.skipped)
+        assertEquals(id, offline.saved.single().book)
+        assertEquals("Atlas", offline.sources[id])
         assertFails { codec.decode(("<!DOCTYPE bookmarks>" + xml).encodeToByteArray()) }
         val encoded =
-            codec.encode(imported.saved, listOf(imported.saved.first().copy(title = "A note")))
+            codec.encode(
+                imported.saved,
+                listOf(imported.saved.first().copy(title = "A note")),
+                imported.sources,
+            )
         val back = NotebookExchange(mapOf(id to id)).decode(encoded)
         assertEquals(id, back.saved.single().book)
+        assertEquals("Atlas", back.sources[id])
+        val offlineBackup = NotebookExchange(emptyMap()).decode(encoded)
+        assertEquals(back, offlineBackup)
+        val old = org.json.JSONObject(encoded.decodeToString()).apply { remove("sources") }
+        assertEquals(
+            back.copy(sources = emptyMap()),
+            NotebookExchange(mapOf(id to id)).decode(old.toString().encodeToByteArray()),
+        )
         assertEquals("A note", back.notes.single().title)
         assertFails { codec.decode(ByteArray(4000001)) }
     }
