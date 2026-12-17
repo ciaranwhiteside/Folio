@@ -2,8 +2,8 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^emulator-\d+$')][string]$Serial,
     [switch]$IncludeReader,
-    [int]$FromCode = 46,
-    [int]$ToCode = 47
+    [int]$FromCode = 47,
+    [int]$ToCode = 48
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/preview-controls.ps1"

@@ -1,0 +1,26 @@
+name: Report a problem
+description: Help us reproduce a problem with Folio.
+title: "[Preview] "
+body:
+  - type: markdown
+    attributes:
+      value: Please remove personal notes, private file paths and identifying details from screenshots or logs.
+  - type: input
+    id: device
+    attributes:
+      label: Device, operating system and Folio build
+      placeholder: Pixel 8, Android 16, 0.1 Preview
+    validations:
+      required: true
+  - type: input
+    id: archive
+    attributes:
+      label: Collection and edition, if relevant
+      description: A public catalog name, language and date are enough.
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: What happened?
+      description: Include the steps, what you expected, what happened instead and whether you were offline.
+    validations:
+      required: true
