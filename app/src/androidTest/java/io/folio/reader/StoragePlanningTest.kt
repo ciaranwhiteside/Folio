@@ -79,6 +79,11 @@ class StoragePlanningTest {
                     val bottom = device.displayHeight * 3 / 4
                     repeat(6) {
                         device.waitForIdle()
+                        // A cold hosted emulator can show a system-only ANR over the activity.
+                        if (device.hasObject(By.res("android", "alertTitle").text("System UI isn't responding"))) {
+                            device.findObject(By.res("android", "aerr_wait"))?.click()
+                            device.waitForIdle()
+                        }
                         val node = device.wait(Until.findObject(By.textContains(label)), 500)
                         if (node != null && node.visibleBounds.height() >= 40 && node.visibleCenter.y < device.displayHeight * 9 / 10) return node
                         if (down) device.swipe(x, bottom, x, top, 24)

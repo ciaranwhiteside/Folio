@@ -286,6 +286,14 @@ val provenance = tasks.register("desktopProvenance") {
             }
         }
         val driverJar = localBrowserDriver.get().archiveFile.get().asFile
+        if (os.startsWith("mac")) {
+            folder.resolve("originals.tsv").printWriter().use { out ->
+                out.println("SHA256\tPath")
+                for (file in artifacts.map { it.file } + desktopJar.get().archiveFile.get().asFile) {
+                    out.println(digest(file) + "\t" + file.absolutePath)
+                }
+            }
+        }
         val rows = artifacts.map { artifact ->
             val id = if (artifact.file == driverJar) driver else
                 originals[artifact.file]?.first?.id?.componentIdentifier ?: artifact.id.componentIdentifier

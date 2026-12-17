@@ -44,6 +44,13 @@ foreach ($row in Import-Csv "$metadata/dependencies.tsv" -Delimiter "`t" -Encodi
     $resolved[$row.SHA256] = $row
 }
 $parents = @{}
+if ($IsMacOS) {
+    $originalPaths = @{}
+    foreach ($item in Import-Csv "$metadata/originals.tsv" -Delimiter "`t" -Encoding UTF8) {
+        $originalPaths[$item.SHA256] = $item.Path
+    }
+    . "$PSScriptRoot/mac-jar.ps1"
+}
 foreach ($parentRow in Import-Csv "$metadata/parents.tsv" -Delimiter "`t" -Encoding UTF8) {
     if ($parents.ContainsKey($parentRow.Coordinate)) { throw 'Ambiguous parent metadata' }
     $parents[$parentRow.Coordinate] = $parentRow
@@ -131,6 +138,13 @@ $inventory = @(foreach ($jar in Get-ChildItem -LiteralPath "$imageRoot/$jars" -F
             finally { $stream.Dispose() }
             if ($hash -ne ($graphics | Where-Object Entry -eq 'META-INF/MANIFEST.MF').SHA256) { throw 'Skiko manifest mismatch' }
             $row = $resolved.Values | Where-Object Coordinate -like 'org.jetbrains.skiko:skiko-awt-runtime-all:*'
+        }
+        if (!$row -and $IsMacOS) {
+            $artifact = $jar.Name -replace '-[a-f0-9]{16,32}\.jar$','.jar'
+            $candidate = @($resolved.Values | Where-Object Artifact -ceq $artifact)
+            if ($candidate.Count -ne 1) { throw "Ambiguous original for $artifact" }
+            $row = $candidate[0]
+            Confirm-FolioMacJar $zip $originalPaths[$row.SHA256] $row.SHA256
         }
         if (!$row) { throw "Unrecognized JAR $($jar.Name). Rebuild :desktop:createDistributable." }
         $origin = $row.SHA256
