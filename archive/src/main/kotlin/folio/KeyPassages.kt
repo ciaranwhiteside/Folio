@@ -43,40 +43,67 @@ internal data class Passage(val index: Int, val section: String, val text: Strin
 }
 
 private val spaces = Regex("\\s+")
-private val sentenceEnd = Regex("""[.!?。！？](?:\[\d+])*(?=\s|$)""")
+private val sentenceEnd = Regex("""[。！？]|[.!?](?:\[\d+])*(?=\s|$)""")
 private val words = Regex("[\\p{L}\\p{N}]+")
 private data class Candidate(val passage: Passage, val terms: Set<String>)
 
-// Bounded extractive ranking. Prefer shared vocabulary, then penalize repetition.
+private fun ArticleBlock.prefix(limit: Int) = buildString {
+    for (span in spans) {
+        append(span.text, 0, minOf(limit - length, span.text.length))
+        if (length == limit) break
+    }
+}.trimEnd { it.isHighSurrogate() }
+
+private fun Char.compactScript() = this in '一'..'鿿' || this in '㐀'..'䶿' || this in 'ぁ'..'ヿ'
+
+internal fun passageTerms(text: String): Set<String> = buildSet {
+    for (match in words.findAll(text.lowercase())) {
+        val token = match.value
+        if (token.any { it.compactScript() }) {
+            for (i in 1 until token.length) {
+                if (token[i - 1].compactScript() && token[i].compactScript())
+                    add(token.substring(i - 1, i + 1))
+                if (size >= 64) break
+            }
+        } else if (token.length in 4..36) add(token)
+        if (size >= 64) break
+    }
+}
+
+// Sample across the entire document, including its first and last prose blocks.
 // The returned indices are always original reader block indices.
 internal suspend fun keyPassages(blocks: List<ArticleBlock>): List<Passage> {
     var section = ""
     val candidates = mutableListOf<Candidate>()
     val frequency = hashMapOf<String, Int>()
     val seen = hashSetOf<String>()
-    var remaining = 600_000
+    val prose = blocks.count { it.tag == "p" || it.tag == "blockquote" }
+    var ordinal = 0
+    var sample = 0
     for ((index, block) in blocks.withIndex()) {
         currentCoroutineContext().ensureActive()
-        if (remaining <= 0 || candidates.size >= 1500) break
         if (block.tag.length == 2 && block.tag.first() == 'h' && block.tag.last() in '1'..'6') {
-            section = block.text.trim().take(160)
+            section = block.prefix(160).trim()
             continue
         }
         if (block.tag != "p" && block.tag != "blockquote") continue
-        val raw = block.text.take(1600)
-        remaining -= raw.length
+        val current = ordinal++
+        if (prose > 1500 && current.toLong() != sample.toLong() * (prose - 1) / 1499) continue
+        sample++
+        val raw = block.prefix(400)
         val text = raw.replace(spaces, " ").trim()
-        if (text.length < 60 || text.count { it.isLetter() } < 35) continue
+        if (text.length < 60 || text.count { it.isLetter() } < 35) {
+            if (text.count { it.compactScript() } < 22) continue
+        }
         val start = text.take(300).trimEnd { it.isHighSurrogate() }
-        if (!seen.add(start.lowercase())) continue
-        val terms = words.findAll(start.lowercase()).map { it.value }
-            .filter { it.length in 4..36 }.toSet()
-        for (term in terms) frequency[term] = (frequency[term] ?: 0) + 1
-        val excerpt = if (text.length <= 300) start else {
+        val excerpt = if (text.length <= 300 && raw.length < 400) start else {
             val sentence = sentenceEnd.findAll(start).lastOrNull()?.range?.last
             if (sentence != null && sentence >= 70) start.take(sentence + 1)
             else start.take(start.lastIndexOf(' ').takeIf { it >= 210 } ?: start.length) + "…"
         }
+        if (!seen.add(excerpt.lowercase())) continue
+        val terms = passageTerms(excerpt)
+        for (term in terms) frequency[term] = (frequency[term] ?: 0) + 1
         candidates.add(Candidate(Passage(index, section, excerpt), terms))
     }
     val selected = mutableListOf<Candidate>()
@@ -89,11 +116,13 @@ internal suspend fun keyPassages(blocks: List<ArticleBlock>): List<Passage> {
     }
     repeat(minOf(5, candidates.size)) {
         currentCoroutineContext().ensureActive()
-        val best = candidates.maxBy { candidate ->
+        // Cover distinct sections before returning to a previously represented one.
+        val sections = selected.mapTo(hashSetOf()) { it.passage.section }
+        val fresh = candidates.filter { it.passage.section !in sections }
+        val best = fresh.ifEmpty { candidates }.maxBy { candidate ->
             val overlap = candidate.terms.count { it in covered }.toDouble() / candidate.terms.size.coerceAtLeast(1)
-            val repeated = selected.any { it.passage.section == candidate.passage.section }
             (1.0 + scores.getValue(candidate)) * (1.0 - overlap * .85) *
-                (if (repeated) .55 else 1.0) * (if (candidate === candidates.first() && selected.isEmpty()) 1.5 else 1.0)
+                (if (candidate === candidates.first() && selected.isEmpty()) 1.5 else 1.0)
         }
         candidates.remove(best)
         selected.add(best)
@@ -261,7 +290,7 @@ internal fun PassageDialog(
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { Text(
                         when {
-                            term.isEmpty() -> "Selected offline in reading order. Choose a passage to see it in context."
+                            term.isEmpty() -> "Selected offline across sections, in reading order. Choose a passage to see it in context."
                             results?.limited == true -> "Showing the first ${rows.size} matching paragraphs from a limited scan."
                             rows.size == 1 -> "1 matching paragraph"
                             else -> "${rows.size} matching paragraphs"

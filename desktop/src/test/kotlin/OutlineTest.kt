@@ -10,6 +10,24 @@ import java.io.File
 import kotlin.test.*
 
 class OutlineTest {
+    @Test fun overviewIncludesFinalSectionsAndCompactScripts() = kotlinx.coroutines.runBlocking {
+        fun block(tag: String, text: String) = ArticleBlock(tag, listOf(ArticleSpan(text)))
+        val body = buildList {
+            add(block("h2", "Early history"))
+            repeat(5000) { add(block("p", "Chapter $it " + "An account of the early movement. ".repeat(14))) }
+            add(block("h2", "海洋"))
+            add(block("p", "海洋吸收了大量的熱能，改變了全球氣候和海洋生態系統。"))
+        }
+        val overview = keyPassages(body)
+        assertEquals(5, overview.size)
+        assertEquals(body.lastIndex, overview.last().index)
+        assertEquals("海洋", overview.last().section)
+        assertEquals(body.last().text, overview.last().text)
+        assertTrue("海洋" in passageTerms(body.last().text))
+        assertTrue("気候" in passageTerms("日本の気候と海流"))
+        assertTrue(passageTerms(body.last().text.repeat(20)).size <= 64)
+    }
+
     @Test fun nearbyTermsPreserveOriginalPassage() = kotlinx.coroutines.runBlocking {
         fun paragraph(s: String) = ArticleBlock("p", listOf(ArticleSpan(s)))
         val body = listOf(
