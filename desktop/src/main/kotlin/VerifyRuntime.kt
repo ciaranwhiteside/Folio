@@ -27,6 +27,12 @@ internal fun verifyRuntime() {
             .contentEquals(bytes)
     )
     println("Zstandard OK")
+    val compressed = java.io.ByteArrayOutputStream()
+    org.tukaani.xz.XZOutputStream(compressed, org.tukaani.xz.LZMA2Options(0)).use { it.write(bytes) }
+    org.tukaani.xz.SingleXZInputStream(compressed.toByteArray().inputStream(), 65 * 1024).use {
+        check(it.readBytes().contentEquals(bytes))
+    }
+    println("XZ OK")
     org.apache.pdfbox.pdmodel.PDDocument().use { pdf ->
         pdf.addPage(org.apache.pdfbox.pdmodel.PDPage())
         check(org.apache.pdfbox.rendering.PDFRenderer(pdf).renderImage(0, .1f).height > 0)

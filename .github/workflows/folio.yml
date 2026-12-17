@@ -21,16 +21,20 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y espeak-ng
       - shell: bash
         run: bash gradlew :shared:jvmTest :desktop:test :desktop:createDistributable
-      - name: Check packaged Windows runtime
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./tools/verify-runtime.ps1
       - name: Verify pinned archives on manual builds
         if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: ./tools/test-archives.ps1 -Fetch
       - shell: bash
-        run: tar -czf Folio.tgz -C desktop/build/compose/binaries/main/app .
+        run: |
+          tar -czf Folio.tgz -C desktop/build/compose/binaries/main/app .
+          mkdir -p build/unpacked
+          tar -xzf Folio.tgz -C build/unpacked
+      - name: Verify extracted desktop runtime
+        shell: pwsh
+        run: |
+          $image = if ($IsMacOS) { 'Folio.app' } else { 'Folio' }
+          ./tools/verify-runtime.ps1 -Image "build/unpacked/$image"
       - uses: actions/upload-artifact@v4
         with:
           name: Folio-${{ matrix.os }}

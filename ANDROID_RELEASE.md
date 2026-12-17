@@ -128,7 +128,7 @@ An optional single-ABI test build uses `-PqaAbi=arm64-v8a :app:assemblePreview`.
 
 Use PowerShell 7 and run `./tools/test-archives.ps1 -Fetch` to request the pinned Wikipedia and Estonian Gutenberg files and the live catalog fixture, then run the desktop suite. This keeps about 400 MB of ZIM fixtures in build. Without -Fetch it uses existing inputs. A rotated edition requires an intentional fixture and checksum update. The strict Windows run requires Edge. Ordinary test runs mark missing archive cases as skipped.
 
-Run `./tools/verify-runtime.ps1` after building the Windows image. The packaged self-test exercises SQLite FTS5, native FFmpeg loading, Zstandard, PDF rendering and a temporary offline headless browser. It uses a fresh profile inside build and never reads a personal library.
+Run `./tools/verify-runtime.ps1` after building the desktop image. CI extracts the distribution archive before testing on Windows, macOS and Linux. The self-test exercises SQLite FTS5, FFmpeg, Zstandard, XZ, narration, PDF rendering and search, and an offline headless browser. It requires Edge on Windows or Chrome elsewhere and a system voice (eSpeak NG on Linux). It uses a fresh profile inside build and never reads a personal library.
 
 After `:desktop:createDistributable` on Windows x64, run `./tools/package-windows.ps1` to collect dependency hashes, available notices, a runtime ZIP and checksum. Review licenses and source obligations before publication.
 
