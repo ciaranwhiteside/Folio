@@ -48,13 +48,14 @@ internal suspend fun Transfers.readSpace() = withContext(Dispatchers.Default) {
 }
 
 @Composable
-internal fun rememberDownloadSpace(queue: Transfers): DownloadSpace? {
+internal fun rememberDownloadSpace(queue: Transfers, monitor: Boolean = true): DownloadSpace? {
     val tasks by queue.tasks.collectAsState()
     val membership = tasks.map { it.id to it.paused }
     return key(queue, membership) {
-        val space by produceState<DownloadSpace?>(null) {
+        val space by produceState<DownloadSpace?>(null, monitor) {
             while (true) {
                 value = queue.readSpace()
+                if (!monitor) break
                 delay(5000)
             }
         }

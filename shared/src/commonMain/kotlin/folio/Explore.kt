@@ -170,10 +170,10 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var images by rememberSaveable { mutableStateOf(defaults.images) }
     var indexed by rememberSaveable { mutableStateOf(defaults.indexed) }
     var fits by rememberSaveable { mutableStateOf(defaults.fits) }
-    val budget = if (fits) platform.transfers?.let { rememberDownloadSpace(it) } else null
+    val budget = platform.transfers?.let { rememberDownloadSpace(it, monitor = fits) }
     val checkingSpace = fits && budget == null && platform.transfers != null
     val filters = EditionFilters(small, images, indexed, if (fits) budget?.available ?: 0L else null,
-        budget?.extraByUrl.orEmpty())
+        budget?.extraByUrl.orEmpty(), if (fits) null else budget?.available)
     var selected by remember { mutableStateOf<List<Listing>?>(null) }
     var category by rememberSaveable { mutableStateOf("") }
     val source = if (offline) category else ""
@@ -463,6 +463,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     { indexed = it },
                     fits,
                     { fits = it },
+                    if (loading || filtering || checkingSpace || scoped.isEmpty()) emptyMap()
+                    else selection?.afterToggle.orEmpty(),
                 )
                 val active = CatalogDefaults(order, small, images, indexed, fits)
                 if (active != CatalogDefaults() || defaults != CatalogDefaults()) {
@@ -524,7 +526,11 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     FilterChip(
                         updatesOnly,
                         { updatesOnly = !updatesOnly },
-                        { Text("Updates in loaded results · ${entries?.updates ?: "…"}") },
+                        {
+                            val count = selection?.afterToggle?.get(CatalogConstraint.Updates)
+                            Text(if (updatesOnly) "Updates only · Remove to show ${count ?: "…"}"
+                                else "Updates in loaded results · ${count ?: "…"}")
+                        },
                         modifier = Modifier.padding(horizontal = 20.dp).heightIn(min = 48.dp),
                         shape = CircleShape,
                     )

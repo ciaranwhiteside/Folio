@@ -135,6 +135,7 @@ internal data class EditionFilters(
     val indexed: Boolean = false,
     val available: Long? = null,
     val extraByUrl: Map<String, Long> = emptyMap(),
+    val previewSpace: Long? = null,
 ) {
     val active get() = small || images || indexed || available != null
 
@@ -178,6 +179,7 @@ internal fun editions(items: List<Listing>, filters: EditionFilters) =
 internal class CatalogSelection(
     val groups: List<List<Listing>>, val count: Int,
     val alternatives: List<CatalogAlternative>,
+    val afterToggle: Map<CatalogConstraint, Int>,
 )
 
 // Cache edition identity and installed-version checks independently of filter changes.
@@ -204,12 +206,26 @@ internal class CatalogEntries(items: List<Listing>, installed: EditionIndex, che
         check: () -> Unit = {}): CatalogSelection {
         val groups = linkedMapOf<Triple<String, String, String>, MutableList<Listing>>()
         val counts = IntArray(1 shl CatalogConstraint.entries.size)
+        var small = 0
+        var images = 0
+        var indexed = 0
+        var fits = 0
+        var updates = 0
         rows.forEachIndexed { i, row ->
             if (i % 256 == 0) check()
             var mask = filters.blockers(row.item)
             if (updatesOnly && !row.update) mask = mask or CatalogConstraint.Updates.bit
             counts[mask]++
-            if (mask == 0) groups.getOrPut(row.key) { mutableListOf() }.add(row.item)
+            if (mask == 0) {
+                val item = row.item
+                groups.getOrPut(row.key) { mutableListOf() }.add(item)
+                if (item.bytes in 1..999_999_999) small++
+                if (item.pictures == true) images++
+                if (item.indexed == true && !item.isMapDownload) indexed++
+                if (filters.previewSpace != null &&
+                    item.fits(filters.previewSpace, filters.extraByUrl[item.url] ?: item.bytes)) fits++
+                if (row.update) updates++
+            }
         }
         val sorted = groups.values.mapIndexed { i, variants ->
             if (i % 256 == 0) check()
@@ -217,7 +233,19 @@ internal class CatalogEntries(items: List<Listing>, installed: EditionIndex, che
             variants
         }.ordered(order)
         check()
-        return CatalogSelection(sorted, counts[0], if (counts[0] == 0) alternatives(counts) else emptyList())
+        // Removing a filter recovers only editions blocked by that filter alone.
+        val toggles = buildMap {
+            fun option(key: CatalogConstraint, active: Boolean, matches: Int) {
+                put(key, if (active) counts[0] + counts[key.bit] else matches)
+            }
+            option(CatalogConstraint.Size, filters.small, small)
+            option(CatalogConstraint.Images, filters.images, images)
+            option(CatalogConstraint.Index, filters.indexed, indexed)
+            option(CatalogConstraint.Updates, updatesOnly, updates)
+            if (filters.available != null || filters.previewSpace != null)
+                option(CatalogConstraint.Space, filters.available != null, fits)
+        }
+        return CatalogSelection(sorted, counts[0], if (counts[0] == 0) alternatives(counts) else emptyList(), toggles)
     }
 }
 

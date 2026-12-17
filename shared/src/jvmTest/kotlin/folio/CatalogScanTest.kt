@@ -4,6 +4,31 @@ import kotlinx.coroutines.*
 import kotlin.test.*
 
 class CatalogScanTest {
+    @Test fun toggleCountsMatchEveryCombination() {
+        val items = List(32) { i ->
+            val name = if (i % 7 == 0) "maps_$i" else "book_$i"
+            Listing("Book $i", "https://example.org/zim/other/$name.zim",
+                listOf(0L, 42L, 999_999_999L, 1_000_000_000L)[i % 4], "",
+                pictures = i and 4 != 0, indexed = i and 8 != 0)
+        }
+        val entries = CatalogEntries(items + items, EditionIndex(emptyList()))
+        val extra = mapOf(items[3].url to 1L)
+        fun select(mask: Int): CatalogSelection {
+            fun on(c: CatalogConstraint) = mask and c.bit != 0
+            val space = 20_000_000L
+            val filters = EditionFilters(on(CatalogConstraint.Size), on(CatalogConstraint.Images),
+                on(CatalogConstraint.Index), space.takeIf { on(CatalogConstraint.Space) }, extra,
+                space.takeUnless { on(CatalogConstraint.Space) })
+            return entries.select(filters, CatalogOrder.Relevant, on(CatalogConstraint.Updates))
+        }
+        val states = List(1 shl CatalogConstraint.entries.size) { select(it) }
+        states.forEachIndexed { mask, state ->
+            for (key in CatalogConstraint.entries)
+                assertEquals(states[mask xor key.bit].count, state.afterToggle[key], "$mask toggling $key")
+        }
+        assertNull(entries.select(EditionFilters(), CatalogOrder.Relevant, false).afterToggle[CatalogConstraint.Space])
+    }
+
     @Test fun categoryUsesSourceRatherThanIncidentalPublisherMentions() {
         fun entry(path: String) = Listing("Wikipedia, TED and Gutenberg", "https://example.org/zim/$path.zim", 123, "")
         val books = listOf(entry("books/gutenberg_en_all"), entry("gutenberg/gutenberg_en_lcc-f"))

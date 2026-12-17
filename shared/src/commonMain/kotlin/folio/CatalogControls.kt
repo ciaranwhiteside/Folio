@@ -18,7 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
-private fun Option(label: String, checked: Boolean, modifier: Modifier, change: (Boolean) -> Unit) {
+private fun Option(label: String, checked: Boolean, count: Int?, modifier: Modifier, change: (Boolean) -> Unit) {
     val c = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
     val fg by animateColorAsState(if (checked) c.onPrimary else c.onSurface, tween(140))
@@ -41,12 +41,14 @@ private fun Option(label: String, checked: Boolean, modifier: Modifier, change: 
             tint = if (checked) fg else c.onSurfaceVariant,
         )
         Spacer(Modifier.width(7.dp))
-        Text(
-            label,
-            color = fg,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Column {
+            Text(label, color = fg, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            if (count != null) Text(
+                if (checked) "Remove to show $count" else if (count == 0) "No matches" else "Show $count",
+                color = if (checked) fg else c.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
     }
 }
 
@@ -64,6 +66,7 @@ internal fun CatalogControls(
     onIndex: (Boolean) -> Unit,
     fits: Boolean,
     onFits: (Boolean) -> Unit,
+    counts: Map<CatalogConstraint, Int>,
 ) {
     val c = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
@@ -135,19 +138,19 @@ internal fun CatalogControls(
                     }
                 }
             }
-            Option("Under 1 GB", small, Modifier.weight(1f)) {
+            Option("Under 1 GB", small, counts[CatalogConstraint.Size], Modifier.weight(1f)) {
                 focus.clearFocus()
                 onSize(it)
             }
-            Option("With images", images, Modifier.weight(1f)) {
+            Option("With images", images, counts[CatalogConstraint.Images], Modifier.weight(1f)) {
                 focus.clearFocus()
                 onImages(it)
             }
-            Option("Fits storage", fits, Modifier.weight(1f)) {
+            Option("Fits storage", fits, counts[CatalogConstraint.Space], Modifier.weight(1f)) {
                 focus.clearFocus()
                 onFits(it)
             }
-            Option("Full-text index", indexed, Modifier.weight(1f)) {
+            Option("Full-text index", indexed, counts[CatalogConstraint.Index], Modifier.weight(1f)) {
                 focus.clearFocus()
                 onIndex(it)
             }
