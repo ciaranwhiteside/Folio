@@ -33,7 +33,15 @@ internal class ArticleViewport(
     // Retain only the visible neighbourhood, including the last layout during disposal.
     private val paragraphs = linkedMapOf<Int, Paragraph>()
     private var opening = saved?.split(':')?.takeIf { it.size == 3 }
-    private var pending: Job? = null
+    private class Reflow(val index: Int, val before: Int, val target: Int, val character: Int)
+    private var pending: Reflow? = null
+    private var scroll: Job? = null
+
+    // A second layout or a final save can arrive before the next frame. The old
+    // pixel offset still belongs to the first layout until the scroll commits.
+    private fun awaitingScroll(index: Int, y: Int) = pending?.takeIf {
+        it.index == index && it.before == y && !state.isScrollInProgress
+    }
 
     fun layout(index: Int, text: TextLayoutResult, gap: Int) {
         val current = Paragraph(text, gap)
@@ -47,7 +55,7 @@ internal class ArticleViewport(
         val initial = opening
         opening = null
         val y = state.firstVisibleItemScrollOffset
-        val character = if (initial?.first()?.toIntOrNull() == index) {
+        val character = awaitingScroll(index, y)?.character ?: if (initial?.first()?.toIntOrNull() == index) {
             initial.last().toIntOrNull()?.takeIf { it in 0 until text.layoutInput.text.length }
         } else {
             if (old == null || state.isScrollInProgress ||
@@ -57,10 +65,15 @@ internal class ArticleViewport(
         if (character !in 0 until text.layoutInput.text.length) return
         current.retained = character
         val target = current.offset(character)
-        pending?.cancel()
+        scroll?.cancel()
+        pending = null
         if (target == y) return
-        pending = scope.launch {
+        val request = Reflow(index, y, target, character)
+        pending = request
+        scroll = scope.launch {
             withFrameNanos { }
+            if (pending !== request) return@launch
+            pending = null
             if (!state.isScrollInProgress && state.firstVisibleItemIndex == index &&
                 state.firstVisibleItemScrollOffset == y) state.scrollToItem(index, target)
         }
@@ -69,6 +82,7 @@ internal class ArticleViewport(
     fun position(): String {
         val index = state.firstVisibleItemIndex
         val y = state.firstVisibleItemScrollOffset
+        awaitingScroll(index, y)?.let { return "$index:${it.target}:${it.character}" }
         val character = paragraphs[index]?.character(y)
         return if (character == null) "$index:$y" else "$index:$y:$character"
     }
@@ -96,8 +110,8 @@ internal fun SaveArticlePosition(viewport: ArticleViewport, session: PositionSes
         }
     }
     LaunchedEffect(writer) {
-        snapshotFlow { viewport.state.isScrollInProgress to viewport.position() }.collectLatest { (moving, _) ->
-            if (!moving) {
+        snapshotFlow { if (viewport.state.isScrollInProgress) null else viewport.position() }.collectLatest {
+            if (it != null) {
                 delay(600)
                 val value = viewport.position()
                 withContext(Dispatchers.IO) { writer.save(value, false) }

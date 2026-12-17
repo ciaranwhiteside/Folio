@@ -103,6 +103,13 @@ class ArticleViewportTest {
             reader.frames()
             val initial = layout.getLineStart(firstLine())
             assertTrue(initial > 500)
+            // A window drag can deliver several layouts before the deferred scroll.
+            for (next in listOf(525, 415, 370, 490)) {
+                width = next
+                reader.render().close()
+                assertEquals(initial, viewport.position().substringAfterLast(':').toInt(),
+                    "Saving during resize must preserve the original character")
+            }
             width = 340
             size = 24
             reader.frames()
@@ -124,6 +131,25 @@ class ArticleViewportTest {
         try {
             reopened.frames()
             assertPassage(character)
+            width = 305
+            reopened.render().close()
         } finally { reopened.close() }
+        val interrupted = data.getValue("page")
+        assertEquals(character, interrupted.substringAfterLast(':').toInt(),
+            "Closing between layout and scroll must preserve the character")
+        val finalReader = scene(interrupted)
+        try {
+            finalReader.frames()
+            assertPassage(character)
+            width = 490
+            finalReader.render().close()
+            val before = viewport.state.firstVisibleItemScrollOffset
+            val consumed = viewport.state.dispatchRawDelta(-260f)
+            assertEquals(-260f, consumed)
+            finalReader.frames()
+            assertEquals(before - 260, viewport.state.firstVisibleItemScrollOffset,
+                "A queued resize must never undo a manual scroll")
+            assertEquals(layout.getLineStart(firstLine()), viewport.position().substringAfterLast(':').toInt())
+        } finally { finalReader.close() }
     }
 }
