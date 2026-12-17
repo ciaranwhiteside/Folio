@@ -620,8 +620,10 @@ private fun EditionPicker(
     val budget = key(refreshSpace) { rememberDownloadSpace(queue) }
     val space = budget?.available ?: 0L
     var b by remember(variants) { mutableStateOf(variants.first()) }
-    var wifi by
-        remember(b) { mutableStateOf(queue.supportsMeteredControl && b.bytes > 100_000_000) }
+    var requireUnmetered by remember(variants) { mutableStateOf(false) }
+    var allowMetered by remember(b) { mutableStateOf(false) }
+    val wifi = queue.supportsMeteredControl &&
+        (requireUnmetered || (b.bytes > 100_000_000 && !allowMetered))
     val have = installed.installed(b)
     val fits = b.fits(space)
     ModalBottomSheet(
@@ -773,7 +775,10 @@ private fun EditionPicker(
                     val smaller = variants.filter { it.fits(space) && !installed.installed(it) }
                         .minByOrNull { it.bytes }
                     if (smaller != null)
-                        OutlinedButton({ b = smaller }, Modifier.fillMaxWidth()) {
+                        OutlinedButton({
+                            requireUnmetered = wifi
+                            b = smaller
+                        }, Modifier.fillMaxWidth()) {
                             Text("Select smaller edition · ${smaller.amount()}")
                         }
                 }
@@ -782,7 +787,10 @@ private fun EditionPicker(
                         Text("Unmetered network only", Modifier.weight(1f))
                         Switch(
                             wifi,
-                            { wifi = it },
+                            {
+                                requireUnmetered = it
+                                allowMetered = !it
+                            },
                             Modifier.semantics { contentDescription = "Unmetered network only" },
                         )
                     }
