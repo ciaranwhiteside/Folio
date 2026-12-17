@@ -287,6 +287,85 @@ class StagingTest {
     }
 
     @Test
+    fun repeatedRecheckWithoutNewBytesStops() {
+        val file = stage()
+        val prefix = content.copyOf(131072)
+        file.part.writeBytes(prefix)
+        var requests = 0
+        assertThrows(IOException::class.java) {
+            runBlocking {
+                file.fetchFrom({
+                    check(++requests <= 4)
+                    if (requests % 2 == 1) Reply(416, byteArrayOf())
+                    else Reply(206, prefix, "bytes 0-131071/${content.size}")
+                }) { _, _ -> }
+            }
+        }
+        assertEquals(4, requests)
+        assertArrayEquals(prefix, file.part.readBytes())
+    }
+
+    @Test
+    fun cappedRecheckEndingExactlyAtSavedLengthResumesWithOverlap() = runBlocking<Unit> {
+        val file = stage()
+        file.part.writeBytes(content.copyOf(262144))
+        val responses = listOf(
+            Reply(416, byteArrayOf()),
+            Reply(206, content.copyOf(131072), "bytes 0-131071/${content.size}"),
+            Reply(206, content.copyOfRange(131072, 262144), "bytes 131072-262143/${content.size}"),
+            Reply(206, content.copyOfRange(229376, content.size), "bytes 229376-600015/${content.size}")
+        )
+        val iterator = responses.iterator()
+        file.fetchFrom({ iterator.next() }) { _, _ -> }
+        assertEquals("bytes=229376-", responses.last().getRequestProperty("Range"))
+        assertArrayEquals(content, file.part.readBytes())
+    }
+
+    @Test
+    fun cappedReplacementMirrorChecksEntirePrefixBeforeAppending() = runBlocking<Unit> {
+        for (changed in listOf(false, true)) {
+            val file = stage()
+            val prefix = content.copyOf(265536)
+            file.part.writeBytes(prefix)
+            val validator = File(file.part.path + ".validator")
+            validator.writeText("\"old\"")
+            val mirror = content.copyOf()
+            if (changed) mirror[140000] = 42
+            var matched = 0L
+            var calls = 0
+            val replies = mutableListOf<Reply>()
+            suspend fun download() = file.fetchFrom({
+                val start = when (++calls) {
+                    1 -> 200000
+                    2 -> 0
+                    3 -> 131072
+                    4 -> 262144
+                    else -> error("Unexpected retry")
+                }
+                val end = if (calls == 4) mirror.size else start + 131072
+                object : Reply(206, mirror.copyOfRange(start, end), "bytes $start-${end - 1}/${mirror.size}") {
+                    override fun getHeaderField(name: String?) = if (name == "ETag") "\"new\"" else super.getHeaderField(name)
+                }.also { replies.add(it) }
+            }, { done, total ->
+                assertEquals(prefix.size.toLong(), total)
+                assertTrue(done >= matched)
+                matched = done
+            }) { _, _ -> assertEquals(prefix.size.toLong(), matched) }
+            if (changed) {
+                assertThrows(EditionChanged::class.java) { runBlocking { download() } }
+                assertArrayEquals(prefix, file.part.readBytes())
+                assertEquals("\"old\"", validator.readText())
+            } else {
+                download()
+                assertEquals("\"new\"", validator.readText())
+                assertArrayEquals(content, file.part.readBytes())
+            }
+            assertEquals("bytes=131072-", replies[2].getRequestProperty("Range"))
+            assertEquals("\"new\"", replies[2].getRequestProperty("If-Range"))
+        }
+    }
+
+    @Test
     fun cappedMirrorContinuesFromFreshAndRestoredDownloads() = runBlocking<Unit> {
         for (saved in listOf(0, 165536)) {
             val file = stage()

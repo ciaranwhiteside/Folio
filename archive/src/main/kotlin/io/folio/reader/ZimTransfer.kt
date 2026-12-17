@@ -117,6 +117,9 @@ internal class Staging(
     ) {
         var current = part.length()
         var overlap = 65536L
+        var lastRecheck = -1L
+        var checkedPrefix = 0L
+        var replacementToken: String? = null
         var expected =
             if (current >= 80) part.inputStream().use { zimLength(it.readBytesExactly(80)) } else 0L
         if (current == expected && expected > 0) return
@@ -142,9 +145,9 @@ internal class Staging(
                 }
             }
             try {
-                val offset = if (resume) maxOf(0L, current - overlap) else 0L
-                val ifRange = if (resume && validator.isFile) validator.readText() else null
-                if (resume) {
+                val offset = if (resume) maxOf(0L, current - overlap) else checkedPrefix
+                val ifRange = if (resume && validator.isFile) validator.readText() else replacementToken
+                if (resume || checkedPrefix > 0) {
                     connection.setRequestProperty("Range", "bytes=$offset-")
                     if (ifRange != null) connection.setRequestProperty("If-Range", ifRange)
                 }
@@ -164,6 +167,8 @@ internal class Staging(
                         val returned = ifRange?.let {
                             connection.getHeaderField(if (it.startsWith('"')) "ETag" else "Last-Modified")
                         }
+                        if (checkedPrefix > 0 && returned != null && returned != ifRange)
+                            throw IOException("Mirror changed during prefix check")
                         if (resume && (range.total != expected || (returned != null && returned != ifRange))) {
                             resume = false
                             continue
@@ -211,6 +216,34 @@ internal class Staging(
                         current = end
                         continue
                     }
+                    val token =
+                        connection.getHeaderField("ETag")?.takeIf { it.startsWith('"') }
+                            ?: connection.getHeaderField("Last-Modified")
+                    if (range != null && current in 80 until expected) {
+                        if (range.total != expected) throw EditionChanged()
+                        if (checkedPrefix == 0L) {
+                            if (lastRecheck == current) throw IOException("Range made no progress")
+                            lastRecheck = current
+                            replacementToken = token
+                            matching(0, current)
+                        }
+                        val end = range.endExclusive
+                        checkPrefix(input, checkedPrefix, minOf(end, current), current, matching)
+                        if (end <= current && input.read() != -1) throw IOException("Unexpected range data")
+                        if (end < current) {
+                            checkedPrefix = end
+                            continue
+                        }
+                        checkedPrefix = 0
+                        report(current, expected)
+                        updateValidator(replacementToken, expected - current)
+                        replacementToken = null
+                        if (end > current) appendResponse(input, current, report, end)
+                        if (end == expected) return
+                        current = end
+                        resume = true
+                        continue
+                    }
                     val header = input.readBytesExactly(80)
                     val length =
                         try {
@@ -225,35 +258,14 @@ internal class Staging(
                     val end = range?.endExclusive ?: length
                     if (end < 80 || (connection.contentLengthLong >= 0 && connection.contentLengthLong != end))
                         throw IOException("Unexpected archive size")
-                    val token =
-                        connection.getHeaderField("ETag")?.takeIf { it.startsWith('"') }
-                            ?: connection.getHeaderField("Last-Modified")
                     val full = SequenceInputStream(header.inputStream(), input)
                     // A server ignoring Range still sends the entire file. Compare
                     // matching bytes in place so a second interruption loses no work.
                     if (current in 80 until expected) {
                         if (length != expected) throw EditionChanged()
                         if (end <= current) throw IOException("Range made no progress")
-                        val buf = ByteArray(65536)
-                        var matched = 0L
                         matching(0, current)
-                        part.inputStream().use { old ->
-                            val stream = DataInputStream(full)
-                            val local = DataInputStream(old)
-                            val previous = ByteArray(buf.size)
-                            while (matched < current) {
-                                currentCoroutineContext().ensureActive()
-                                val n = minOf(current - matched, buf.size.toLong()).toInt()
-                                stream.readFully(buf, 0, n)
-                                local.readFully(previous, 0, n)
-                                // Both buffers have identical tails from the preceding full block.
-                                if (!buf.contentEquals(previous)) {
-                                    throw EditionChanged()
-                                }
-                                matched += n
-                                matching(matched, current)
-                            }
-                        }
+                        checkPrefix(full, 0, current, current, matching)
                         currentCoroutineContext().ensureActive()
                         report(current, expected)
                         // The complete prefix matched. A new mirror may use a different validator.
@@ -278,6 +290,29 @@ internal class Staging(
                 } finally {
                     currentCoroutineContext().ensureActive()
                 }
+            }
+        }
+    }
+
+    private suspend fun checkPrefix(
+        input: InputStream, start: Long, end: Long, total: Long, matching: (Long, Long) -> Unit,
+    ) {
+        val remote = DataInputStream(input)
+        val buf = ByteArray(65536)
+        val previous = ByteArray(buf.size)
+        part.inputStream().use { old ->
+            old.channel.position(start)
+            val local = DataInputStream(old)
+            var matched = start
+            while (matched < end) {
+                currentCoroutineContext().ensureActive()
+                val n = minOf(end - matched, buf.size.toLong()).toInt()
+                remote.readFully(buf, 0, n)
+                local.readFully(previous, 0, n)
+                // Both tails still contain the same bytes from the preceding block.
+                if (!buf.contentEquals(previous)) throw EditionChanged()
+                matched += n
+                matching(matched, total)
             }
         }
     }
