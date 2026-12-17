@@ -1,4 +1,6 @@
 import java.security.MessageDigest
+import java.util.zip.ZipFile
+import com.android.build.api.artifact.SingleArtifact
 
 plugins {
     id("com.android.application")
@@ -66,6 +68,56 @@ val external = runtime.incoming.artifactView {
     componentFilter { it is ModuleComponentIdentifier }
 }
 val runtimeInventory = external.artifacts.resolvedArtifacts
+val bundleFile = variant.artifacts.get(SingleArtifact.BUNDLE)
+tasks.register("nativeInventory") {
+    dependsOn("releaseInventory")
+    val report = layout.buildDirectory.file("reports/native-inventory.tsv")
+    inputs.files(external.files)
+    inputs.file(bundleFile)
+    outputs.file(report)
+    outputs.upToDateWhen { false }
+    doLast {
+        fun ZipFile.digest(entry: java.util.zip.ZipEntry): String {
+            val sha = MessageDigest.getInstance("SHA-256")
+            getInputStream(entry).use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val size = input.read(buffer)
+                    if (size < 0) break
+                    sha.update(buffer, 0, size)
+                }
+            }
+            return sha.digest().joinToString("") { "%02x".format(it) }
+        }
+        val origins = mutableMapOf<String, MutableList<Pair<String, String>>>()
+        for (artifact in runtimeInventory.get()) {
+            if (artifact.file.extension != "aar") continue
+            ZipFile(artifact.file).use { aar ->
+                for (entry in aar.entries()) {
+                    if (!entry.name.startsWith("jni/") || !entry.name.endsWith(".so")) continue
+                    origins.getOrPut(entry.name.removePrefix("jni/")) { mutableListOf() }
+                        .add(artifact.id.componentIdentifier.displayName to aar.digest(entry))
+                }
+            }
+        }
+        val rows = sortedMapOf<String, String>()
+        ZipFile(bundleFile.get().asFile).use { bundle ->
+            for (entry in bundle.entries()) {
+                if (!entry.name.endsWith(".so")) continue
+                val key = entry.name.removePrefix("base/lib/")
+                check(key !in rows) { "Duplicate native library: $key" }
+                val source = origins[key]?.singleOrNull() ?: error("Missing or ambiguous AAR origin: $key")
+                val hash = bundle.digest(entry)
+                rows[key] = listOf(entry.name, source.first, source.second, hash,
+                    if (source.second == hash) "identical" else "changed").joinToString("\t")
+            }
+        }
+        check(rows.isNotEmpty()) { "No native libraries in release bundle" }
+        report.get().asFile.writeText("path\tcomponent\taarEntrySha256\tbundleEntrySha256\tcomparison\n" +
+            rows.values.joinToString("\n") + "\n")
+        logger.lifecycle("Native inventory: ${rows.size} libraries, ${rows.values.count { it.endsWith("changed") }} changed")
+    }
+}
 tasks.register("releaseInventory") {
     val report = layout.buildDirectory.file("reports/release-inventory.tsv")
     val artifacts = runtimeInventory

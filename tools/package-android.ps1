@@ -29,6 +29,7 @@ function Confirm-Preview([string]$Path, [bool]$ArmOnly) {
     if ((Get-PreviewCertificate $Path) -ne $certificate) { throw "Signer changed for $Path" }
     & "$BuildTools/zipalign.exe" -c -P 16 4 $Path
     if ($LASTEXITCODE) { throw "ZIP alignment failure in $Path" }
+    & "$PSScriptRoot/verify-inventory.ps1" -Package $Path -Arm64Only:$ArmOnly | Out-Null
     & "$PSScriptRoot/check-native.ps1" -Package $Path -Arm64Only:$ArmOnly | Out-Null
     Write-Output "$Path verified $abis"
 }
@@ -36,6 +37,7 @@ $certificate = Get-PreviewCertificate $previous
 Confirm-Preview $apk ($Phase -eq 'arm64')
 if ($Phase -eq 'universal') {
     $bundle = "$output/bundle/release/app-release.aab"
+    & "$PSScriptRoot/verify-inventory.ps1" -Package $bundle | Out-Null
     & "$PSScriptRoot/check-native.ps1" -Package $bundle | Out-Null
     $entries = jar tf $bundle
     if ($LASTEXITCODE -or ($entries -match '^META-INF/.*\.(RSA|DSA|EC)$')) { throw 'Expected unsigned bundle' }

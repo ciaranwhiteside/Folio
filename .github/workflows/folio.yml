@@ -51,13 +51,20 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - run: bash gradlew :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintRelease :app:assemblePreview :app:bundleRelease
+      - run: bash gradlew :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintRelease :app:assemblePreview :app:nativeInventory
       - name: Verify APK and bundle native libraries
         shell: pwsh
         run: |
           ./tools/check-native.ps1 -Package app/build/outputs/apk/preview/app-preview.apk
           ./tools/check-native.ps1 -Package app/build/outputs/bundle/release/app-release.aab
+          ./tools/verify-inventory.ps1
+          ./tools/verify-inventory.ps1 -Package app/build/outputs/apk/preview/app-preview.apk
           ./tools/test-native-check.ps1 -Package app/build/outputs/apk/preview/app-preview.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Folio-android-inventory
+          if-no-files-found: error
+          path: app/build/reports/*-inventory.tsv
       - uses: actions/upload-artifact@v4
         with:
           name: Folio-android-preview

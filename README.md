@@ -210,7 +210,7 @@ Use a full JDK 21 with jpackage, Android SDK platform 37.1 and an Android SDK pa
 
 ```powershell
 .\gradlew.bat :shared:jvmTest :desktop:test :app:testDebugUnitTest :app:lintRelease
-.\gradlew.bat :app:assemblePreview :app:bundleRelease
+.\gradlew.bat :app:assemblePreview :app:nativeInventory
 .\gradlew.bat :desktop:run
 .\gradlew.bat :desktop:createDistributable
 ```

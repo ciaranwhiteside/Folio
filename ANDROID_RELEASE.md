@@ -17,7 +17,7 @@ adb -s $Serial logcat -d -s LegacyImageTest:I
 With JDK 21, Android build tools 37.0.0 and the preceding universal preview present, run from the repository root in PowerShell. Leave production signing credentials unset. Each phase verifies the application ID, version, expected native architectures, signing continuity, ZIP alignment and native alignment. The first phase creates a new version directory. The second writes SHA-256 checksums for the two APKs and bundle.
 
 ```powershell
-.\gradlew.bat :app:assemblePreview :app:bundleRelease
+.\gradlew.bat :app:assemblePreview :app:nativeInventory
 if ($LASTEXITCODE) { throw 'Universal build failed' }
 ./tools/package-android.ps1 -Phase universal
 .\gradlew.bat -PqaAbi=arm64-v8a :app:assemblePreview
@@ -119,7 +119,7 @@ To build from a clean checkout, use a full JDK 21, Android SDK 37.1 and the chec
 
 ```powershell
 .\gradlew.bat :app:lintRelease :app:testDebugUnitTest :shared:jvmTest :desktop:test
-.\gradlew.bat :app:assemblePreview :app:bundleRelease
+.\gradlew.bat :app:assemblePreview :app:nativeInventory
 ```
 
 An optional single-ABI test build uses `-PqaAbi=arm64-v8a :app:assemblePreview`. The flag only affects preview. For store distribution keep the ABI split in the bundle. Save the mapping from app/build/outputs/mapping/release with each internal release. Do not mix maps from different builds.
@@ -180,7 +180,7 @@ Use PowerShell 7 and JDK 21. The local test command `./tools/test-signature.ps1`
 
 For a production build, provision the four signing variables from README.md and set FOLIO_UPLOAD_SHA256 to an independently verified hex SHA-256 fingerprint of the **upload** certificate. Run `./tools/build-production.ps1`. It runs the host tests and lint, creates a minimized App Bundle, verifies signatures for each payload, checks the upload certificate and examines native segment alignment. Do not substitute the fingerprint of a Play app-signing certificate or the local preview key. No upload occurs.
 
-The standalone `:app:releaseInventory` task produces app/build/reports/release-inventory.tsv with coordinates and hashes of external runtime artifacts. It does not enumerate native libraries inside an AAR or their build flags. Review the source and notices of each bundled native dependency, especially libkiwix. The project source ZIP excludes credentials and caches. It is a review snapshot and does not include upstream source trees or grant a project license.
+The standalone `:app:releaseInventory` task produces app/build/reports/release-inventory.tsv with coordinates and hashes of external runtime artifacts. The `:app:nativeInventory` task builds the release bundle and both inventories. It records the component and SHA-256 of each packaged native library before and after packaging in app/build/reports/native-inventory.tsv. Run `./tools/verify-inventory.ps1` before cleaning build outputs. It checks the dependency against the merged library and the package against the symbol-stripping output. Pass `-Package` to check a preview APK and add `-Arm64Only` for the phone build. Android Gradle plugin changes may require updating intermediate paths. These checks do not establish upstream build flags or distribution rights. Review the source and notices of each bundled native dependency, especially libkiwix. The project source ZIP excludes credentials and caches. It is a review snapshot and does not include upstream source trees or grant a project license.
 
 For device regression, use the dedicated emulator script in README.md. Repeat at the minimum API, at large text with night mode, and on physical ARM64 devices with representative storage. For upgrades, save an article with a note in the previous build, install the new APK with the same signing certificate using adb install -r, then confirm Saved, the note and the resume card. Repeat on the actual distribution track with its signing identity before rollout. Device tests and real archive fixtures are separate from the production signing gate.
 
