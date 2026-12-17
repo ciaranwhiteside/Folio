@@ -137,11 +137,53 @@ private class Tokens(val data: ByteArray, var pos: Int = 0) {
         if (peek() == 13) pos++
         if (peek() == 10) pos++
         val length = dict["Length"] as Int
-        require(length in 1..(data.size - pos) && dict["DecodeParms"] == null)
+        require(length in 1..(data.size - pos))
         val bytes = data.copyOfRange(pos, pos + length)
+        fun single(key: String): Any? = when (val v = dict[key]) {
+            is List<*> -> v.single()
+            else -> v
+        }
         if (dict["Filter"] == null) return bytes
-        require(dict["Filter"] == PdfName("FlateDecode"))
-        return InflaterInputStream(bytes.inputStream()).use { it.limitedBytes(4_000_000) }
+        require(single("Filter") == PdfName("FlateDecode"))
+        val raw = InflaterInputStream(bytes.inputStream()).use { it.limitedBytes(4_000_000) }
+        val params = single("DecodeParms") ?: return raw
+        require(params is Dictionary)
+        val predictor = params["Predictor"] ?: 1
+        if (predictor == 1) return raw
+        require(predictor is Int && predictor in 10..15)
+        require((params["BitsPerComponent"] ?: 8) == 8)
+        val colors = (params["Colors"] ?: 1) as Int
+        val columns = (params["Columns"] ?: 1) as Int
+        require(colors in 1..32 && columns in 1..(raw.size / colors))
+        val stride = columns * colors
+        require(raw.size % (stride + 1) == 0)
+        val decoded = ByteArray(raw.size - raw.size / (stride + 1))
+        var src = 0
+        var dst = 0
+        while (src < raw.size) {
+            val filter = raw[src++].toInt()
+            repeat(stride) { x ->
+                val left = if (x < colors) 0 else decoded[dst - colors].toInt() and 255
+                val up = if (dst < stride) 0 else decoded[dst - stride].toInt() and 255
+                val prediction = when (filter) {
+                    0 -> 0
+                    1 -> left
+                    2 -> up
+                    3 -> (left + up) / 2
+                    4 -> {
+                        val corner = if (x < colors || dst < stride) 0 else decoded[dst - stride - colors].toInt() and 255
+                        val p = left + up - corner
+                        val a = kotlin.math.abs(p - left)
+                        val b = kotlin.math.abs(p - up)
+                        val c = kotlin.math.abs(p - corner)
+                        if (a <= b && a <= c) left else if (b <= c) up else corner
+                    }
+                    else -> error("Unknown PNG filter")
+                }
+                decoded[dst++] = (raw[src++].toInt() + prediction).toByte()
+            }
+        }
+        return decoded
     }
 }
 

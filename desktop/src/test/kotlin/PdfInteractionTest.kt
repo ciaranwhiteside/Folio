@@ -63,6 +63,66 @@ class PdfInteractionTest {
         }
     }
 
+    @Test fun predictedCrossReferenceTable() = kotlinx.coroutines.runBlocking<Unit> {
+        val file = File.createTempFile("folio-predictor", ".pdf")
+        try {
+            val body = StringBuilder("%PDF-1.7\n")
+            val offsets = mutableListOf(0)
+            for (dict in listOf(
+                "/Type /Catalog /Pages 2 0 R /Outlines 4 0 R",
+                "/Type /Pages /Kids [3 0 R] /Count 1",
+                "/Type /Page /Parent 2 0 R /MediaBox [0 0 100 100]",
+                "/Type /Outlines /First 5 0 R /Last 5 0 R /Count 1",
+                "/Title (Start) /Parent 4 0 R /Dest [3 0 R /Fit]"
+            )) {
+                offsets.add(body.length)
+                body.append("${offsets.lastIndex} 0 obj\n<< $dict >>\nendobj\n")
+            }
+            offsets.add(body.length)
+            for (filter in listOf(0, 1, 2, 3, 4, 9)) {
+                val buffer = java.io.ByteArrayOutputStream()
+                java.util.zip.DeflaterOutputStream(buffer).use { stream ->
+                    var previous = IntArray(5)
+                    offsets.forEachIndexed { index, offset ->
+                        val row = if (index == 0) intArrayOf(0, 0, 0, 255, 255)
+                            else intArrayOf(1, offset shr 8, offset and 255, 0, 0)
+                        stream.write(filter)
+                        row.indices.forEach { i ->
+                            val left = row.getOrNull(i - 1) ?: 0
+                            val above = previous[i]
+                            val target = left + above - (previous.getOrNull(i - 1) ?: 0)
+                            val base = when (filter) {
+                                1 -> left
+                                2 -> above
+                                3 -> (left + above) / 2
+                                4 -> listOf(left, above, previous.getOrNull(i - 1) ?: 0)
+                                    .minBy { kotlin.math.abs(it - target) }
+                                else -> 0
+                            }
+                            stream.write(row[i] - base)
+                        }
+                        previous = row
+                    }
+                }
+                file.outputStream().use {
+                    it.write(("$body" + "6 0 obj\n<< /Type /XRef /Size 7 /Root 1 0 R /W [1 2 2] " +
+                        "/Filter [/FlateDecode] /DecodeParms [<< /Predictor 15 /Columns 5 >>] " +
+                        "/Length ${buffer.size()} >>\nstream\n").toByteArray())
+                    buffer.writeTo(it)
+                    it.write("\nendstream\nendobj\nstartxref\n${body.length}\n%%EOF\n".toByteArray())
+                }
+                val actual = io.folio.reader.pdfBookmarks(file, 1)
+                if (filter in 0..4) {
+                    val browser = PdfBrowser(file)
+                    try {
+                        assertEquals(1, actual.size)
+                        assertEquals(browser.sections(), actual)
+                    } finally { browser.close() }
+                } else assertTrue(actual.isEmpty())
+            }
+        } finally { file.delete() }
+    }
+
     @Test fun outlineAndThumbnailNavigation() {
         val file = File.createTempFile("folio-outline", ".pdf")
         val browser = PdfBrowser(file)
