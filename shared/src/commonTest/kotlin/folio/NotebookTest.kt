@@ -108,6 +108,33 @@ class NotebookTest {
         assertEquals(3, checks)
     }
 
+    @Test fun citationLocatorsOnlyUseRecognizedPdfPages() {
+        val pages = listOf(
+            Page("link-doc-a", "23", "Page 23"),
+            Page("doc-b", "7", "Page 7"),
+            Page("zim", DocumentRoute.prefix("pdf", "private/b.pdf?token=secret") + "41", "Page 41"),
+            Page("zim", "9", "Page 9"),
+            Page("doc-c", "33", "Page 33"),
+            Page("link-doc-a", "0", "Cover"),
+            Page("link-doc-a", "12\nSP  - fake", "Invalid"),
+            Page("doc-missing", "18", "Page 18"),
+        )
+        val books = listOf(Book("link-doc-a", "Atlas", "Linked · PDF"),
+            Book("doc-b", "Birds", "PDF · 12 pages · 4 MB"), Book("doc-c", "Trees", "EPUB · 40 chapters"),
+            Book("zim", "Fieldwork", "")).associateBy { it.id }
+        val rows = notebookEntries(pages, books, emptyMap(), emptyMap(), false)
+        val ris = buildString { rows.writeReferences(this) }
+        val bib = buildString { rows.writeBibTeX(this) }
+        val csl = buildString { rows.writeCsl(this) }
+        val expected = listOf("23", "7", "41")
+        assertEquals(expected, ris.lines().filter { it.startsWith("SP  - ") }.map { it.removePrefix("SP  - ") })
+        assertEquals(expected, bib.lines().filter { it.startsWith("  pages = ") }.map { it.substringAfter('{').substringBefore('}') })
+        assertEquals(expected, csl.lines().filter { "\"page\":" in it }.map { it.substringAfter("\"page\":\"").substringBefore('"') })
+        for (format in listOf(ris, bib, csl)) {
+            assertFalse("secret" in format || "private/" in format || "fake" in format)
+        }
+    }
+
     @Test fun cslEscapesTitlesAndSeparatesDuplicateCitations() {
         val clip = Clip(Page("private", "/secret", "海 \"🌊\"\n\\path"), "Atlas\u0000\uD800", "#secret")
         val rows = listOf(clip, clip)

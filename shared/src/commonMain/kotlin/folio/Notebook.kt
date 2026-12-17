@@ -106,7 +106,8 @@ internal fun notebookEntries(
             book?.title ?: previous[page.book] ?: "Unknown collection",
             annotations[page.book to page.path]?.title.orEmpty(),
             book != null,
-            linkedPdf = page.book.startsWith("link-doc-") && book?.info?.endsWith("PDF") == true,
+            linkedPdf = isDocumentId(page.book) && book != null &&
+                (book.info.endsWith(" · PDF") || book.info.startsWith("PDF · ") || book.info == "PDF"),
         )
     }
 
@@ -417,7 +418,7 @@ internal fun Notebook(
                         } else if (format == NotebookFormat.Quotes && totals != null) {
                             val quantity = if (totals.second == 1) "1 quote" else "${totals.second} quotes"
                             "$quantity from ${clipCount(totals.third)} with titles and collections. Includes every standalone line in a single pair of curly double quotes, even those you typed yourself."
-                        } else if (format != NotebookFormat.Markdown) "Page and collection titles only. Private notes and tags stay in Folio. Check authors and dates before citing."
+                        } else if (format != NotebookFormat.Markdown) "Titles and PDF viewer page numbers when available. Private notes and tags stay in Folio. Check printed page numbers, authors and dates before citing."
                         else "Includes page titles and collection names$detail.",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 12.dp),

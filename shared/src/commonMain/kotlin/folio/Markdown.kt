@@ -68,11 +68,19 @@ private fun Appendable.risField(tag: String, value: String) {
     append("\r\n")
 }
 
+// A numeric ZIM path or EPUB chapter is not evidence of a PDF page.
+private fun Clip.pdfPage(): String? {
+    val location = if (linkedPdf) page.path else
+        DocumentRoute.parse(page.path)?.takeIf { it.format == "pdf" }?.location ?: return null
+    return location.toIntOrNull()?.takeIf { it > 0 }?.toString()
+}
+
 internal fun List<Clip>.writeReferences(out: Appendable) {
     for (clip in this) {
         out.risField("TY", "CHAP")
         out.risField("TI", clip.displayTitle.ifBlank { "Untitled" })
         if (clip.source.isNotBlank()) out.risField("T2", clip.source)
+        clip.pdfPage()?.let { out.risField("SP", it) }
         out.append("ER  -\r\n\r\n")
     }
 }
@@ -129,6 +137,7 @@ internal fun List<Clip>.writeCsl(out: Appendable) {
             out.append(",\"container-title\":")
             out.jsonTitle(clip.source)
         }
+        clip.pdfPage()?.let { out.append(",\"page\":\"").append(it).append('"') }
         out.append('}')
     }
     out.append("\n]\n")
@@ -145,6 +154,7 @@ internal fun List<Clip>.writeBibTeX(out: Appendable) {
             out.bibLiteral(clip.source)
             out.append("}")
         }
+        clip.pdfPage()?.let { out.append(",\n  pages = {").append(it).append("}") }
         out.append("\n}\n\n")
     }
 }

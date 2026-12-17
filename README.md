@@ -78,6 +78,8 @@ Resumed ZIM downloads reject inconsistent range lengths. If a mirror sends exces
 
 In library search, tap a notebook result’s title to open its page or tap the note excerpt to edit the full note without losing your query. The pencil beside a bookmark lets you add a note.
 
+PDF references include the viewer page number when available. Check it against the printed pagination before citing.
+
 In Saved, filter the pages you want and choose Export. Notebook (Markdown) includes private notes. References exports one record per saved page in CSL JSON (chapter), RIS (section) or BibTeX (`@misc`) format with its title and collection name. Notes, tags, archive paths and search terms are omitted. Review and supply missing details such as author and publication date before citing.
 
 Android and desktop read UTF-16 EPUB package files, tables of contents and chapters, including searchable text. Original files stay unchanged. When library search reaches 30 matches in a document, choose that source to see up to 960 matching pages or chapters. On Android, enable Search linked documents again after choosing the source. Library search shows EPUB matches as they arrive. If a chapter exceeds the reader limit or fails to open, search continues and marks the book Incomplete in the source picker.
