@@ -75,11 +75,16 @@ internal class Staging(val part: File) {
                         connection.setRequestProperty("If-Range", validator.readText())
                 }
                 val response = connection.responseCode
+                var rangeTotal: Long? = null
                 when (response) {
                     200 -> Unit
                     206 -> {
                         val length =
                             expectedRange(connection.getHeaderField("Content-Range"), offset)
+                        rangeTotal = length
+                        val declared = connection.contentLengthLong
+                        if (declared >= 0 && declared != length - offset)
+                            throw IOException("Inconsistent response length")
                         if (resume && length != expected) {
                             resume = false
                             continue
@@ -109,7 +114,7 @@ internal class Staging(val part: File) {
                             continue
                         }
                         report(current, expected)
-                        copyStream(input, true, report)
+                        appendResponse(input, current, report)
                         return
                     }
                     val header = input.readBytesExactly(80)
@@ -121,6 +126,8 @@ internal class Staging(val part: File) {
                                 throw IOException("Mirror did not return an archive", e)
                             throw e
                         }
+                    if (rangeTotal != null && rangeTotal != length)
+                        throw IOException("Unexpected range total")
                     if (connection.contentLengthLong >= 0 && connection.contentLengthLong != length)
                         throw IOException("Unexpected archive size")
                     val token =
@@ -149,12 +156,13 @@ internal class Staging(val part: File) {
                             }
                         }
                         report(current, expected)
-                        copyStream(full, true, report)
+                        // The complete prefix matched. A new mirror may use a different validator.
+                        updateValidator(token)
+                        appendResponse(full, current, report)
                         return
                     }
                     currentCoroutineContext().ensureActive()
-                    validator.delete()
-                    if (token != null) validator.writeText(token)
+                    updateValidator(token)
                     copyStream(full, false, report)
                     return
                 } finally {
@@ -163,6 +171,30 @@ internal class Staging(val part: File) {
             } finally {
                 connection.disconnect()
             }
+        }
+    }
+
+    private fun updateValidator(token: String?) {
+        validator.delete()
+        if (token != null) validator.writeText(token)
+    }
+
+    // Only the bytes appended by this response are suspect. InvalidArchive would cause
+    // the transfer workers to discard the entire stage, including earlier good bytes.
+    private suspend fun appendResponse(
+        input: InputStream,
+        checkpoint: Long,
+        report: (Long, Long) -> Unit,
+    ) {
+        try {
+            copyStream(input, true, report)
+        } catch (e: InvalidArchive) {
+            RandomAccessFile(part, "rw").use {
+                if (it.length() > checkpoint) it.setLength(checkpoint)
+                it.fd.sync()
+            }
+            validator.delete()
+            throw IOException("Mirror sent inconsistent archive data", e)
         }
     }
 

@@ -18,7 +18,7 @@ class StagingTest {
         }
     private val content = payload + MessageDigest.getInstance("MD5").digest(payload)
 
-    private class Reply(val code: Int, val bytes: ByteArray, val range: String? = null) :
+    private class Reply(val code: Int, val bytes: ByteArray, val range: String? = null, val declared: Long = -1L) :
         java.net.HttpURLConnection(java.net.URL("https://example.invalid/test")) {
         override fun connect() {}
 
@@ -32,7 +32,7 @@ class StagingTest {
 
         override fun getHeaderField(name: String?) = if (name == "Content-Range") range else null
 
-        override fun getContentLengthLong() = -1L
+        override fun getContentLengthLong() = declared
     }
 
     @Test
@@ -98,6 +98,59 @@ class StagingTest {
                 assertArrayEquals(content, file.part.readBytes())
             }
         }
+
+    @Test
+    fun overlongMirrorResponseRollsBackOnlyThisAttempt() = runBlocking<Unit> {
+        for (partial in listOf(true, false)) {
+            val file = stage()
+            val prefix = content.copyOf(165536)
+            file.part.writeBytes(prefix)
+            val rest = content.copyOfRange(100000, content.size)
+            val bad = if (partial) Reply(206, rest + 1.toByte(), "bytes 100000-600015/600016")
+                else Reply(200, content + 1.toByte())
+            val progress = mutableListOf<Long>()
+            val error = assertThrows(IOException::class.java) {
+                runBlocking { file.fetchFrom({ bad }) { done, _ -> progress.add(done) } }
+            }
+            assertFalse(error is InvalidArchive)
+            assertTrue(progress.last() > prefix.size)
+            assertArrayEquals(prefix, file.part.readBytes())
+            val good = Reply(206, rest, "bytes 100000-600015/600016")
+            file.fetchFrom({ good }) { _, _ -> }
+            assertEquals("bytes=100000-", good.getRequestProperty("Range"))
+            assertArrayEquals(content, file.part.readBytes())
+            assertEquals(64, file.verify { _, _ -> }.length)
+        }
+    }
+
+    @Test
+    fun contradictoryRangeHeadersCannotAppend() {
+        val file = stage()
+        val prefix = content.copyOf(165536)
+        file.part.writeBytes(prefix)
+        val bad = Reply(206, content.copyOfRange(100000, content.size),
+            "bytes 100000-600015/600016", 500015)
+        assertThrows(IOException::class.java) {
+            runBlocking { file.fetchFrom({ bad }) { _, _ -> fail("Appended inconsistent data") } }
+        }
+        assertArrayEquals(prefix, file.part.readBytes())
+    }
+
+    @Test
+    fun matchedFullResponseRetiresStaleValidatorAfterInterruption() = runBlocking<Unit> {
+        val file = stage()
+        file.part.writeBytes(content.copyOf(165536))
+        File(file.part.path + ".validator").writeText("\"old-mirror\"")
+        val full = Reply(200, content.copyOf(265536))
+        assertThrows(EOFException::class.java) {
+            runBlocking { file.fetchFrom({ full }) { _, _ -> } }
+        }
+        assertEquals("\"old-mirror\"", full.getRequestProperty("If-Range"))
+        val next = Reply(206, content.copyOfRange(200000, content.size), "bytes 200000-600015/600016")
+        file.fetchFrom({ next }) { _, _ -> }
+        assertNull(next.getRequestProperty("If-Range"))
+        assertArrayEquals(content, file.part.readBytes())
+    }
 
     private fun stage() = Staging(temp.newFile())
 

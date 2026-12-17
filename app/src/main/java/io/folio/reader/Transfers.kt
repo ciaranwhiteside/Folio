@@ -420,7 +420,7 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                     if (
                         e is IOException && e !is InvalidArchive && t.remote && runAttemptCount < 5
                     ) {
-                        queue.progress(t, "Connection interrupted · Retrying")
+                        queue.progress(t, "Connection interrupted · Retrying", done = stage.part.length())
                         Result.retry()
                     } else {
                         val reason =
@@ -437,6 +437,7 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                                     else "Choose a complete local file"
                                 else -> "Cannot read this archive"
                             }
+                        if (t.remote) queue.progress(t, "Stopping", done = stage.part.length())
                         queue.fail(t, reason ?: "Transfer failed")
                         Result.failure()
                     }
