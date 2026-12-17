@@ -1,8 +1,8 @@
 # Use a fresh emulator. Refuse to replace any existing installation.
 param(
     [Parameter(Mandatory)][ValidatePattern('^emulator-\d+$')][string]$Serial,
-    [ValidateRange(1,2100000000)][int]$FromCode = 26,
-    [ValidateRange(1,2100000000)][int]$ToCode = 27
+    [ValidateRange(1,2100000000)][int]$FromCode = 27,
+    [ValidateRange(1,2100000000)][int]$ToCode = 28
 )
 $ErrorActionPreference = 'Stop'
 if ($ToCode -le $FromCode) { throw 'Target version must be newer' }

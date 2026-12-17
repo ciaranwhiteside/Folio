@@ -37,7 +37,7 @@ adb -s $Serial shell am instrument -w -e indexSpace yes -e class io.folio.reader
 
 ## Preview upgrade
 
-On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.26 to 0.27 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first.
+On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.27 to 0.28 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first.
 
 ## Large notebook restart
 
@@ -110,7 +110,7 @@ Check that both phases report one passing test. If the live catalog changes, ver
 
 ## Artifacts
 
-The universal APK in Previews/Android-0.27 is optimized and signed for testing. Folio-unsigned.aab is for the release pipeline. Windows is packaged separately as Previews/Folio-Windows-0.27-x64.zip. See [0.27 checks](FOLIO_027.md).
+The universal APK in Previews/Android-0.28 is optimized and signed for testing. Folio-unsigned.aab is for the release pipeline. Windows is packaged separately as Previews/Folio-Windows-0.28-x64.zip. See [0.28 checks](FOLIO_028.md).
 
 To build from a clean checkout, use a full JDK 21, Android SDK 37.1 and the checked-in wrapper. The Gradle tasks below run on Windows.
 

@@ -2,8 +2,8 @@
 param(
     [Parameter(Mandatory)][string]$Serial,
     [Parameter(Mandatory)][ValidateSet('seed','verify')][string]$Phase,
-    [ValidateRange(1,2100000000)][int]$FromCode = 26,
-    [ValidateRange(1,2100000000)][int]$ToCode = 27
+    [ValidateRange(1,2100000000)][int]$FromCode = 27,
+    [ValidateRange(1,2100000000)][int]$ToCode = 28
 )
 $ErrorActionPreference = 'Stop'
 if ($Serial -notmatch '^emulator-\d+$' -or
@@ -81,6 +81,7 @@ if ($Phase -eq 'verify') {
         Find-FolioControl 'Export' -Tap
         Find-FolioControl 'Notebook (Markdown)'
         Find-FolioControl 'References (RIS)' -Tap
+        if ($ToCode -ge 28) { Find-FolioControl 'References (BibTeX)' -Tap }
         Find-FolioControl 'Choose file'
     } else {
         Find-FolioControl 'Export Markdown' -Tap
