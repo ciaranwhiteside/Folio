@@ -8,12 +8,18 @@ import kotlin.test.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class NotebookExportTest {
+    private fun fixture(file: java.io.File, name: String) {
+        val folder = System.getProperty("folio.guideFixtures")?.let { java.io.File(it) } ?: return
+        folder.mkdirs()
+        file.copyTo(folder.resolve("$name.epub"), overwrite = true)
+    }
     @Test fun largeGuideStaysReadable() {
         val file = java.io.File.createTempFile("folio-large", ".epub")
         try {
             GuideBook("Atlas") {
                 (1..20000).asSequence().map { GuideChapter("Title $it", "Source", listOf("Quote $it")) }
             }.writeEpub(file.outputStream())
+            fixture(file, "large")
             io.folio.reader.EpubSource.open(file).use { epub ->
                 assertEquals(401, epub.chapters.size)
                 assertEquals("Pages 19951–20000", epub.chapters.last().second)
@@ -32,6 +38,7 @@ class NotebookExportTest {
         val file = java.io.File.createTempFile("folio-guide", ".epub")
         try {
             book.writeEpub(file.outputStream())
+            fixture(file, "unicode")
             java.util.zip.ZipFile(file).use { zip ->
                 val first = zip.entries().nextElement()
                 assertEquals("mimetype", first.name)
@@ -126,7 +133,19 @@ class NotebookExportTest {
                 click("Choose file")
                 scene.render().close()
             }
-            val chapters = requireNotNull(exported).chapters().toList()
+            val reviewed = requireNotNull(exported)
+            val guideFile = java.io.File.createTempFile("folio-reviewed", ".epub")
+            try {
+                reviewed.writeEpub(guideFile.outputStream())
+                java.util.zip.ZipFile(guideFile).use { zip ->
+                    for (entry in zip.entries().asSequence()) {
+                        val xml = zip.getInputStream(entry).bufferedReader().use { it.readText() }
+                        assertFalse("confidential" in xml || "#sky" in xml || "private/" in xml)
+                    }
+                }
+                fixture(guideFile, "reviewed")
+            } finally { guideFile.delete() }
+            val chapters = reviewed.chapters().toList()
             assertEquals(199, chapters.size)
             assertEquals("Article 100", chapters.first().title)
             assertTrue(chapters.all { it.paragraphs.isEmpty() })

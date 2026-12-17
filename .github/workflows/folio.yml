@@ -21,6 +21,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y espeak-ng
       - shell: bash
         run: bash gradlew :shared:jvmTest :desktop:test :desktop:createDistributable
+      - name: Check exported EPUBs against EPUB 3.3
+        if: runner.os == 'Linux'
+        run: bash gradlew :desktop:validateEpub
       - name: Verify pinned archives on manual builds
         if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
         shell: pwsh

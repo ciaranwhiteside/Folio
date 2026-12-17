@@ -10,6 +10,36 @@ tasks.processResources {
         include("Apache-2.0.txt","jsoup.txt","zstd-jni.txt","xz.txt")
     }
 }
+// Keep the validator and its XML dependencies out of the desktop distribution.
+val epubValidator = configurations.create("epubValidator") {
+    isCanBeConsumed = false
+}
+dependencies {
+    epubValidator("org.w3c:epubcheck:5.4.0")
+}
+val guideFixtures = layout.buildDirectory.dir("epub-check")
+val exportGuides = tasks.register<Test>("exportGuides") {
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter { includeTestsMatching("NotebookExportTest") }
+    systemProperty("folio.guideFixtures", guideFixtures.get().asFile.absolutePath)
+    systemProperty("user.home", temporaryDir.resolve("home").absolutePath)
+    outputs.dir(guideFixtures)
+}
+val checkGuides = listOf("unicode", "large", "reviewed").map { sample ->
+    tasks.register<JavaExec>("validate" + sample.replaceFirstChar { it.uppercase() } + "Epub") {
+        dependsOn(exportGuides)
+        classpath = epubValidator
+        mainClass.set("com.adobe.epubcheck.tool.Checker")
+        args(guideFixtures.get().file("$sample.epub").asFile.absolutePath, "--failonwarnings")
+    }
+}
+tasks.register("validateEpub") {
+    group = "verification"
+    description = "Validate Folio notebook exports with EPUBCheck"
+    dependsOn(checkGuides)
+}
+
 tasks.test {
     systemProperty("user.home", temporaryDir.resolve("home").absolutePath)
     val fixtures = listOf("climate.zim","nopic15.zim","top.zim","catalog15.xml","gutenberg17.zim","map18.zim",
