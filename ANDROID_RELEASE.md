@@ -1,5 +1,18 @@
 # Folio Android release checks
 
+## Wikipedia citation navigation
+
+Use a fresh disposable FolioQA emulator with both debug APKs installed and the pinned nopic15 fixture from tools/test-archives.ps1. Set $Serial to its emulator serial. This test requires the Glacier article and skips unless explicitly enabled.
+
+```powershell
+adb -s $Serial push build/nopic15.zim /data/local/tmp/glacier.zim
+adb -s $Serial shell run-as io.folio.reader mkdir -p files/archives
+adb -s $Serial shell "cat /data/local/tmp/glacier.zim | run-as io.folio.reader sh -c 'cat > files/archives/glacier.zim'"
+adb -s $Serial shell am instrument -w -e glacier yes -e class io.folio.reader.DocumentReaderTest#wikipediaCitation io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The test taps a visible WebView citation, checks the note text and verifies that closing the dialog preserves the marker’s screen bounds.
+
 ## Concurrent legacy reads
 
 On a disposable emulator with both debug APKs installed, use the pinned OpenZIM fixture. Set `$Serial` to the test emulator. Check for the log message confirming 24 XZ and 24 image reads. The test skips if the fixture is missing.

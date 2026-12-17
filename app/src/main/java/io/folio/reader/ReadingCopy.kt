@@ -84,6 +84,10 @@ internal fun readingCopy(
                         val note = notes[id] ?: continue
                         val index = indices.getOrPut(id) { references.add(note); references.lastIndex }
                         link.attr("href", "https://folio.invalid/.folio/reference/$index")
+                        if (link.attr("aria-label").isBlank()) {
+                            val label = link.text().trim().removeSurrounding("[", "]").take(48)
+                            link.attr("aria-label", if (label.isBlank()) "Read reference" else "Read reference $label")
+                        }
                         changed = true
                     }
                 }

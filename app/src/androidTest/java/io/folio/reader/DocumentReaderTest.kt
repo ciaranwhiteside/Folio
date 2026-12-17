@@ -597,6 +597,39 @@ class DocumentReaderTest {
     }
 
     @Test
+    fun wikipediaCitation() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("glacier") == "yes")
+        val library = (context.applicationContext as FolioApp).store
+        runBlocking { library.ready.await() }
+        val file = File(context.filesDir, "archives/glacier.zim")
+        val notes = mutableListOf<String>()
+        val html = folio.LocalZim(file).use {
+            readingCopy(it.resource("Glacier").second, "Glacier", references = notes)
+        }
+        val links = org.jsoup.Jsoup.parse(html.decodeToString()).select("a[aria-label^=Read reference]")
+        Assert.assertTrue(notes.isNotEmpty())
+        open(Page("glacier", "Glacier", "Glacier"))
+        val web = requireNotNull(device.wait(Until.findObject(By.clazz("android.webkit.WebView")), 12000))
+        val marker = By.descStartsWith("Read reference ")
+        device.wait(Until.hasObject(marker), 3000)
+        for (step in 0..8) {
+            device.waitForIdle()
+            if (device.hasObject(marker)) break
+            web.scroll(Direction.DOWN, 0.55f)
+        }
+        val hit = requireNotNull(device.findObject(marker))
+        val label = hit.contentDescription
+        val index = links.first { it.attr("aria-label") == label }.attr("href").substringAfterLast('/').toInt()
+        val before = hit.visibleBounds
+        device.click(before.centerX(), before.centerY())
+        see("Back to reading")
+        see(notes[index])
+        see("Back to reading").click()
+        device.waitForIdle()
+        Assert.assertEquals(before, requireNotNull(device.findObject(By.desc(label))).visibleBounds)
+    }
+
+    @Test
     fun pdfContents() {
         val file = File.createTempFile("contents", ".pdf", context.cacheDir)
         val prefs = context.getSharedPreferences("linked-zim", 0)
