@@ -1,0 +1,3 @@
+"Coordinate","OriginalSHA256","PackagedSHA256","NativeEntry","NativeSHA256","RemovedBytes"
+"org.xerial:sqlite-jdbc:3.55.0.0","e3c658125a6faf6399baa84bb4418c739f4eab8266be9648c0c1a0df97ec2c0f","8c2f5b430a272d7c8b723f1fb6b054d773889ba17560d0ebb71804849c90f69b","org/sqlite/native/Windows/x86_64/sqlitejdbc.dll","1ece1828fa9b69bd70507dd120db525bc257b21d4fa40c629e6ce184d27f6151","20793396"
+"com.github.luben:zstd-jni:1.6.0-2","871954b8a6e9382a7163f2c54ea1d05996942440b3899a3cbb6c972506d7c570","a29d81df52ebb45556d16cc5efea8f1f5e631a16a195051f9a4a90c36dadc542","win/amd64/libzstd-jni-1.6.0-2.dll","e7ade3044291bcad135872f0bb0dacf014bc8fe09dee9940022589c665822046","15109357"

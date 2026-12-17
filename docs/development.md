@@ -50,7 +50,25 @@ The Gradle preview task produces internal builds. Public APKs use a separate Fol
 
 ```powershell
 ./tools/sign-android.ps1 -InputDirectory ./build/approved -OutputDirectory ./build/signed
-./tools/sign-android.ps1 -Backup E:\Folio-release.p12
+./tools/backup-android.ps1
 ```
 
-Use your own offline drive path. Enter a unique, strong backup password in the keytool prompt, save it separately in a password manager and compare the backup fingerprint with the release notes. Never commit or upload the backup. The working password uses Windows DPAPI for the current account under %LOCALAPPDATA%\FolioSigning. Copying that folder alone is insufficient for disaster recovery. The Initialize switch is only for a new app identity. Never generate a replacement key for updates.
+For backup, use PowerShell 7.5+ on the signing machine. Generate a new password of at least 24 characters in your password manager. The local prompt masks input. The script decrypts the working key in memory, checks its public certificate against the published fingerprint and encrypts an independent PKCS#12 backup. It reloads the file and verifies a test signature.
+
+After “Recovery verified”, attach %LOCALAPPDATA%\FolioSigning\Folio-Android-backup.p12 to the password entry. Confirm that the attachment can be downloaded and opened on a recovery device before removing the staged backup. Keep release.p12 and password.dpapi in place. The working password is tied to your Windows account. Never send or commit any of these files.
+
+To recover on a trusted machine, download the backup and run `keytool -list -v -keystore Folio-Android-backup.p12`. Enter the password at the prompt. Check the SHA-256 fingerprint against the release notes and record the displayed key alias, which may differ from the working alias. Use the recovered file, that alias and its password for both Gradle signing password fields. Verify the APK certificate before publishing an update. Never initialize a replacement identity.
+
+### Local Windows signing
+
+Use PowerShell 7 on Windows with a verified, unsigned package. For example, from the repository root:
+
+```powershell
+./tools/sign-windows-local.ps1 -Package ./Previews/v0.1.0-preview/Folio-0.1-preview-windows-x64.zip -ExpectedSHA256 7240CBBF5C575C38D7F8AC79F67E3FBBE4E493A053F9062C2EC2EBE881615704 -Destination ./Previews/local-windows-test
+```
+
+Choose a fresh destination. The tool creates or reuses a one-year non-exportable test certificate in the current user’s personal store, signs the launcher, verifies the SHA-256 image digest and signature, and writes Folio-local-test.zip. This does not establish publisher trust. Do not install this certificate as a trusted root or publish the test ZIP.
+
+### Preview redistribution
+
+Run `./tools/preview-sources.ps1` on Windows with curl and tar. It checks the source downloads against [the pinned manifest](credits/Sources.csv) and writes the companion ZIP under build. Recheck the pins, notices, binary metadata and source availability for each release. The preview manifest is specific to version code 48.
