@@ -12,7 +12,7 @@ internal suspend fun restoreLibraryFiles(
     path: (String) -> String?,
     edition: (String) -> String,
     archives: MutableStateFlow<List<Book>>,
-    describe: (File) -> Book = ::describeFile,
+    identify: suspend (File, String) -> Book = { file, _ -> describeFile(file) },
 ): List<String> {
     val missing = mutableListOf<String>()
     val pending = mutableListOf<Pair<String, Book>>()
@@ -33,7 +33,7 @@ internal suspend fun restoreLibraryFiles(
         currentCoroutineContext().ensureActive()
         val source = path(id) ?: continue
         val book = try {
-            describe(File(source))
+            identify(File(source), id)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

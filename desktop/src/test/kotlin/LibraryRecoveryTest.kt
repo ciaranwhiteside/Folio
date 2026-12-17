@@ -27,7 +27,7 @@ class LibraryRecoveryTest {
         val paths = mutableMapOf("a" to "a", "b" to "b", "c" to "c")
         val fresh = Book("a", "New", "")
         val books = MutableStateFlow(emptyList<Book>())
-        val missing = restoreLibraryFiles(paths.keys.toList(), paths::get, { "" }, books) {
+        val missing = restoreLibraryFiles(paths.keys.toList(), paths::get, { "" }, books) { it, _ ->
             if (it.name == "c") {
                 books.value = listOf(fresh)
                 paths.remove("b")
@@ -41,14 +41,14 @@ class LibraryRecoveryTest {
     @Test fun largeRestorePublishesBeforeLastFileAndRetriesOnlyMissingRows() = runBlocking {
         val books = MutableStateFlow(emptyList<Book>())
         val ids = (1..20000).map { it.toString() }
-        val missing = restoreLibraryFiles(ids, { it }, { "" }, books) {
+        val missing = restoreLibraryFiles(ids, { it }, { "" }, books) { it, _ ->
             if (it.name == "20000") assertTrue(books.value.size > 16000)
             if (it.name.toInt() % 100 == 0) throw java.io.IOException()
             Book(it.name, it.name, "")
         }
         assertEquals(19800, books.value.size)
         var calls = 0
-        val left = restoreLibraryFiles(missing, { it }, { "" }, books) {
+        val left = restoreLibraryFiles(missing, { it }, { "" }, books) { it, _ ->
             calls++
             Book(it.name, it.name, "")
         }

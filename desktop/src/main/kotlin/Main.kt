@@ -17,6 +17,13 @@ internal object Desktop : Platform {
     private val prefs = Preferences.userRoot().node("io/folio/reader")
     private val editions = prefs.node("editions")
     private val paths = prefs.node("local")
+    private val documents by lazy {
+        val bindings = prefs.node("document-identities")
+        DocumentIdentity(bindings.keys().associateWith { bindings.get(it, "") }.toMutableMap()) { id, value ->
+            if (value == null) bindings.remove(id) else bindings.put(id, value)
+            bindings.flush()
+        }
+    }
     private val state = File(System.getProperty("user.home"), ".folio").apply { mkdirs() }
 
     private val notebook = NotebookStore(state).also {
@@ -140,6 +147,7 @@ internal object Desktop : Platform {
         }
         index.remove(book)
         paths.remove(book.id)
+        if (book.id.startsWith("doc-")) withContext(Dispatchers.IO) { documents.forget(book.id) }
         editions.remove(book.id)
         unavailable.update { it - book.id }
         archives.update { it - book }
@@ -149,7 +157,7 @@ internal object Desktop : Platform {
     suspend fun add(file: File, edition: String = ""): Boolean {
         try {
             val book =
-                withContext(Dispatchers.IO) { describeFile(file) }.copy(editionFile = edition)
+                withContext(Dispatchers.IO) { documents.describe(file) }.copy(editionFile = edition)
             if (edition.isEmpty()) editions.remove(book.id) else editions.put(book.id, edition)
             paths.put(book.id, file.absolutePath)
             if (edition.isNotEmpty()) {
@@ -187,7 +195,8 @@ internal object Desktop : Platform {
     private suspend fun recoverFiles(ids: List<String>) = withContext(Dispatchers.IO) {
         if (!recovering.compareAndSet(false, true)) return@withContext
         try {
-            unavailable.value = restoreLibraryFiles(ids, { paths.get(it, null) }, { editions.get(it, "") }, archives)
+            unavailable.value = restoreLibraryFiles(ids, { paths.get(it, null) }, { editions.get(it, "") }, archives,
+                identify = { file, id -> documents.describe(file, id) })
                 .associateWith { File(paths.get(it, "")).name.ifBlank { "Unknown file" } }
         } finally {
             recovering.value = false

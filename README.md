@@ -72,6 +72,8 @@ Open Contents → Key passages in an article or EPUB chapter. Folio samples up t
 
 Save and Article note follow the current PDF page or EPUB chapter, including documents inside ZIM archives. Embedded bookmarks include the outer archive entry so different books in one collection can each have their own chapter notes. Each location has its own bookmark and note. Saved, search and exports show the embedded filename without its extension or directories. Library search combines words from collection names, bookmark titles and notes with exact tags. Reopening a saved PDF page starts in original view without retaining the search query.
 
+On desktop, open a moved PDF or EPUB again to reconnect it. Folio checks the file contents using SHA-256 when adding or restoring a document. A changed file gets a separate identity. Older libraries need one successful restore with the original documents in place before moving them. If multiple older copies have distinct notebooks, Folio keeps those IDs separate and avoids choosing one for an unfamiliar path.
+
 On desktop, double-click a PDF detail to zoom to 200%. Double-click again or select the percentage to fit the page width. Use the scrollbars to explore an enlarged page. The zoom buttons keep the center in view within the page bounds.
 
 On Android, double-tap an original PDF page or archive photo to zoom toward the tapped detail. Double-tap again to fit. Pinch and pan follow the gesture within the fitted image bounds.
