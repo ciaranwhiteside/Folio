@@ -89,8 +89,8 @@ $hasIcu = Test-Path -LiteralPath "$imageRoot/$jars/icudtl.dat"
 $nativeRows = @(foreach ($item in $graphics) {
     if ($item.Entry -eq 'META-INF/MANIFEST.MF') { continue }
     if ($item.Entry -notmatch '^[a-zA-Z0-9_.-]+$') { throw 'Invalid graphics filename' }
-    # Linux Skiko uses embedded ICU data. Inventory the standalone data only when shipped.
-    if ($IsLinux -and !$hasIcu -and $item.Entry -eq 'icudtl.dat') { continue }
+    # Linux and macOS packages can omit the separate ICU data file. Windows requires it.
+    if (($IsLinux -or $IsMacOS) -and !$hasIcu -and $item.Entry -eq 'icudtl.dat') { continue }
     $path = "$imageRoot/$jars/$($item.Entry)"
     $installed = Get-FileHash -LiteralPath $path
     if ($IsMacOS -and $item.Entry.EndsWith('.dylib') -and $installed.Hash -ne $item.SHA256) {
@@ -106,7 +106,7 @@ $nativeRows = @(foreach ($item in $graphics) {
     if ($installed.Hash -ne $item.SHA256) { throw "Graphics content mismatch for $($item.Entry)" }
     $item
 })
-$expectedGraphics = if ($IsLinux -and !$hasIcu) { 2 } else { 3 }
+$expectedGraphics = if (($IsLinux -or $IsMacOS) -and !$hasIcu) { 2 } else { 3 }
 if ($nativeRows.Count -ne $expectedGraphics) { throw 'Incomplete graphics inventory' }
 $filtered = @(Import-Csv "$metadata/windows-native.tsv" -Delimiter "`t")
 $binaries = [Collections.Generic.List[object]]::new()

@@ -4,9 +4,6 @@ on:
     paths-ignore: ['docs/**', 'site/**', '**.md']
   pull_request:
   workflow_dispatch:
-concurrency:
-  group: folio-platform-ci-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -24,6 +21,9 @@ jobs:
       - name: Link Apple Silicon simulator app
         run: bash ios/simulator.sh
   desktop:
+    concurrency:
+      group: folio-desktop-${{ matrix.os }}-${{ github.ref }}-${{ github.event_name }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
@@ -75,6 +75,9 @@ jobs:
             Folio.tgz
             Folio-media.json
   android:
+    concurrency:
+      group: folio-android-${{ github.ref }}-${{ github.event_name }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
