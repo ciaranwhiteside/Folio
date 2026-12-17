@@ -218,14 +218,15 @@ class TransferQueue(private val app: Application, private val library: Library) 
     }
 
     fun importFile(uri: Uri) {
-        try {
-            app.contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
-            io.launch { enqueue(Listing("Local ZIM", uri.toString(), 0, ""), false) }
-        } catch (e: SecurityException) {
-            library.notice.value = "Select a local file using Android Files."
+        io.launch {
+            try {
+                // Ticket persistence can fail without throwing. Check ownership on return.
+                library.linked.grants.registering(uri.toString(), checkAfter = true) {
+                    addTicket(Listing("Local ZIM", uri.toString(), 0, ""), false)
+                }
+            } catch (e: SecurityException) {
+                library.notice.value = "Select a local file using Android Files."
+            }
         }
     }
 
@@ -273,13 +274,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
         partial.remove(t.id)
         running.remove(t.id)
         prefs.edit { remove(t.id) }
-        if (!t.remote && !library.linked.contains(t.source.toUri()))
-            try {
-                app.contentResolver.releasePersistableUriPermission(
-                    t.source.toUri(),
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            } catch (_: SecurityException) {}
+        if (!t.remote) library.linked.grants.releaseIfUnused(t.source)
         refresh()
         schedule()
     }

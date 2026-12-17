@@ -24,7 +24,18 @@ internal class LinkedArchives(private val context: Context) {
     fun books() =
         entries().map { (id, data) -> Book(id, data.getString("title"), data.getString("info")) }
 
-    fun contains(uri: Uri) = entries().any { it.second.getString("uri") == uri.toString() }
+    private val queue = context.getSharedPreferences("queue", 0)
+    val grants = DocumentGrants(
+        acquire = { resolver.takePersistableUriPermission(it.toUri(), read) },
+        referenced = { source ->
+            queue.all.values.any {
+                runCatching { JSONObject(it.toString()).optString("source") == source }.getOrDefault(false)
+            } || links.all.values.any {
+                runCatching { JSONObject(it.toString()).optString("uri") == source }.getOrDefault(false)
+            }
+        },
+        release = { resolver.releasePersistableUriPermission(it.toUri(), read) },
+    )
 
     fun document(id: String): ArticleSource {
         val data = JSONObject(requireNotNull(links.getString(id, null)))
@@ -42,8 +53,7 @@ internal class LinkedArchives(private val context: Context) {
     @Synchronized
     fun addDocument(uri: Uri, name: String, format: String): Book {
         require(uri.scheme == "content" && format in listOf("pdf", "epub"))
-        resolver.takePersistableUriPermission(uri, read)
-        try {
+        return grants.registering(uri.toString()) {
             val id =
                 entries()
                     .firstOrNull {
@@ -64,10 +74,7 @@ internal class LinkedArchives(private val context: Context) {
                     .put("title", b.title)
                     .put("info", b.info)
             links.edit { putString(id, record.toString()) }
-            return b
-        } catch (e: Exception) {
-            release(uri)
-            throw e
+            b
         }
     }
 
@@ -91,8 +98,7 @@ internal class LinkedArchives(private val context: Context) {
     @Synchronized
     fun add(uri: Uri): Book {
         require(uri.scheme == "content")
-        resolver.takePersistableUriPermission(uri, read)
-        try {
+        return grants.registering(uri.toString()) {
             val a = openDocument(uri)
             try {
                 val info = a.describe()
@@ -109,28 +115,18 @@ internal class LinkedArchives(private val context: Context) {
                         .put("uri", uri.toString())
                         .put("info", book.info)
                 links.edit { putString(book.id, record.toString()) }
-                if (existing != null) release(JSONObject(existing).getString("uri").toUri())
-                return book
+                if (existing != null) grants.releaseIfUnused(JSONObject(existing).getString("uri"))
+                book
             } finally {
                 a.close()
             }
-        } catch (e: Exception) {
-            release(uri)
-            throw e
         }
-    }
-
-    private fun release(uri: Uri) {
-        if (!contains(uri))
-            try {
-                resolver.releasePersistableUriPermission(uri, read)
-            } catch (_: SecurityException) {}
     }
 
     @Synchronized
     fun remove(id: String) {
         val uri = JSONObject(links.getString(id, null) ?: return).getString("uri").toUri()
         links.edit { remove(id) }
-        release(uri)
+        grants.releaseIfUnused(uri.toString())
     }
 }
