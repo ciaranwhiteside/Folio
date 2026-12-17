@@ -80,7 +80,8 @@ internal fun Navigation.categoryChoices(
         key to when {
             phrase in names -> 0
             names.any { it.startsWith(phrase) } -> 1
-            words.all { it in terms } -> 2
+            names.any { name -> words.all { it in name } } -> 2
+            words.all { it in terms } -> 3
             else -> return@mapNotNull null
         }
     }

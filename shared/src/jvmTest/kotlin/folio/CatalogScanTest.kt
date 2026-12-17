@@ -16,6 +16,7 @@ class CatalogScanTest {
             assertEquals("ted", choices("conferences", Navigation.French).first())
             assertEquals("ted", choices("conférenCes", Navigation.French).first())
             assertEquals("@books", choices("books & literature").first())
+            assertEquals("@books", Navigation.English.categoryChoices(keys.reversed(), "literature", null, totals).first())
             assertEquals("@books", choices("litterature livres", Navigation.French).first())
             assertEquals("@video", choices("videos y charlas", Navigation.Spanish).first())
             assertTrue(choices("astronauts").isEmpty())
