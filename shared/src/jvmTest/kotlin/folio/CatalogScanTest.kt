@@ -4,6 +4,24 @@ import kotlinx.coroutines.*
 import kotlin.test.*
 
 class CatalogScanTest {
+    @Test fun categorySearchRanksDirectMatchesAndKeepsSelectedRowsReachable() {
+        val keys = listOf("@books", "wikibooks", "gutenberg", "stack_exchange", "", "ted", "@video")
+        val counts = keys.associateWith { if (it == "ted") 0 else 2 }
+        for (totals in listOf(null, counts)) {
+            fun choices(q: String, ui: Navigation = Navigation.English) =
+                ui.categoryChoices(keys, q, "ted", totals)
+            assertEquals(listOf("", "ted"), choices("").take(2))
+            assertEquals("gutenberg", choices("books").first())
+            assertEquals("stack_exchange", choices("Stack-Exchange").first())
+            assertEquals("ted", choices("conferences", Navigation.French).first())
+            assertEquals("ted", choices("conférenCes", Navigation.French).first())
+            assertEquals("@books", choices("books & literature").first())
+            assertEquals("@books", choices("litterature livres", Navigation.French).first())
+            assertEquals("@video", choices("videos y charlas", Navigation.Spanish).first())
+            assertTrue(choices("astronauts").isEmpty())
+        }
+    }
+
     @Test fun sourceRecoveryPrefersRelatedCollectionsAndExcludesGroupMembers() {
         val counts = mapOf("" to 206, "wikipedia" to 200, "wikibooks" to 1,
             "gutenberg" to 0, "wikisource" to 2, "ted" to 3, "videos" to 0)

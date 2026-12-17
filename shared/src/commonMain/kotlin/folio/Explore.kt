@@ -1028,14 +1028,9 @@ private fun CompactTopics(index: Int, searching: Boolean = false, choose: (Int) 
         }
         if (show) {
             var query by remember { mutableStateOf("") }
-            val rows = remember(query, ui) {
-                val words = query.trim().split(Regex("""\s+"""))
-                topics.indices.filter { i ->
-                    val t = topics[i]
-                    val members = categories[t.term]?.members?.joinToString(" ") { sourceName(it) }.orEmpty()
-                    val terms = "${ui.catalog(t.label)} ${t.label} ${sourceTerms(t.term)} $members"
-                    words.all { terms.contains(it, true) }
-                }.sortedBy { topics[it].term.isNotEmpty() }
+            val rows = remember(query, ui, index) {
+                ui.categoryChoices(topics.map { it.term }, query, topics.getOrNull(index)?.term)
+                    .map { key -> topics.indexOfFirst { it.term == key } }
             }
             AlertDialog({ show = false }, title = { Text(ui.catalog("Browse categories")) }, text = {
                 Column {

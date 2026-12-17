@@ -43,6 +43,54 @@ private val memberships = categories.flatMap { (id, category) ->
 internal fun String.matchesSource(selection: String) =
     selection.isEmpty() || this == selection || categories[selection]?.members?.contains(this) == true
 
+private fun String.categoryText() = buildString {
+    for (ch in this@categoryText.lowercase()) when (ch) {
+        in "àáâä" -> append('a')
+        in "èéêë" -> append('e')
+        in "íîï" -> append('i')
+        in "óôö" -> append('o')
+        in "úùûü" -> append('u')
+        'ç' -> append('c')
+        'ñ' -> append('n')
+        'œ' -> append("oe")
+        else -> when {
+            ch.isLetterOrDigit() -> append(ch)
+            ch.category == CharCategory.NON_SPACING_MARK -> Unit
+            isNotEmpty() && last() != ' ' -> append(' ')
+        }
+    }
+}.trimEnd()
+
+internal fun Navigation.categoryChoices(
+    keys: Collection<String>, query: String, current: String?, counts: Map<String, Int>? = null,
+): List<String> {
+    val phrase = query.categoryText()
+    val words = phrase.split(' ')
+    val ranked = keys.mapNotNull { key ->
+        if (phrase.isEmpty()) return@mapNotNull key to when (key) {
+            "" -> 0
+            current -> 1
+            else -> 2
+        }
+        val names = listOfNotNull(categoryLabel(key), sourceName(key)).flatMap { listOf(it, catalog(it)) }
+            .map { it.categoryText() }
+        val members = categories[key]?.members.orEmpty().joinToString(" ") { catalog(sourceName(it)) }
+        val parents = memberships[key].orEmpty().joinToString(" ") { catalog(sourceName(it)) }
+        val terms = (names.joinToString(" ") + " " + sourceTerms(key) + " $members $parents").categoryText()
+        key to when {
+            phrase in names -> 0
+            names.any { it.startsWith(phrase) } -> 1
+            words.all { it in terms } -> 2
+            else -> return@mapNotNull null
+        }
+    }
+    // Preserve the curated topic order for ties in the online picker.
+    return ranked.sortedWith(compareBy({ it.second }, { counts?.get(it.first) == 0 },
+        { counts != null && it.first !in categories },
+        { if (counts == null) "" else catalog(categoryLabel(it.first) ?: sourceName(it.first)).categoryText() }))
+        .map { it.first }
+}
+
 internal fun sourceTerms(key: String): String {
     val label = sourceName(key)
     val compact = label.filter { it.isLetterOrDigit() }
@@ -170,15 +218,8 @@ internal fun SourceDialog(
         }
     }
     val rows =
-        remember(counts, query, ui) {
-            val words = query.trim().split(Regex("\\s+"))
-            counts.orEmpty().keys
-                .filter { key ->
-                    val terms = "${ui.catalog(sourceName(key))} ${ui.catalog(categoryLabel(key).orEmpty())} ${categoryLabel(key).orEmpty()} ${sourceTerms(key)}"
-                    words.all { terms.contains(it, true) }
-                }
-                .sortedWith(compareBy({ it.isNotEmpty() }, { counts?.get(it) == 0 },
-                    { it !in categories }, { ui.catalog(categoryLabel(it) ?: sourceName(it)).lowercase() }))
+        remember(counts, query, ui, current) {
+            ui.categoryChoices(counts.orEmpty().keys, query, current, counts)
         }
     AlertDialog(
         onDismissRequest = close,
