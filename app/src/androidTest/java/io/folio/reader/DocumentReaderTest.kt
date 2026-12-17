@@ -227,6 +227,36 @@ class DocumentReaderTest {
             see("1/")
             press("Next chapter")
             see("2/")
+            press("Previous chapter")
+            see("1/")
+            press("Search document")
+            requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000))
+                .text = "Gutenberg"
+            see("Project Gutenberg").click()
+            fun match(n: Int) {
+                requireNotNull(device.wait(Until.findObject(By.text("$n/4")), 10000)) {
+                    "Missing occurrence $n in the Gutenberg introduction"
+                }
+            }
+            match(1)
+            shot("epubFirst41")
+            press("Next match")
+            match(2)
+            shot("epubNext41")
+            press("Previous match")
+            match(1)
+            press("Previous match")
+            match(4)
+            shot("epubLast41")
+            press("Close find")
+            press("Search document")
+            val search = requireNotNull(
+                device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000)
+            )
+            Assert.assertEquals("Gutenberg", search.text)
+            see("Project Gutenberg").click()
+            match(1)
+            press("Close find")
         } finally {
             shot("epub14")
         }

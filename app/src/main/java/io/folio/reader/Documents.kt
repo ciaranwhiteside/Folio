@@ -583,16 +583,28 @@ private fun EpubPages(
         mutableIntStateOf(positions.restore(id).coerceIn(doc.chapters.indices))
     }
     var anchor by remember { mutableStateOf<String?>(null) }
+    var lastQuery by remember(doc) { mutableStateOf("") }
+    var passage by remember(doc) { mutableStateOf("") }
+    var searchId by remember(doc) { mutableIntStateOf(0) }
     val chapter = doc.chapters[index]
     fun select(i: Int, fragment: String? = null) {
         anchor = fragment
+        passage = ""
         index = i
         positions.save(id, i, doc.chapters.lastIndex)
     }
     Column(Modifier.fillMaxSize()) {
         if (!LocalReadingFocus.current)
-            PageControls(index, doc.chapters.size, doc.chapters, epub = doc) { select(it) }
-        key(index, anchor) {
+            PageControls(
+                index, doc.chapters.size, doc.chapters, epub = doc, search = lastQuery,
+                selectMatch = { i, term ->
+                    select(i)
+                    lastQuery = term
+                    passage = term
+                    searchId++
+                },
+            ) { select(it) }
+        key(index, anchor, searchId) {
             ArchiveView(
                 Page(
                     id,
@@ -610,7 +622,8 @@ private fun EpubPages(
                     if (i < 0) message("This link is outside the book’s chapter list.")
                     else select(i, target.anchor)
                 },
-                message,
+                initialFind = passage,
+                message = message,
             )
         }
     }

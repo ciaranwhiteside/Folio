@@ -111,6 +111,7 @@ internal fun ArchiveView(
     load: (String) -> ArticleSource,
     prepared: ArticleCache,
     navigate: (Page) -> Unit,
+    initialFind: String = "",
     message: (String) -> Unit,
 ) {
     var reload by remember { mutableIntStateOf(0) }
@@ -246,6 +247,8 @@ internal fun ArchiveView(
             androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width <
                 with(androidx.compose.ui.platform.LocalDensity.current) { 360.dp.roundToPx() }
     var reflow by remember { mutableStateOf<Float?>(null) }
+    var find by remember(page, initialFind) { mutableStateOf(initialFind.isNotBlank()) }
+    var term by remember(page, initialFind) { mutableStateOf(initialFind) }
     key(dark, retry, section, design, textScale, serif) {
         val redirecting = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
         var web by remember { mutableStateOf<ArticleWebView?>(null) }
@@ -257,17 +260,16 @@ internal fun ArchiveView(
         var preview by remember { mutableStateOf<Page?>(null) }
         var progress by remember { mutableFloatStateOf(0f) }
         var loaded by remember { mutableStateOf(false) }
-        var find by remember { mutableStateOf(false) }
         var toc by remember { mutableStateOf(false) }
         var matches by remember { mutableStateOf("") }
-        var term by remember { mutableStateOf("") }
         val focus = remember { FocusRequester() }
-        LaunchedEffect(find) { if (find) focus.requestFocus() }
+        LaunchedEffect(find) { if (find && term.isBlank()) focus.requestFocus() }
         LaunchedEffect(term, find, loaded) {
             if (!find || term.isBlank()) {
                 web?.clearMatches()
                 matches = ""
-            } else {
+            } else if (loaded) {
+                matches = ""
                 delay(180)
                 web?.findAllAsync(term)
             }
@@ -397,7 +399,7 @@ internal fun ArchiveView(
                                         if (last != null && web === view) {
                                             view.scrollTo(0, ((web?.range ?: 0) * last).toInt())
                                             reflow = null
-                                        } else if (y > 0 && page.anchor == null && section == null)
+                                        } else if (!find && y > 0 && page.anchor == null && section == null)
                                             view.scrollTo(0, y)
                                         if (web?.range == 0) progress = 1f
                                     }
