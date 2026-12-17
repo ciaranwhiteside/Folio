@@ -4,7 +4,9 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
-**In development** In Android Reading preferences, Read aloud follows the current passage. Drag the slider to jump, or use Previous and Next. With a voice that reports word timing, pausing or changing speed or voice resumes from the last reported word. Other voices replay the current short passage. Closing Reading preferences ends playback.
+**In development** Android Read aloud and Share text follow the current EPUB chapter or PDF page, including documents inside ZIM files. PDF extraction requires Android 15 or later and readable text. Review the outgoing text before choosing an app. The preview marks excerpts when content exceeds 50,000 characters.
+
+In Android Reading preferences, Read aloud follows the current passage. Drag the slider to jump, or use Previous and Next. With a voice that reports word timing, pausing or changing speed or voice resumes from the last reported word. Other voices replay the current short passage. Closing Reading preferences ends playback.
 
 Find a section in Contents using words from the heading and its parents in any order. Include a word from the heading itself. Android lists up to 10,000 headings in supported articles. For headings without a unique link, Find heading text opens in-page search and may also match earlier mentions.
 

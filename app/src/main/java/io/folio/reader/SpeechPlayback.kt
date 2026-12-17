@@ -2,6 +2,22 @@ package io.folio.reader
 
 import java.text.BreakIterator
 
+internal fun documentShareTitle(title: String, location: String): String {
+    val name = title.trim().trimEnd('.')
+    return if (name.isEmpty() || name.equals(location.trim().trimEnd('.'), ignoreCase = true))
+        location
+    else "$title · $location"
+}
+
+internal data class SharedExcerpt(val text: String, val shortened: Boolean)
+
+internal fun sharedExcerpt(text: String): SharedExcerpt {
+    require(text.isNotBlank())
+    if (text.length <= 50_000) return SharedExcerpt(text, false)
+    val end = if (text[49_999].isHighSurrogate()) 49_999 else 50_000
+    return SharedExcerpt(text.substring(0, end) + "…", true)
+}
+
 // Short utterances also bound the replay distance for voices without timing data.
 internal fun speechPassages(text: String): List<String> = buildList {
     val sentences = BreakIterator.getSentenceInstance()

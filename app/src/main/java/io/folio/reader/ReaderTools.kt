@@ -5,6 +5,8 @@ import android.speech.tts.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -31,6 +33,43 @@ private fun ArticleSpeech(page: Page, load: suspend () -> String) {
     var listen by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<SharedExcerpt?>(null) }
+    preview?.let { excerpt ->
+        AlertDialog(
+            onDismissRequest = { preview = null },
+            title = { Text("Review shared text") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        if (excerpt.shortened) "Excerpt only · Up to 50,000 characters"
+                        else "Full text · ${excerpt.text.length} characters",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(page.title, style = MaterialTheme.typography.titleMedium)
+                        Text(excerpt.text, Modifier.padding(top = 8.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    val share = Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, page.title)
+                        .putExtra(Intent.EXTRA_TEXT, page.title + "\n\n" + excerpt.text)
+                    try {
+                        context.startActivity(Intent.createChooser(share, "Share text"))
+                        preview = null
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        preview = null
+                        error = "No app available to share text."
+                    }
+                }) { Text("Choose app") }
+            },
+            dismissButton = { TextButton({ preview = null }) { Text("Cancel") } },
+        )
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton({ listen = !listen }) { Text(if (listen) "Stop" else "Read aloud") }
         OutlinedButton(
@@ -38,22 +77,12 @@ private fun ArticleSpeech(page: Page, load: suspend () -> String) {
                 scope.launch {
                     busy = true
                     try {
-                        val text = load()
-                        require(text.isNotBlank())
-                        val share =
-                            Intent(Intent.ACTION_SEND)
-                                .setType("text/plain")
-                                .putExtra(Intent.EXTRA_SUBJECT, page.title)
-                                .putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    page.title +
-                                        "\n\n" +
-                                        text.take(50000) +
-                                        if (text.length > 50000) "…" else "",
-                                )
-                        context.startActivity(Intent.createChooser(share, "Share text"))
+                        error = ""
+                        preview = sharedExcerpt(load())
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
-                        error = "No article text available to share."
+                        error = "No readable text available to share."
                     } finally {
                         busy = false
                     }
@@ -61,7 +90,7 @@ private fun ArticleSpeech(page: Page, load: suspend () -> String) {
             },
             enabled = !busy,
         ) {
-            Text("Share text")
+            Text(if (busy) "Preparing…" else "Share text")
         }
     }
     if (error.isNotEmpty()) Text(error)

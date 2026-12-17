@@ -336,6 +336,28 @@ class DocumentReaderTest {
         }
     }
 
+    private fun checkDocumentSpeech(name: String, expected: String? = null) {
+        press("Reading preferences")
+        see("Read aloud").click()
+        try {
+            see("Passage 1 of")
+            see("Pause").click()
+            see("Resume")
+            if (expected != null) see(expected)
+        } finally {
+            shot("speech-$name")
+        }
+        see("Stop").click()
+        see("Share text").click()
+        see("Review shared text")
+        if (expected != null) see(expected)
+        if (name == "embedded-epub") see("Excerpt only") else see("Full text")
+        shot("share-$name")
+        see("Cancel").click()
+        see("Done").click()
+        device.waitForIdle()
+    }
+
     @Test
     fun deepPdf() = deepSearch("pdf")
 
@@ -384,6 +406,15 @@ class DocumentReaderTest {
             prefs.edit().putString(id, row.toString()).commit()
             val book = library.linked.books().single { it.id == id }
             library.archives.value = listOf(book)
+            if (InstrumentationRegistry.getArguments().getString("docSpeech") == "yes") {
+                open(Page(id, if (pdf) "33" else "33.xhtml", book.title))
+                see(if (pdf) "Page 33 of 35" else "33/35")
+                press(if (pdf) "Next page" else "Next chapter")
+                see(if (pdf) "Page 34 of 35" else "34/35")
+                device.waitForIdle()
+                checkDocumentSpeech(format, "Aurora passage 34")
+                return
+            }
             runBlocking {
                 val preview = searchProgressively(listOf(book), "Aurora", 120, library::searchInStages).last()
                 Assert.assertEquals(30, preview.pages.size)
@@ -602,10 +633,16 @@ class DocumentReaderTest {
         val entry = "_assets_/0c70a452f799bfe840676ee341124611/Hemispherical_photography-methodological_paper.pdf"
         Assert.assertTrue(library.read("saved").isNullOrEmpty())
         open(Page("paper61", entry, "Study"))
-        see("Page 1 of")
-        press("Next page")
+        if (InstrumentationRegistry.getArguments().getString("resumeDocs") != "yes") {
+            see("Page 1 of")
+            press("Next page")
+        }
         see("Page 2 of")
         device.waitForIdle()
+        if (InstrumentationRegistry.getArguments().getString("docSpeech") == "yes") {
+            checkDocumentSpeech("embedded-pdf")
+            return
+        }
         press("Save")
         requireNotNull(device.wait(Until.findObject(By.desc("Unsave")), 5000))
         val mark = library.read("saved").orEmpty().decode(emptyList()).single()
@@ -626,9 +663,15 @@ class DocumentReaderTest {
         val entry = "Libahunt: Draama wiies vaatuses.44217.epub"
         Assume.assumeTrue(library.read("saved").isNullOrEmpty())
         open(Page("book13", entry, "Libahunt"))
-        see("1/")
-        press("Next chapter")
+        if (InstrumentationRegistry.getArguments().getString("resumeDocs") != "yes") {
+            see("1/")
+            press("Next chapter")
+        }
         see("2/")
+        if (InstrumentationRegistry.getArguments().getString("docSpeech") == "yes") {
+            checkDocumentSpeech("embedded-epub")
+            return
+        }
         press("Save")
         requireNotNull(device.wait(Until.findObject(By.desc("Unsave")), 5000))
         val mark = library.read("saved").orEmpty().decode(emptyList()).single()

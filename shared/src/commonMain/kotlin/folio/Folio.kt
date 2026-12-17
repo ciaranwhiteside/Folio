@@ -32,6 +32,19 @@ import kotlinx.coroutines.*
 
 // Only the main reading pane publishes a save target. Updating it must not reopen
 // the document, push a navigation entry or persist a transient search highlight.
+class DocumentText(val label: String, val unavailable: String?, val load: suspend () -> String)
+private val LocalDocumentText = staticCompositionLocalOf<MutableState<DocumentText?>?> { null }
+
+@Composable
+fun ReportDocumentText(document: Any, location: String, label: String, unavailable: String? = null, load: suspend () -> String) {
+    val holder = LocalDocumentText.current ?: return
+    DisposableEffect(holder, document, location, label, unavailable) {
+        val source = DocumentText(label, unavailable, load)
+        holder.value = source
+        onDispose { if (holder.value === source) holder.value = null }
+    }
+}
+
 val LocalDocumentPrefix = staticCompositionLocalOf { "" }
 val LocalDocumentLocation = staticCompositionLocalOf<((Page) -> Unit)?> { null }
 
@@ -215,6 +228,7 @@ fun Folio(
     var firstOpen by rememberSaveable { mutableStateOf(true) }
     val page = trail.lastOrNull()
     var location by remember(page) { mutableStateOf<Page?>(null) }
+    val documentText = remember(page) { mutableStateOf<DocumentText?>(null) }
     val reportLocation = remember(page) { { p: Page -> location = p } }
     var tabChooser by rememberSaveable { mutableStateOf(initial.showTabs) }
     var other by remember { mutableStateOf<Page?>(null) }
@@ -708,6 +722,7 @@ fun Folio(
                                                 Box(Modifier.weight(1f).fillMaxHeight()) {
                                                     CompositionLocalProvider(
                                                         LocalDocumentLocation provides reportLocation,
+                                                        LocalDocumentText provides documentText,
                                                         LocalPassageNotes provides PassageNotes(note(location ?: page)) { draft ->
                                                             incomingDraft = draft
                                                             editing = location ?: page
@@ -1221,7 +1236,7 @@ fun Folio(
                 serif,
                 zoom,
                 ::closeSettings,
-                { platform.ReaderActions(page) },
+                { platform.ReaderActions(page, documentText.value) },
             ) { new, classic, size ->
                 design = new
                 serif = classic

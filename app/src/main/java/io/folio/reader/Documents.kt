@@ -476,6 +476,13 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoo
     }
     val pageNumber = state.settledPage + 1
     ReportDocumentLocation(page, pageNumber.toString(), "Page $pageNumber")
+    ReportDocumentText(
+        doc, pageNumber.toString(), "Page $pageNumber of ${doc.count}",
+        if (android.os.Build.VERSION.SDK_INT < 35)
+            "Reading and sharing PDF text requires Android 15 or later." else null,
+    ) {
+        withContext(Dispatchers.IO) { doc.readablePage(pageNumber - 1) }
+    }
     LaunchedEffect(state.settledPage) {
         positions.save(key, state.settledPage, doc.count - 1)
         scale = 1f
@@ -607,6 +614,12 @@ private fun EpubPages(
     var searchId by remember(doc) { mutableIntStateOf(0) }
     val chapter = doc.chapters[index]
     ReportDocumentLocation(page, chapter.first, chapter.second)
+    ReportDocumentText(doc, chapter.first, chapter.second) {
+        withContext(Dispatchers.IO) {
+            readingBlocks(chapter.first, doc.resource(chapter.first).second)
+                .joinToString("\n") { it.text }
+        }
+    }
     fun select(i: Int, fragment: String? = null) {
         anchor = fragment
         passage = ""

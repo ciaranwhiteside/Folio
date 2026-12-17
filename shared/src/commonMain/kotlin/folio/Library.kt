@@ -145,7 +145,7 @@ interface Platform {
 
     @Composable fun VoiceSearch(result: (String) -> Unit) {}
 
-    @Composable fun ReaderActions(page: Page) {}
+    @Composable fun ReaderActions(page: Page, documentText: DocumentText?) {}
 
     @Composable fun ShareCollection(book: Book) {}
 

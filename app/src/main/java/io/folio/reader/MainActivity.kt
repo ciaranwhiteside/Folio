@@ -314,7 +314,18 @@ class Library(private val app: Application, private val directory: String = "arc
         }
 
     @Composable
-    override fun ReaderActions(page: Page) {
+    override fun ReaderActions(page: Page, documentText: DocumentText?) {
+        if (documentText != null) {
+            val label = documentText.label
+            androidx.compose.material3.Text(label, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+            documentText.unavailable?.let {
+                androidx.compose.material3.Text(it)
+                return
+            }
+            val title = documentShareTitle(page.notebookTitle(), label)
+            key(documentText) { ListenTools(page.copy(title = title), documentText.load) }
+            return
+        }
         ListenTools(page) {
             if (page.body.isNotBlank()) page.body
             else

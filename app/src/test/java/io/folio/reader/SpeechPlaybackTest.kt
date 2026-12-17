@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SpeechPlaybackTest {
+    @Test fun shareTitleIncludesLocationWithoutRepeatingChapterName() {
+        assertEquals("Libahunt.", documentShareTitle("Libahunt", "Libahunt."))
+        assertEquals("Study · Page 2 of 4", documentShareTitle("Study", "Page 2 of 4"))
+    }
+
+    @Test fun sharePreviewProtectsTheLastCharacter() {
+        val exact = "a".repeat(50_000)
+        assertEquals(SharedExcerpt(exact, false), sharedExcerpt(exact))
+        assertEquals(SharedExcerpt(exact + "…", true), sharedExcerpt(exact + "b"))
+        val prefix = exact.dropLast(1)
+        assertEquals(SharedExcerpt(prefix + "…", true), sharedExcerpt(prefix + "🌊"))
+        assertThrows(IllegalArgumentException::class.java) { sharedExcerpt("   ") }
+    }
+
     @Test fun pauseRateAndVoiceChangesResumeAtTheCurrentWord() {
         val speech = SpeechPlayback()
         val text = "At dawn the tide rose."
