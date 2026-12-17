@@ -27,7 +27,10 @@ class OutlineTest {
         }
     }
 
-    @Test fun openKeyPassage() = kotlinx.coroutines.runBlocking<Unit> {
+    @Test fun openKeyPassage() = openPassage(false)
+    @Test fun openMatchingPassage() = openPassage(true)
+
+    private fun openPassage(search: Boolean) = kotlinx.coroutines.runBlocking<Unit> {
         val file = File("../build/nopic15.zim")
         org.junit.Assume.assumeTrue(file.isFile)
         val body = LocalZim(file).use { archive ->
@@ -35,6 +38,7 @@ class OutlineTest {
             readingBlocks(path, archive.resource(path).second)
         }
         val selected = keyPassages(body).first()
+        val matching = matchingPassages(body, "carbon dioxide").rows.first()
         val state = LazyListState()
         val scene = ImageComposeScene(width = 760, height = 760, density = Density(1f)) {
             MaterialTheme {
@@ -52,18 +56,71 @@ class OutlineTest {
             with(ReaderControls(scene)) {
                 click("Contents")
                 click("Key passages")
-                await(selected.text)
-                repeat(30) { scene.render(it * 20_000_000L).close() }
-                scene.render(620_000_000L).use {
-                    File("build/key-passages.png").writeBytes(it.encodeToData()!!.bytes)
+                if (!search) {
+                    await(selected.text)
+                    repeat(25) {
+                        Thread.sleep(16)
+                        scene.render(System.nanoTime()).close()
+                    }
+                    scene.render(System.nanoTime()).use {
+                        File("build/key-passages.png").writeBytes(it.encodeToData()!!.bytes)
+                    }
+                    click(selected.text)
+                    repeat(10) { scene.render().close() }
+                    assertEquals(selected.index, state.firstVisibleItemIndex)
+                    repeat(25) {
+                        Thread.sleep(16)
+                        scene.render(System.nanoTime()).close()
+                    }
+                    click("Contents")
+                    await("Key passages")
+                    return@runBlocking
                 }
-                click(selected.text)
+                click("Find passages")
+                fun enter(term: String) {
+                    val set = await("input").config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!
+                    assertTrue(set(androidx.compose.ui.text.AnnotatedString(term)))
+                }
+                enter("z".repeat(110))
+                await("Use a phrase of up to 100 characters.")
+                enter("nonexistentphrase")
+                await("No matching paragraphs. Try a shorter phrase.")
+                enter("carbon dioxide")
+                await(matching.text)
+                repeat(25) {
+                    Thread.sleep(16)
+                    scene.render(System.nanoTime()).close()
+                }
+                scene.render(System.nanoTime()).use {
+                    File("build/matching-passages.png").writeBytes(it.encodeToData()!!.bytes)
+                }
+                click(matching.text)
                 repeat(10) { scene.render().close() }
-                assertEquals(selected.index, state.firstVisibleItemIndex)
+                assertEquals(matching.index, state.firstVisibleItemIndex)
             }
         } finally {
             scene.close()
         }
+    }
+
+    @Test fun findPassageBeyondOpeningAndKeepSource() = kotlinx.coroutines.runBlocking<Unit> {
+        val text = "🌌 distant ".repeat(300) + "Ocean   currents" + " 🌌 distant".repeat(50)
+        val body = listOf(
+            ArticleBlock("h2", listOf(ArticleSpan("Water"))),
+            ArticleBlock("pre", listOf(ArticleSpan(text))),
+            ArticleBlock("p", listOf(ArticleSpan(text))),
+        )
+        val hit = matchingPassages(body, "ocean currents").rows.single()
+        assertEquals(2, hit.index)
+        assertEquals("Water", hit.section)
+        assertEquals("Ocean currents", hit.phrase)
+        assertContains(hit.text, hit.phrase)
+        assertEquals(hit.text, hit.text.encodeToByteArray().decodeToString())
+        assertTrue(hit.text.startsWith("…") && hit.text.endsWith("…"))
+        val many = matchingPassages(List(60) { body.last() }, "Ocean")
+        assertTrue(many.limited)
+        assertEquals(50, many.rows.size)
+        assertTrue(matchingPassages(body, "forest").rows.isEmpty())
     }
 
     @Test fun duplicateAndNonProseBlocksAreExcluded()  = kotlinx.coroutines.runBlocking<Unit> {

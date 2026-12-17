@@ -7,14 +7,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-internal data class Passage(val index: Int, val section: String, val text: String) {
+internal data class Passage(val index: Int, val section: String, val text: String, val match: String = "") {
     val phrase: String
         get() {
+            if (match.isNotEmpty()) return match
             if (text.length <= 64) return text
             val boundary = text.lastIndexOf(' ', startIndex = 64)
             return text.take(if (boundary >= 40) boundary else 64).trimEnd { it.isHighSurrogate() }
@@ -81,6 +85,65 @@ internal suspend fun keyPassages(blocks: List<ArticleBlock>): List<Passage> {
     return selected.map { it.passage }.sortedBy { it.index }
 }
 
+internal data class PassageResults(val rows: List<Passage>, val limited: Boolean = false)
+
+// Keep the original block index even when the excerpt starts far into a paragraph.
+internal suspend fun matchingPassages(blocks: List<ArticleBlock>, phrase: String): PassageResults {
+    val term = phrase.trim().replace(spaces, " ")
+    require(term.length in 1..100)
+    val rows = mutableListOf<Passage>()
+    var section = ""
+    var remaining = 600_000
+    for ((index, block) in blocks.withIndex()) {
+        currentCoroutineContext().ensureActive()
+        if (block.tag.length == 2 && block.tag.first() == 'h' && block.tag.last() in '1'..'6') {
+            section = block.text.trim().take(160)
+            continue
+        }
+        if (block.tag != "p" && block.tag != "blockquote") continue
+        if (remaining <= 0 || rows.size == 50) return PassageResults(rows, true)
+        val raw = block.text
+        val text = raw.take(remaining).replace(spaces, " ").trim()
+        remaining -= raw.length
+        val at = text.indexOf(term, ignoreCase = true)
+        if (at >= 0) {
+            var start = (at - 90).coerceAtLeast(0)
+            if (start > 0) {
+                val boundary = text.indexOf(' ', start)
+                if (boundary in start until at) start = boundary + 1
+                else if (text[start].isLowSurrogate()) start--
+            }
+            val after = at + term.length
+            var end = (after + 130).coerceAtMost(text.length)
+            if (end < text.length) {
+                val boundary = text.lastIndexOf(' ', end)
+                if (boundary > after) end = boundary
+                else if (text[end].isLowSurrogate()) end--
+            }
+            val excerpt = (if (start > 0) "…" else "") +
+                text.substring(start, end).trimEnd { it.isHighSurrogate() } +
+                (if (end < text.length || remaining < 0) "…" else "")
+            rows.add(Passage(index, section, excerpt, text.substring(at, after)))
+        }
+        if (remaining < 0) return PassageResults(rows, true)
+    }
+    return PassageResults(rows)
+}
+
+@Composable
+private fun Passage.highlighted(): AnnotatedString {
+    if (match.isEmpty()) return AnnotatedString(text)
+    val colors = MaterialTheme.colorScheme
+    return buildAnnotatedString {
+        append(text)
+        var at = text.indexOf(match, ignoreCase = true)
+        while (at >= 0) {
+            addStyle(SpanStyle(background = colors.primary, color = colors.onPrimary), at, at + match.length)
+            at = text.indexOf(match, at + match.length, ignoreCase = true)
+        }
+    }
+}
+
 @Composable
 internal fun PassageDialog(
     load: suspend () -> List<ArticleBlock>,
@@ -88,25 +151,63 @@ internal fun PassageDialog(
     open: (Passage) -> Unit,
 ) {
     val notes = LocalPassageNotes.current
-    val passages by produceState<List<Passage>?>(null) {
+    var filtering by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val term = if (filtering && query.length <= 100) query.trim() else ""
+    val blocks by produceState<List<ArticleBlock>?>(null) {
         value = try {
-            withContext(Dispatchers.Default) { keyPassages(load()) }
+            withContext(Dispatchers.Default) { load() }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             emptyList()
         }
     }
+    val body = blocks
+    var results by remember(body, term) { mutableStateOf<PassageResults?>(null) }
+    LaunchedEffect(body, term) {
+        if (body == null) return@LaunchedEffect
+        if (term.isNotEmpty()) delay(130)
+        results = withContext(Dispatchers.Default) {
+            if (term.isEmpty()) PassageResults(keyPassages(body)) else matchingPassages(body, term)
+        }
+    }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("Key passages") },
+        title = {
+            if (filtering) OutlinedTextField(
+                value = query,
+                onValueChange = { query = it.take(101) },
+                isError = query.length > 100,
+                label = { Text("Find a phrase") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            ) else Text("Key passages")
+        },
+        dismissButton = {
+            TextButton({ filtering = !filtering }) {
+                Text(if (filtering) "Key passages" else "Find passages")
+            }
+        },
         text = {
-            val rows = passages
+            val rows = results?.rows
             when {
+                filtering && query.length > 100 -> Text("Use a phrase of up to 100 characters.")
+                filtering && term.isEmpty() -> Text("Enter words in order to find and quote matching paragraphs offline.")
                 rows == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                rows.isEmpty() && term.isNotEmpty() -> Text(
+                    if (results?.limited == true) "No matches in the first 600,000 characters. Try Find in page."
+                    else "No matching paragraphs. Try a shorter phrase."
+                )
                 rows.isEmpty() -> Text("No passages available. Try Find in page.")
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { Text("Selected offline in reading order. Choose a passage to see it in context.",
+                    item { Text(
+                        when {
+                            term.isEmpty() -> "Selected offline in reading order. Choose a passage to see it in context."
+                            results?.limited == true -> "Showing the first ${rows.size} matching paragraphs from a limited scan."
+                            rows.size == 1 -> "1 matching paragraph"
+                            else -> "${rows.size} matching paragraphs"
+                        },
                         style = MaterialTheme.typography.bodySmall) }
                     itemsIndexed(rows) { i, row ->
                         Surface(onClick = { open(row) }, shape = MaterialTheme.shapes.medium,
@@ -116,7 +217,7 @@ internal fun PassageDialog(
                                 Text(row.section.ifBlank { "Passage ${i + 1}" },
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold)
-                                Text(row.text, style = MaterialTheme.typography.bodyLarge)
+                                Text(row.highlighted(), style = MaterialTheme.typography.bodyLarge)
                                 if (notes != null) {
                                     val draft = notes.draft(row.text)
                                     if (draft == null)
