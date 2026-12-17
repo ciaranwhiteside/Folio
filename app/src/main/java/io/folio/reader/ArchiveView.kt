@@ -751,7 +751,7 @@ internal fun ArchiveView(
                 }
             }
             if (toc) {
-                var filter by remember { mutableStateOf("") }
+                var filter by androidx.compose.runtime.saveable.rememberSaveable(path) { mutableStateOf("") }
                 val headings by
                     produceState<List<SectionHeading>?>(null, path) {
                         value =
@@ -787,7 +787,18 @@ internal fun ArchiveView(
                                     filter,
                                     { filter = it },
                                     singleLine = true,
-                                    placeholder = { Text("Find a section") },
+                                    label = { Text("Find a section") },
+                                    textStyle = MaterialTheme.typography.bodyLarge,
+                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                        imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                                    ),
+                                    trailingIcon = if (filter.isEmpty()) null else {
+                                        {
+                                            IconButton({ filter = "" }) {
+                                                Icon(Icons.Outlined.Close, "Clear section search")
+                                            }
+                                        }
+                                    },
                                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                                     shape = RoundedCornerShape(18.dp),
                                 )
@@ -795,7 +806,7 @@ internal fun ArchiveView(
                     },
                     text = {
                         LazyColumn(state = outlineState) {
-                            item {
+                            if (filter.isBlank()) item {
                                 TextButton({
                                     web?.scrollTo(0, 0)
                                     toc = false
@@ -811,8 +822,18 @@ internal fun ArchiveView(
                                         "No section links in this article. Use Find to jump to a phrase."
                                     )
                                 }
-                            if (filter.isNotBlank() && filtered != null && sections.isEmpty())
-                                item { Text("No matching sections") }
+                            if (filter.isNotBlank() && filtered != null) item {
+                                Text(
+                                    when (sections.size) {
+                                        0 -> "No matching sections"
+                                        1 -> "1 matching section"
+                                        else -> "${sections.size} matching sections"
+                                    },
+                                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
                             items(sections) { index ->
                                 val (title, level, anchor) = rows[index]
                                 val major = level <= 2

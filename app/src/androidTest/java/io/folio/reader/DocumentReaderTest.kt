@@ -111,6 +111,55 @@ class DocumentReaderTest {
     }
 
     @Test
+    fun nestedSectionNavigation() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("sections") == "yes")
+        val (page, headings) = LocalZim(File(context.filesDir, "archives/paper61.zim")).use { zim ->
+            val article = zim.search("Climate change").first()
+            article.copy(book = "paper61") to articleHeadings(zim.resource(article.path).second.decodeToString())
+        }
+        val parents = headings.sectionParents()
+        val target = headings.indices.first { i ->
+            val h = headings[i]
+            i >= 6 && h.level >= 3 && h.anchor.isNotBlank() && parents[i].isNotBlank() &&
+                h.title.length in 8..38 && headings.count { it.title == h.title } == 1
+        }
+        val heading = headings[target]
+        val parent = parents[target]
+        val query = heading.title.substringBefore(" ") + " " + parent.substringAfterLast(" › ").substringAfterLast(" ")
+        println("Searching ${headings.size} sections for $query")
+        open(page)
+        see("Contents").click()
+        see("Top of page").click()
+        device.waitForIdle()
+        Assert.assertFalse(device.hasObject(By.text(heading.title)))
+        see("Contents").click()
+        val field = By.clazz("android.widget.EditText")
+        requireNotNull(device.wait(Until.findObject(field), 10000)).click()
+        device.waitForIdle()
+        requireNotNull(device.findObject(field)).text = "zxnomatch"
+        see("No matching sections")
+        press("Clear section search")
+        see("Key passages")
+        requireNotNull(device.findObject(field)).text = query
+        try {
+            see("1 matching section")
+            see(parent)
+            shot("nested-results")
+            requireNotNull(device.wait(Until.findObject(By.text(heading.title)), 5000)).click()
+            Assert.assertTrue(device.wait(Until.gone(By.desc("Clear section search")), 5000))
+            val web = requireNotNull(device.wait(Until.findObject(By.clazz("android.webkit.WebView")), 5000))
+            val hit = requireNotNull(device.wait(Until.findObject(By.text(heading.title)), 5000)) {
+                "Missing heading ${heading.title}"
+            }
+            val bounds = web.visibleBounds
+            Assert.assertTrue("Expected heading near top of article, got ${hit.visibleBounds} in $bounds",
+                hit.visibleBounds.centerY() in bounds.top..(bounds.top + bounds.height() / 3))
+        } finally {
+            shot("nested-destination")
+        }
+    }
+
+    @Test
     fun keyPassageNavigation() {
         Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("passages") == "yes")
         val (page, selections) = LocalZim(File(context.filesDir, "archives/paper61.zim")).use { zim ->
