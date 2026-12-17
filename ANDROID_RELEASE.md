@@ -13,6 +13,22 @@ if ($LASTEXITCODE) { throw 'ARM64 build failed' }
 ./tools/package-android.ps1 -Phase arm64
 ```
 
+## Android local article indexing
+
+On a fresh disposable emulator with both debug APKs installed, run `node tools/make-index-fixture.cjs` against the pinned climate archive in build/climate.zim. The generated test copy hides the embedded full-text key and recomputes the trailer. It shares the original archive UUID. Keep it out of personal libraries.
+
+```powershell
+adb -s $Serial push build/noindex91.zim /data/local/tmp/noindex91.zim
+adb -s $Serial shell run-as io.folio.reader mkdir -p files/archives
+adb -s $Serial shell run-as io.folio.reader cp /data/local/tmp/noindex91.zim files/archives/noindex91.zim
+foreach ($phase in 'pause','resume','remove') {
+    adb -s $Serial shell am force-stop io.folio.reader
+    $result = adb -s $Serial shell am instrument -w -e indexPhase $phase -e class io.folio.reader.ArticleIndexTest io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+    $result
+    if ($result -notcontains 'OK (1 test)') { throw "Failed $phase" }
+}
+```
+
 ## Preview upgrade
 
 On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.26 to 0.27 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first.

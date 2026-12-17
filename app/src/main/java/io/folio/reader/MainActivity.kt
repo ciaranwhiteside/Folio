@@ -457,7 +457,7 @@ class Library(private val app: Application, private val directory: String = "arc
                     .associate { it.nameWithoutExtension to it.length() }
             val copies = files.bytesByExtension("zim")
             val pending = File(app.filesDir, "transfers").bytesByExtension("part").values.sum()
-            StorageSnapshot(transfers.available(), copies, pending)
+            StorageSnapshot(transfers.available(), copies, pending, articleIndex.bytes())
         }
 
     private fun file(id: String) = File(files, "$id.zim")
@@ -517,6 +517,7 @@ class Library(private val app: Application, private val directory: String = "arc
             notice.value = "Could not remove archive"
             return false
         }
+        if (articleIndex.exists(book) || articleIndex.states.value.containsKey(book.id)) articleIndex.remove(book)
         metadata.edit { remove(book.id) }
         opened.remove(book.id)
         prepared.clear()
@@ -609,6 +610,31 @@ class Library(private val app: Application, private val directory: String = "arc
 
     // Xapian index handles must not serve simultaneous searches. Bound lock state
     // independently of shelf size and allow cancellation before entering JNI.
+    internal val articleIndex = ArticleIndex(File(app.noBackupFilesDir, "$directory-indexes")) { book ->
+        if (book.id.startsWith("link-")) linked.open(book.id) else LocalZim(file(book.id))
+    }
+
+    override fun searchUpdates(book: Book) = articleIndex.updates(book)
+
+    @Composable
+    override fun CollectionTools(book: Book) {
+        if (book.pages.isEmpty() && !book.id.startsWith("link-doc-")) SearchCoverage(book)
+    }
+
+    @Composable
+    override fun SearchCoverage(book: Book) {
+        ArticleIndexPanel(articleIndex, book) {
+            native
+            fun checkIndex(handle: Archive) = try {
+                handle.hasFulltextIndex()
+            } finally {
+                handle.dispose()
+            }
+            if (book.id.startsWith("link-")) linked.open(book.id).use { checkIndex(Archive(it.descriptor)) }
+            else checkIndex(Archive(file(book.id).path))
+        }
+    }
+
     private val indexLocks = Array(64) { Mutex() }
     private val documentGate = Mutex()
     private val searchIO = Dispatchers.IO.limitedParallelism(3)
@@ -741,6 +767,7 @@ class Library(private val app: Application, private val directory: String = "arc
                     } else null
                 }
                 .getOrNull()
+        var embedded = false
         return archiveResults(
             exact,
             early,
@@ -769,8 +796,14 @@ class Library(private val app: Application, private val directory: String = "arc
                     finder.dispose()
                 }
             },
-            hasBody = { a.hasFulltextIndex() },
-            body = { fullText(a, book.id, query, expanded, context) },
+            hasBody = {
+                embedded = a.hasFulltextIndex()
+                embedded || articleIndex.exists(book)
+            },
+            body = {
+                if (embedded) fullText(a, book.id, query, expanded, context)
+                else articleIndex.search(book, query, if (expanded) LIBRARY_LIMIT + 1 else 20)
+            },
         )
     }
 
