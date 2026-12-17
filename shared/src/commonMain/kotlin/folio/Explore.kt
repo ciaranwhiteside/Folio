@@ -172,8 +172,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var start by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
     var next by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
-    var books by remember(term, lang, browse, offline) { mutableStateOf(emptyList<Listing>()) }
-    var loading by remember(term, lang, browse, offline) { mutableStateOf(true) }
+    var books by remember(term, lang, browse, offline, source) { mutableStateOf(emptyList<Listing>()) }
+    var loading by remember(term, lang, browse, offline, source) { mutableStateOf(true) }
     var cached by remember(term, lang, browse, offline) { mutableStateOf(false) }
     var repeated by remember(term, lang, browse, offline) { mutableStateOf(false) }
     var more by remember(term, lang, browse, offline) { mutableStateOf(false) }
@@ -212,7 +212,16 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             val batch = platform.catalog(catalogTerm(term), lang, start)
             ensureActive()
             val old = if (start == 0) emptyList() else books
-            books = (old + batch).distinctBy { it.url }
+            books = if (old.size + batch.size <= 120) (old + batch).distinctBy { it.url }
+            else withContext(Dispatchers.Default) {
+                val seen = HashSet<String>(old.size + batch.size)
+                buildList(old.size + batch.size) {
+                    for (part in listOf(old, batch)) part.forEachIndexed { i, item ->
+                        if (i % 256 == 0) ensureActive()
+                        if (seen.add(item.url)) add(item)
+                    }
+                }
+            }
             next = start + 30
             more = batch.hasNextCatalogPage
             repeated = more && batch.isNotEmpty() && books.size == old.size
@@ -270,14 +279,17 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val snapshot = books
     val onlyUpdates = updatesOnly
     val sort = order
-    val entries = catalogWork(snapshot.size, snapshot, installed) { check ->
-        CatalogEntries(snapshot, installed, check)
+    // Publish the first selection with its index in a single result. Later filter
+    // changes reuse the index without waiting for an intermediate composition.
+    var cachedEntries by remember(snapshot, installed) { mutableStateOf<CatalogEntries?>(null) }
+    val previous = cachedEntries
+    val result = catalogWork(snapshot.size, snapshot, installed, filters, sort, onlyUpdates) { check ->
+        val index = previous ?: CatalogEntries(snapshot, installed, check)
+        index to index.select(filters, sort, onlyUpdates, check)
     }
-    val selection = entries?.let { index ->
-        catalogWork(snapshot.size, index, filters, sort, onlyUpdates) { check ->
-            index.select(filters, sort, onlyUpdates, check)
-        }
-    }
+    val entries = result?.first ?: previous
+    if (previous == null && entries != null) SideEffect { cachedEntries = entries }
+    val selection = result?.second
     val filtering = selection == null
     val groups = selection?.groups.orEmpty()
     val alternatives = selection?.alternatives.orEmpty()

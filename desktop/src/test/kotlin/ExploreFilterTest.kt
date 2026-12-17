@@ -23,11 +23,13 @@ class ExploreFilterTest {
             override fun read(key: String) = if (key == "offline-catalog") "yes" else null
             override suspend fun catalog(query: String, language: String, start: Int) = error("Unexpected network")
         }
-        val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f)) {
+        val dispatcher = FrameDispatcher()
+        val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f),
+            coroutineContext = dispatcher) {
             Folio(platform, initial = Destination(tab = 1))
         }
         try {
-            with(ReaderControls(scene)) {
+            with(ReaderControls(scene, dispatcher::drain)) {
                 await("6000 editions loaded")
                 click("All sources")
                 await("2000")
@@ -52,6 +54,10 @@ class ExploreFilterTest {
 
     @Test fun recoverWithTwoFilterChanges() = largeCatalog(true)
 
+    @Test fun repeatedColdCatalogLoads() {
+        repeat(60) { largeCatalog(it % 2 == 0) }
+    }
+
     private fun largeCatalog(noMedia: Boolean) {
         val platform = object : Platform by Desktop {
             override val archives = MutableStateFlow(emptyList<Book>())
@@ -64,11 +70,13 @@ class ExploreFilterTest {
                 Listing("Article $it", "url$it", 123, "", pictures = !noMedia && it % 2 == 0, indexed = !noMedia && it % 3 == 0)
             }
         }
-        val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f)) {
+        val dispatcher = FrameDispatcher()
+        val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f),
+            coroutineContext = dispatcher) {
             Folio(platform, initial = Destination(tab = 1))
         }
         try {
-            with(ReaderControls(scene)) {
+            with(ReaderControls(scene, dispatcher::drain)) {
                 await("6000 editions loaded")
                 click("With images")
                 click("Full-text index")
@@ -129,11 +137,13 @@ class ExploreFilterTest {
                 }
             }
         }
-        val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f)) {
+        val dispatcher = FrameDispatcher()
+        val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f),
+            coroutineContext = dispatcher) {
             Folio(platform, initial = Destination(tab = 1))
         }
         try {
-            with(ReaderControls(scene)) {
+            with(ReaderControls(scene, dispatcher::drain)) {
                 await("29 editions loaded")
                 // Move onto the control before clicking, as a desktop mouse does.
                 val center = await("With images").boundsInRoot.center
@@ -194,11 +204,13 @@ class ExploreFilterTest {
                 item.copy(url = "three", indexed = null), item.copy(url = "four", pictures = false),
             )
         }
-        val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f)) {
+        val dispatcher = FrameDispatcher()
+        val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f),
+            coroutineContext = dispatcher) {
             Folio(platform, initial = Destination(tab = 1))
         }
         try {
-            with(ReaderControls(scene)) {
+            with(ReaderControls(scene, dispatcher::drain)) {
                 await("4 editions loaded")
                 fun settle() {
                     repeat(28) {

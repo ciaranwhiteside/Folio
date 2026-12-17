@@ -44,12 +44,7 @@ class DesktopTextTest {
         val phrase = "Future global temperatures"
         val request = article.copy(matchText = "… $phrase …").openSearchResult(phrase)
         // Serialize the asynchronous article load and initial scroll with frame rendering.
-        val events = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
-        val dispatcher = object : kotlinx.coroutines.CoroutineDispatcher() {
-            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
-                events.add(block)
-            }
-        }
+        val dispatcher = FrameDispatcher()
         val scene = ImageComposeScene(width = 900, height = 720, density = Density(1f),
             coroutineContext = dispatcher) {
             MaterialTheme {
@@ -59,7 +54,7 @@ class DesktopTextTest {
             }
         }
         try {
-            with(ReaderControls(scene) { while (true) (events.poll() ?: break).run() }) {
+            with(ReaderControls(scene, dispatcher::drain)) {
                 await("Clear highlights")
                 await(phrase, heading = true)
                 click("Clear highlights")
