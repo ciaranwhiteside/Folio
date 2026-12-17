@@ -7,6 +7,33 @@ import java.nio.file.StandardOpenOption.*
 import kotlin.test.*
 
 class LargeArchiveTest {
+    @Test fun countTitleReads() {
+        val file = File("../build/top.zim")
+        org.junit.Assume.assumeTrue("Missing $file", file.isFile)
+        val input = object : java.io.FileInputStream(file) {
+            var reads = 0
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                reads++
+                return super.read(bytes, offset, length)
+            }
+        }
+        LocalZim(input).use { zim ->
+            // Ordered path hashes from the uncached search on the pinned Wikipedia fixture.
+            val expected = mapOf("new york city" to 81550945, "isle of man" to 1863840821,
+                "history of the world" to 117365019, "zzzzz absent phrase" to 1)
+            var total = 0
+            for ((query, hash) in expected) {
+                input.reads = 0
+                val hits = zim.search(query)
+                println("Lookup $query reads=${input.reads} hits=${hits.map { it.path }.hashCode()}")
+                assertEquals(hash, hits.map { it.path }.hashCode(), query)
+                total += input.reads
+            }
+            // Allow implementation variance while staying below the 1,199-call baseline.
+            assertTrue(total in 1..800, "Expected shared probes, got $total file reads")
+        }
+    }
+
     @Test fun seekBeyondFourGiB() = verifySingleArticle("text/html", 5L shl 30)
 
     @Test fun xhtmlArticle() = verifySingleArticle("application/xhtml+xml; charset=UTF-8", 256L)

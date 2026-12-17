@@ -79,8 +79,7 @@ class LocalZim(
     private val count
         get() = header.getInt(24)
 
-    val id
-        get() = "zim-" + (8..23).joinToString("") { "%02x".format(header.get(it)) }
+    val id by lazy { "zim-" + (8..23).joinToString("") { "%02x".format(header.get(it)) } }
 
     private data class Entry(
         val mime: Int,
@@ -114,12 +113,17 @@ class LocalZim(
         error("Circular redirect")
     }
 
-    private fun lower(key: String): Int {
+    private fun lower(key: String, probes: MutableMap<Int, Entry>? = null): Int {
         var lo = 0
         var hi = count
         while (lo < hi) {
             val mid = lo + (hi - lo) / 2
-            if (entry(mid).key < key) lo = mid + 1 else hi = mid
+            val row = probes?.get(mid) ?: entry(mid).also {
+                // Bound transient memory even for malformed archives with very long titles.
+                if (probes != null && probes.size < 256 && it.key.length + it.title.length <= 1024)
+                    probes[mid] = it
+            }
+            if (row.key < key) lo = mid + 1 else hi = mid
         }
         return lo
     }
@@ -327,13 +331,15 @@ class LocalZim(
             }.joinToString(" "))
         }
         val result = linkedMapOf<String, Page>()
+        // Case and spacing variants share binary search paths. Cache only probes for this query.
+        val probes = HashMap<Int, Entry>()
         for (prefix in keys) {
             checkActive()
             val key = "C$prefix"
-            val start = lower(key)
+            val start = lower(key, probes)
             for (i in start until start + minOf(count - start, maxOf(50, limit * 2))) {
                 if ((i - start) % 32 == 0) checkActive()
-                val e = entry(i)
+                val e = probes[i] ?: entry(i)
                 if (!e.key.startsWith(key)) break
                 if (e.mime == 65535 || e.isArticle())
                     result[e.key] = Page(id, e.key.drop(1), e.title)
