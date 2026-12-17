@@ -1,5 +1,17 @@
 # Folio Android release checks
 
+## Concurrent legacy reads
+
+On a disposable emulator with both debug APKs installed, use the pinned OpenZIM fixture. Set `$Serial` to the test emulator. Check for the log message confirming 24 XZ and 24 image reads. The test skips if the fixture is missing.
+
+```powershell
+./tools/fetch-legacy-fixtures.ps1 -Fetch
+adb -s $Serial push build/legacy-small.zim /data/local/tmp/legacy-small.zim
+adb -s $Serial shell "cat /data/local/tmp/legacy-small.zim | run-as io.folio.reader tee cache/legacy-small.zim >/dev/null"
+adb -s $Serial shell am instrument -w -e class io.folio.reader.LegacyImageTest io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+adb -s $Serial logcat -d -s LegacyImageTest:I
+```
+
 ## Stage the Android previews
 
 With JDK 21, Android build tools 37.0.0 and the preceding universal preview present, run from the repository root in PowerShell. Leave production signing credentials unset. Each phase verifies the application ID, version, expected native architectures, signing continuity, ZIP alignment and native alignment. The first phase creates a new version directory. The second writes SHA-256 checksums for the two APKs and bundle.

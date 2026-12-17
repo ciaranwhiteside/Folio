@@ -6,7 +6,12 @@ import java.io.*
 import java.nio.ByteBuffer
 import java.nio.ByteOrder.LITTLE_ENDIAN
 import java.nio.channels.Channels
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import org.jsoup.Jsoup
+
+// Each WebView request owns a separate archive cursor. Share the XZ memory budget.
+private val xzSlot = Semaphore(1, true)
 
 private val smallWords = setOf("a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to", "with")
 
@@ -167,6 +172,19 @@ class LocalZim(
         seek(offset)
         val kind = input.readUnsignedByte()
         val width = if (kind and 16 == 0) 4 else 8
+        if (kind and 15 != 4) return decodeBlob(e, kind, width, out, limit, check)
+        while (!xzSlot.tryAcquire(50, TimeUnit.MILLISECONDS)) check()
+        try {
+            check()
+            return decodeBlob(e, kind, width, out, limit, check)
+        } finally {
+            xzSlot.release()
+        }
+    }
+
+    private fun decodeBlob(
+        e: Entry, kind: Int, width: Int, out: OutputStream?, limit: Long, check: () -> Unit,
+    ): ByteArray {
         val raw = Channels.newInputStream(channel)
         val stream =
             when (kind and 15) {
@@ -198,7 +216,8 @@ class LocalZim(
             fun advance(delta: Long) {
                 var left = delta
                 while (left > 0) {
-                    val n = data.skip(left)
+                    check()
+                    val n = data.skip(minOf(left, 262144L))
                     if (n <= 0) {
                         if (data.read() == -1) throw EOFException()
                         left--
