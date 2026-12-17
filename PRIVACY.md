@@ -1,6 +1,6 @@
 # Folio for Android · privacy draft
 
-This draft covers version 0.24, including the offline catalog. The publisher must supply a public contact, effective date and hosting location before release.
+This draft covers version 0.25, including the offline catalog. The publisher must supply a public contact, effective date and hosting location before release.
 
 ## Removing a collection
 
@@ -10,7 +10,7 @@ By default Folio keeps saved page titles, collection names, page identifiers and
 
 Folio JSON backups include saved page titles, archive identifiers, article paths, notes and available collection names. The backup is unencrypted. Imported bookmarks can remain on this device even without their source collections.
 
-When you select Export Markdown in Saved, the file contains the matching page titles, collection names and notes, including tags. The file is unencrypted. The destination you choose may sync it to a cloud provider. Deleting notes in Folio leaves exported copies intact.
+In Saved, Export lets you choose Notebook (Markdown) or References (RIS). Markdown includes the matching page titles, collection names and notes, including tags. RIS includes page titles and collection names only. The file is unencrypted. The destination you choose may sync it to a cloud provider. Deleting notes in Folio leaves exported copies intact.
 
 ## Offline catalog
 
@@ -48,7 +48,7 @@ The home screen can display a photograph and approximate progress for an article
 
 ## Files and downloads
 
-Standalone PDFs and EPUBs are linked to the file you select. While reading documents or playing compressed media, Folio may create a temporary copy in private cache storage. Selecting multiple files links them in place after confirmation. Open in place keeps permission to read a file you choose through Android’s file picker. A provider such as a cloud drive may use its own network service to open that file. Copy into Folio stores a separate copy. Removing a collection leaves the original file intact. Clearing app storage deletes local app data, including private copies and notes.
+Standalone PDFs and EPUBs are linked to the file you select. While searching or reading documents or playing compressed media, Folio may create a temporary copy in private cache storage. Selecting multiple files links them in place after confirmation. Open in place keeps permission to read a file you choose through Android’s file picker. A provider such as a cloud drive may use its own network service to open that file. Copy into Folio stores a separate copy. Removing a collection leaves the original file intact. Clearing app storage deletes local app data, including private copies and notes.
 
 Explore contacts the Kiwix catalog over HTTPS. Folio caches the first page of each browsed topic and language locally for offline viewing. It excludes typed catalog searches from this cache. The request may include your catalog search, language filter and result page. A download contacts the selected server and may follow redirects to a mirror. These services receive ordinary connection information including your IP address, the requested resource and any byte ranges needed to resume. Their logging and retention are controlled by their operators. Folio does not attach your reading history, notes or bookmarks to catalog requests.
 

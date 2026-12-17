@@ -74,6 +74,6 @@ dependencies {
     implementation("org.jetbrains.compose.foundation:foundation:1.13.0")
     implementation("org.jetbrains.compose.material:material:1.13.0")
 }
-compose.desktop { application { mainClass = "MainKt"; nativeDistributions { packageName = "Folio"; packageVersion = "1.0.24"; modules("java.prefs","jdk.unsupported","jdk.crypto.ec","java.logging","java.xml","java.management","java.sql","java.net.http","jdk.zipfs","java.naming","java.instrument") } } }
+compose.desktop { application { mainClass = "MainKt"; nativeDistributions { packageName = "Folio"; packageVersion = "1.0.25"; modules("java.prefs","jdk.unsupported","jdk.crypto.ec","java.logging","java.xml","java.management","java.sql","java.net.http","jdk.zipfs","java.naming","java.instrument") } } }
 
 

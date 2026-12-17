@@ -2,8 +2,8 @@
 param(
     [Parameter(Mandatory)][string]$Serial,
     [Parameter(Mandatory)][ValidateSet('seed','verify')][string]$Phase,
-    [ValidateRange(1,2100000000)][int]$FromCode = 20,
-    [ValidateRange(1,2100000000)][int]$ToCode = 21
+    [ValidateRange(1,2100000000)][int]$FromCode = 24,
+    [ValidateRange(1,2100000000)][int]$ToCode = 25
 )
 $ErrorActionPreference = 'Stop'
 if ($Serial -notmatch '^emulator-\d+$' -or
@@ -77,8 +77,15 @@ if ($Phase -eq 'verify') {
         Find-FolioControl 'Meteor showers'
         Find-FolioControl 'Perseids at dawn #upgrade'
     }
-    Find-FolioControl 'Export Markdown' -Tap
-    Find-FolioControl 'Export to Markdown'
+    if ($ToCode -ge 25) {
+        Find-FolioControl 'Export' -Tap
+        Find-FolioControl 'Notebook (Markdown)'
+        Find-FolioControl 'References (RIS)' -Tap
+        Find-FolioControl 'Choose file'
+    } else {
+        Find-FolioControl 'Export Markdown' -Tap
+        Find-FolioControl 'Export to Markdown'
+    }
     Find-FolioControl 'Cancel' -Tap
     Find-FolioControl 'Meteor showers' -Tap
     Find-FolioControl 'Article note' -Tap

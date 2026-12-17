@@ -1,5 +1,9 @@
 # Folio Android release checks
 
+## Preview upgrade
+
+On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.24 to 0.25 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first.
+
 ## Interrupted reader cache recovery
 
 Use a fresh disposable emulator with the debug app and instrumentation APKs. Run io.folio.reader.CacheRestartTest with `-e cachePhase seed`, force-stop io.folio.reader and rerun with `-e cachePhase verify`. Seed leaves three 1 MiB simulated partial copies, an unrelated file and a symlink. Verify checks that startup removes only the copies before cleaning the two test controls. Run the linked PDF and EPUB reader tests afterward.
@@ -63,7 +67,7 @@ Check that both phases report one passing test. If the live catalog changes, ver
 
 ## Artifacts
 
-The universal APK in Previews/Android-0.24 is optimized and signed for testing. Folio-unsigned.aab is for the release pipeline. Windows is packaged separately as Previews/Folio-Windows-0.24-x64.zip. See [0.24 checks](FOLIO_024.md).
+The universal APK in Previews/Android-0.25 is optimized and signed for testing. Folio-unsigned.aab is for the release pipeline. Windows is packaged separately as Previews/Folio-Windows-0.25-x64.zip. See [0.25 checks](FOLIO_025.md).
 
 To build from a clean checkout, use a full JDK 21, Android SDK 37.1 and the checked-in wrapper. The Gradle tasks below run on Windows.
 
