@@ -141,10 +141,18 @@ $inventory = @(foreach ($jar in Get-ChildItem -LiteralPath "$imageRoot/$jars" -F
         }
         if (!$row -and $IsMacOS) {
             $artifact = $jar.Name -replace '-[a-f0-9]{16,32}\.jar$','.jar'
-            $candidate = @($resolved.Values | Where-Object Artifact -ceq $artifact)
-            if ($candidate.Count -ne 1) { throw "Ambiguous original for $artifact" }
-            $row = $candidate[0]
-            Confirm-FolioMacJar $zip $originalPaths[$row.SHA256] $row.SHA256
+            # AndroidX and JetBrains both ship runtime-desktop at the same version.
+            # Only a unique content match identifies a component.
+            $verified = @()
+            $errorsFound = @()
+            foreach ($candidate in $resolved.Values | Where-Object Artifact -ceq $artifact) {
+                try {
+                    Confirm-FolioMacJar $zip $originalPaths[$candidate.SHA256] $candidate.SHA256
+                    $verified += $candidate
+                } catch { $errorsFound += $_.Exception.Message }
+            }
+            if ($verified.Count -ne 1) { throw "Expected one content match for $artifact. $errorsFound" }
+            $row = $verified[0]
         }
         if (!$row) { throw "Unrecognized JAR $($jar.Name). Rebuild :desktop:createDistributable." }
         $origin = $row.SHA256
