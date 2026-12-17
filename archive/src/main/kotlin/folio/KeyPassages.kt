@@ -13,7 +13,12 @@ import kotlin.math.ln
 import kotlin.math.sqrt
 
 internal data class Passage(val index: Int, val section: String, val text: String) {
-    val phrase: String get() = text.take(64).trimEnd { it.isHighSurrogate() || it.isWhitespace() }
+    val phrase: String
+        get() {
+            if (text.length <= 64) return text
+            val boundary = text.lastIndexOf(' ', startIndex = 64)
+            return text.take(if (boundary >= 40) boundary else 64).trimEnd { it.isHighSurrogate() }
+        }
 }
 
 private val spaces = Regex("\\s+")

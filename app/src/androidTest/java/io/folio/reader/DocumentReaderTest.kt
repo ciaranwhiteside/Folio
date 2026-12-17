@@ -40,6 +40,50 @@ class DocumentReaderTest {
     }
 
     @Test
+    fun keyPassageNavigation() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("passages") == "yes")
+        val (page, selections) = LocalZim(File(context.filesDir, "archives/paper61.zim")).use { zim ->
+            val article = zim.search("Climate change").first()
+            val blocks = readingBlocks(article.path, zim.resource(article.path).second)
+            article.copy(book = "paper61") to runBlocking { keyPassages(blocks) }
+        }
+        Assert.assertEquals(5, selections.size)
+        open(page)
+        for ((n, selection) in selections.withIndex()) {
+            see("Contents").click()
+            see("Key passages").click()
+            see("Selected offline")
+            device.waitForIdle()
+            if (n == 0) shot("passages")
+            val label = By.text(selection.text)
+            for (step in 1..10) {
+                val item = device.findObject(label)
+                if (item != null && item.visibleBounds.centerY() < device.displayHeight * 3 / 4 &&
+                    item.visibleBounds.height() > 100) break
+                val x = device.displayWidth / 2
+                device.swipe(x, device.displayHeight * 3 / 5, x, device.displayHeight * 2 / 5, 60)
+                device.waitForIdle()
+            }
+            // Wait for fling and lazy row placement before using the current bounds.
+            for (attempt in 1..4) {
+                device.waitForIdle()
+                val box = requireNotNull(device.findObject(label)) { "Missing excerpt $n" }.visibleBounds
+                device.click(box.centerX(), box.centerY().coerceAtMost(device.displayHeight * 3 / 4))
+                if (device.wait(Until.gone(By.text("Key passages")), 900)) break
+            }
+            try {
+                Assert.assertTrue("Missing passage query $n", device.wait(
+                    Until.hasObject(By.clazz("android.widget.EditText").text(selection.phrase)), 5000))
+                Assert.assertTrue("No unique match for passage $n",
+                    device.wait(Until.hasObject(By.text("1/1")), 5000))
+            } finally {
+                shot("passage-$n")
+            }
+            press("Close find")
+        }
+    }
+
+    @Test
     fun mapTools() {
         Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("maps") == "yes")
         open(Page("map18", "", "Bhutan"))
