@@ -34,11 +34,46 @@ fun highlight(value: String, query: String) = buildAnnotatedString {
 }
 
 @Composable
+fun SearchRecovery(books: List<Book>, result: Batch, select: (Book) -> Unit, retry: () -> Unit) {
+    val failed = remember(books, result.incomplete) { books.filter { it.id in result.incomplete } }
+    var reviewing by remember(failed) { mutableStateOf(false) }
+    if (reviewing) {
+        SourcePicker(failed, null, result, { reviewing = false }, review = true) { id ->
+            reviewing = false
+            failed.firstOrNull { it.id == id }?.let(select)
+        }
+    }
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text("Search incomplete", style = MaterialTheme.typography.titleMedium)
+            val single = failed.singleOrNull()
+            Text(
+                if (single != null) "Couldn’t finish searching ${single.title}."
+                else if (result.failures == 1) "Couldn’t finish searching one collection."
+                else "Couldn’t finish searching ${result.failures} collections.",
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(retry) { Text("Retry") }
+                if (single != null) TextButton({ select(single) }) { Text("Open collection") }
+                else if (failed.isNotEmpty()) TextButton({ reviewing = true }) { Text("Review sources") }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun SourcePicker(
     books: List<Book>,
     selected: String?,
     result: Batch?,
     close: () -> Unit,
+    review: Boolean = false,
     choose: (String?) -> Unit,
 ) {
     var term by remember { mutableStateOf("") }
@@ -58,11 +93,11 @@ internal fun SourcePicker(
         }
     AlertDialog(
         close,
-        title = { Text("Search in") },
+        title = { Text(if (review) "Incomplete sources" else "Search in") },
         text = {
             Column {
                 SearchBox(term, { term = it }, Modifier.fillMaxWidth(), hint = "Find a collection")
-                if (matching.isNotEmpty() || incomplete.isNotEmpty()) {
+                if (!review && (matching.isNotEmpty() || incomplete.isNotEmpty())) {
                     androidx.compose.foundation.lazy.LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -95,12 +130,13 @@ internal fun SourcePicker(
                     }
                 }
                 LazyColumn {
-                    item { TextButton({ choose(null) }) { Text("Entire library") } }
+                    if (!review) item { TextButton({ choose(null) }) { Text("Entire library") } }
                     if (rows.isEmpty()) item { Text("No matching collections") }
                     items(rows, key = { it.id }) { b ->
                         Row(
                             Modifier.fillMaxWidth()
-                                .selectable(b.id == selected) { choose(b.id) }
+                                .then(if (review) Modifier.clickable(onClickLabel = "Open collection") { choose(b.id) }
+                                    else Modifier.selectable(b.id == selected) { choose(b.id) })
                                 .heightIn(min = 60.dp)
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -131,7 +167,8 @@ internal fun SourcePicker(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            if (b.id == selected) Icon(Icons.Outlined.Check, null)
+                            if (review) Icon(Icons.Outlined.OpenInNew, null)
+                            else if (b.id == selected) Icon(Icons.Outlined.Check, null)
                         }
                     }
                 }

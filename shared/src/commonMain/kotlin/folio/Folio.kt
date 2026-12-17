@@ -2433,21 +2433,10 @@ private fun Results(
                         )
                 }
             if (!browse && result.failures > 0 && !loading)
-                item {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "Couldn’t finish searching ${result.failures} " +
-                                if (result.failures == 1) "collection" else "collections",
-                            Modifier.weight(1f),
-                        )
-                        TextButton({
-                            retry++
-                        }) {
-                            Text("Retry")
-                        }
+                item(key = "incomplete-search") {
+                    SearchRecovery(sources, result, select) {
+                        focusManager.clearFocus()
+                        retry++
                     }
                 }
             if (notebook.isNotEmpty()) {
