@@ -1,6 +1,7 @@
 package folio
 
 import com.github.luben.zstd.ZstdInputStream
+import io.folio.reader.readerMime
 import java.io.*
 import java.nio.ByteBuffer
 import java.nio.ByteOrder.LITTLE_ENDIAN
@@ -206,14 +207,15 @@ class LocalZim(
         )
     }
 
+    private val articleTypes by lazy {
+        BooleanArray(types.size) { readerMime(types[it]) == "text/html" }
+    }
+
+    private fun Entry.isArticle() = articleTypes.getOrNull(mime) == true
+
     internal fun indexEntry(index: Int): Triple<String, String, ByteArray>? {
         val row = entry(index)
-        if (
-            !row.key.startsWith('C') ||
-                types.getOrNull(row.mime)?.substringBefore(';') !in
-                    listOf("text/html", "application/xhtml+xml")
-        )
-            return null
+        if (!row.key.startsWith('C') || !row.isArticle()) return null
         return Triple(row.key.drop(1), row.title, blob(row, limit = 6000000))
     }
 
@@ -247,11 +249,7 @@ class LocalZim(
             val center = lower("C$key")
             for (i in maxOf(0, center - 20) until minOf(count, center + 20)) {
                 val e = entry(i)
-                if (
-                    e.key.startsWith('C') &&
-                        (e.mime == 65535 ||
-                            types.getOrNull(e.mime)?.startsWith("text/html") == true)
-                ) {
+                if (e.key.startsWith('C') && (e.mime == 65535 || e.isArticle())) {
                     val path = e.key.drop(1)
                     found[path] = Page(book, path, e.title)
                 }
@@ -277,7 +275,7 @@ class LocalZim(
             for (i in start until minOf(count, start + 50)) {
                 val e = entry(i)
                 if (!e.key.startsWith(key)) break
-                if (e.mime == 65535 || types.getOrNull(e.mime)?.startsWith("text/html") == true)
+                if (e.mime == 65535 || e.isArticle())
                     result[e.key] = Page(id, e.key.drop(1), e.title)
                 if (result.size >= 30) return result.values.toList()
             }
@@ -310,12 +308,7 @@ class LocalZim(
                         Integer.reverseBytes(input.readInt())
                     }
                 val e = entry(id)
-                if (
-                    e.key.startsWith('C') &&
-                        (range != null ||
-                            types.getOrNull(e.mime)?.substringBefore(';') in
-                                listOf("text/html", "application/xhtml+xml"))
-                )
+                if (e.key.startsWith('C') && (range != null || e.isArticle()))
                     add(e.key.drop(1) to e.title)
             }
         }
@@ -393,15 +386,14 @@ class LocalZim(
     fun random(): Page? {
         repeat(100) {
             val e = entry(kotlin.random.Random.nextInt(count))
-            if (e.key.startsWith("C") && types.getOrNull(e.mime)?.startsWith("text/html") == true)
-                return Page(id, e.key.drop(1), e.title)
+            if (e.key.startsWith("C") && e.isArticle()) return Page(id, e.key.drop(1), e.title)
         }
         return null
     }
 
     fun article(path: String): Pair<String, String> {
         val e = target(path)
-        require(types[e.mime].startsWith("text/html"))
+        require(e.isArticle())
         val doc = Jsoup.parse(blob(e).decodeToString())
         doc.select("style,script,nav,footer,aside,noscript").remove()
         return doc.title().ifBlank { e.title } to
