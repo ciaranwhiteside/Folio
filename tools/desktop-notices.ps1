@@ -120,7 +120,7 @@ $inventory = @(foreach ($jar in Get-ChildItem -LiteralPath "$imageRoot/$jars" -F
         if (!$row) { throw "Unrecognized JAR $($jar.Name). Rebuild :desktop:createDistributable." }
         $origin = $row.SHA256
         $variant = @($filtered | Where-Object PackagedSHA256 -eq $digest)
-        $native = @($zip.Entries | Where-Object Name -Match '^(node|.+\.(exe|dll|jnilib|dylib|so(\.\d+)*))$')
+        $native = @($zip.Entries | Where-Object Name -Match $nativePattern)
         if ($variant.Count) {
             if ($variant.Count -ne 1 -or $native.Count -ne 1 -or $native[0].FullName -cne $variant[0].NativeEntry -or
                 $row.Coordinate -ne $variant[0].Coordinate) { throw "Unexpected native variant $($jar.Name)" }

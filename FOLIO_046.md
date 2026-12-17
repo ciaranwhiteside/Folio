@@ -21,3 +21,5 @@ The verifier compared 320 extracted files with the app image. The extracted laun
 The desktop suite passed 201 tests and the shared JVM suite passed 123. The opt-in restore benchmark passed separately. Across seven warm runs with 40 generated PDFs and one Gutenberg EPUB, median time to publish the first verified document was 2.907 ms and the full set took 113.587 ms. These development machine measurements exclude application startup.
 
 The ZIP is unsigned. Clean-machine testing and redistribution review remain open. Of 74 JARs, 45 had recognized embedded notices. The report classifies the rest as two project modules, six with release-tagged texts and 21 with supplemental texts.
+
+The standalone notice report verified 72 native entries (182,912,677 uncompressed bytes) inside the packaged JARs against NativeEntries.csv. JavaCPP contributed 52, FFmpeg 17, and Playwright, SQLite and Zstandard one each. This check compares the archive to its own inventory. It does not establish external provenance or permission to redistribute.

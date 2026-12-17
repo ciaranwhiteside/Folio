@@ -31,6 +31,10 @@ try {
     }
     $components = @(Read-NoticeTable 'Components.csv')
     $notices = @(Read-NoticeTable 'Notices.csv')
+    $binaries = @(Read-NoticeTable 'NativeEntries.csv')
+    foreach ($binary in $binaries) {
+        if ($binary.Component -cnotin $components.Component) { throw "Unknown native component $($binary.Component)" }
+    }
     $pins = @()
     # Previews through 0.36 predate the release-tagged source inventory.
     if ($entries.ContainsKey('Folio/Notices/Sources.csv')) {
@@ -70,7 +74,11 @@ try {
         Confirm-PackagedFile "Folio/app/$jar" $component.SHA256
         $embedded = @($notices | Where-Object Component -eq $jar)
         if ($embedded.Count -ne [int]$component.EmbeddedNotices) { throw "Notice count mismatch for $jar" }
-        Confirm-JarNotices $entries["Folio/app/$jar"] $embedded
+        $native = @($binaries | Where-Object Component -CEQ $jar)
+        foreach ($binary in $native) {
+            if ($binary.Coordinate -cne $component.Coordinate) { throw "Native coordinate mismatch for $jar" }
+        }
+        Confirm-JarNotices $entries["Folio/app/$jar"] $embedded $native
         $metadata = $component.LicenseMetadata
         $text = ''
         $status = 'Review external declaration'
@@ -99,6 +107,8 @@ try {
             ReleaseSources = $matched.Source -join ' | '
             Declaration = $metadata
             JarSHA256 = $component.SHA256
+            NativeEntries = $native.Count
+            NativeBytes = if ($native.Count) { ($native | Measure-Object Bytes -Sum).Sum } else { 0 }
             PackageSHA256 = $packageHash
         }
     }

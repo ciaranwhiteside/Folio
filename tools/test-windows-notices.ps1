@@ -11,7 +11,8 @@ function Add-FixtureEntry([string]$Name, [byte[]]$Bytes) {
     try { $output.Write($Bytes,0,$Bytes.Length) } finally { $output.Dispose() }
 }
 try {
-    foreach ($case in 'valid','altered','missing','duplicate','checksum','badpin','embedded','omitted','wrongtext','wrongpath','orphan') {
+    foreach ($case in 'valid','altered','missing','duplicate','checksum','badpin','embedded','omitted','wrongtext','wrongpath','orphan',
+        'native','unlisted','phantom','badbytes','badhash','wrongcoordinate','duplicatebinary','unknownbinary') {
         $zip = [IO.Compression.ZipFile]::Open($pkg, 'Create')
         try {
             $recorded = $case -in 'embedded','wrongtext','wrongpath'
@@ -22,6 +23,22 @@ try {
                 $entry.Write($license,0,$license.Length)
                 $entry.Dispose()
             }
+            $inventory = "Coordinate,Component,Entry,Bytes,SHA256"
+            if ($case -in 'native','unlisted','phantom','badbytes','badhash','wrongcoordinate','duplicatebinary','unknownbinary') {
+                if ($case -ne 'phantom') {
+                    $entry = $inner.CreateEntry('bin/test.dll').Open()
+                    $entry.Write($license,0,$license.Length)
+                    $entry.Dispose()
+                }
+                $record = "`nlocal:test:1,fixture.jar,bin/test.dll,$($license.Length),$digest"
+                if ($case -eq 'badbytes') { $record = $record.Replace(",$($license.Length),",",1,") }
+                if ($case -eq 'badhash') { $record = $record.Replace($digest,'wrong') }
+                if ($case -eq 'wrongcoordinate') { $record = $record.Replace('local:test:1','other') }
+                if ($case -eq 'unknownbinary') { $record = $record.Replace('fixture.jar','other.jar') }
+                if ($case -ne 'unlisted') { $inventory += $record }
+                if ($case -eq 'duplicatebinary') { $inventory += $record }
+            }
+            Add-FixtureEntry 'Notices/NativeEntries.csv' ([Text.Encoding]::UTF8.GetBytes($inventory))
             $inner.Dispose()
             $jar = $buffer.ToArray()
             $hash = [BitConverter]::ToString($sha.ComputeHash($jar)).Replace('-','')
@@ -53,7 +70,14 @@ try {
         catch { $failure = $_.Exception.Message }
         $expected = @{altered='Content mismatch';missing='Incomplete or duplicate';duplicate='Duplicate ZIP';checksum='Preview checksum';badpin='Release notice source inventory mismatch'}
         $expected += @{omitted='Invalid embedded';wrongtext='Embedded notice mismatch';wrongpath='Invalid embedded';orphan='Unknown notice component'}
-        if ($case -eq 'embedded') {
+        $expected += @{unlisted='Invalid native';phantom='Unexpected native';badbytes='Invalid native';badhash='Native digest mismatch'
+            wrongcoordinate='Native coordinate';duplicatebinary='Invalid native';unknownbinary='Unknown native'}
+        if ($case -eq 'native') {
+            $result = Import-Csv $report
+            if ($failure -or $result.NativeEntries -ne '1' -or [long]$result.NativeBytes -ne $license.Length) {
+                throw "Native fixture failed $failure"
+            }
+        } elseif ($case -eq 'embedded') {
             if ($failure -or (Import-Csv $report).Evidence -ne 'Embedded notices') { throw "Embedded fixture failed $failure" }
         } elseif ($case -eq 'valid') {
             if ($failure -or (Import-Csv $report).Evidence -ne 'Supplemental text') { throw "Valid fixture failed $failure" }
