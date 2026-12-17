@@ -258,6 +258,11 @@ val provenance = tasks.register("desktopProvenance") {
                 out.println("Entry\tSHA256")
                 for (name in listOf("META-INF/MANIFEST.MF", native, "$native.sha256", "icudtl.dat")) {
                     val entry = requireNotNull(zip.getEntry(name)) { "Missing $name" }
+                    if (name.endsWith(".dylib")) {
+                        zip.getInputStream(entry).use { input ->
+                            folder.resolve("original.dylib").outputStream().use { input.copyTo(it) }
+                        }
+                    }
                     out.println("$name\t" + digestStream(zip.getInputStream(entry)))
                 }
             }

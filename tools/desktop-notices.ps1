@@ -85,14 +85,40 @@ function Read-Declaration($Row, $Chain) {
     return 'No direct declaration'
 }
 $graphics = Import-Csv "$metadata/graphics.tsv" -Delimiter "`t"
+$hasIcu = Test-Path -LiteralPath "$imageRoot/$jars/icudtl.dat"
 $nativeRows = @(foreach ($item in $graphics) {
     if ($item.Entry -eq 'META-INF/MANIFEST.MF') { continue }
     if ($item.Entry -notmatch '^[a-zA-Z0-9_.-]+$') { throw 'Invalid graphics filename' }
-    $installed = Get-FileHash -LiteralPath "$imageRoot/$jars/$($item.Entry)"
+    # Linux Skiko uses embedded ICU data. Inventory the standalone data only when shipped.
+    if ($IsLinux -and !$hasIcu -and $item.Entry -eq 'icudtl.dat') { continue }
+    $path = "$imageRoot/$jars/$($item.Entry)"
+    $installed = Get-FileHash -LiteralPath $path
+    if ($IsMacOS -and $item.Entry.EndsWith('.dylib') -and $installed.Hash -ne $item.SHA256) {
+        # jpackage signs Mach-O files. Compare unsigned copies without touching the bundle.
+        $original = "$metadata/original.dylib"
+        if ((Get-FileHash $original).Hash -ne $item.SHA256) { throw 'Original Skiko digest mismatch' }
+        codesign --verify --strict $path
+        if ($LASTEXITCODE) { throw 'Invalid bundled Skiko signature' }
+        $copies = @()
+        try {
+            foreach ($source in $original,$path) {
+                $copy = [IO.Path]::GetTempFileName()
+                $copies += $copy
+                Copy-Item -LiteralPath $source -Destination $copy -Force
+                codesign --remove-signature $copy
+                if ($LASTEXITCODE) { throw 'Cannot normalize Skiko signature' }
+            }
+            if ((Get-FileHash $copies[0]).Hash -ne (Get-FileHash $copies[1]).Hash) { throw 'Skiko payload changed' }
+        } finally {
+            foreach ($copy in $copies) { Remove-Item -LiteralPath $copy }
+        }
+        $item.SHA256 = $installed.Hash
+    }
     if ($installed.Hash -ne $item.SHA256) { throw "Graphics content mismatch for $($item.Entry)" }
     $item
 })
-if ($nativeRows.Count -ne 3) { throw 'Incomplete graphics inventory' }
+$expectedGraphics = if ($IsLinux -and !$hasIcu) { 2 } else { 3 }
+if ($nativeRows.Count -ne $expectedGraphics) { throw 'Incomplete graphics inventory' }
 $filtered = @(Import-Csv "$metadata/windows-native.tsv" -Delimiter "`t")
 $binaries = [Collections.Generic.List[object]]::new()
 $inventory = @(foreach ($jar in Get-ChildItem -LiteralPath "$imageRoot/$jars" -Filter '*.jar' -File | Sort-Object Name) {
