@@ -2,25 +2,140 @@ package folio
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 
+private fun Listing.inLanguage(lang: String) =
+    lang.isEmpty() || language.split(',').any { it.trim().equals(lang, true) }
+
+internal fun Listing.sourceKey(): String {
+    val directory = url.substringAfter("/zim/", "").substringBefore('/', "").lowercase()
+    return when {
+        url.substringAfterLast('/').startsWith("gutenberg_") -> "gutenberg"
+        directory.isEmpty() -> "other"
+        else -> directory
+    }
+}
+
+internal fun sourceName(key: String) =
+    when (key) {
+        "" -> "All sources"
+        "devdocs" -> "DevDocs"
+        "freecodecamp" -> "freeCodeCamp"
+        "gutenberg" -> "Project Gutenberg"
+        "ifixit" -> "iFixit"
+        "libretexts" -> "LibreTexts"
+        "mooc" -> "Online courses"
+        "phet" -> "PhET"
+        "stack_exchange" -> "Stack Exchange"
+        "ted" -> "TED"
+        "zimit" -> "Archived websites"
+        else -> key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
+
+@Composable
+internal fun OfflineSources(
+    copy: CatalogCopy?,
+    lang: String,
+    current: String,
+    choose: (String) -> Unit,
+    manage: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        TextButton(manage, Modifier.heightIn(min = 48.dp)) {
+            Text(
+                copy?.let { "Offline catalog · ${it.date}" } ?: "Manage offline catalog",
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        if (copy != null)
+            TextButton({ open = true }, Modifier.heightIn(min = 48.dp)) {
+                Text(sourceName(current))
+                Icon(Icons.Outlined.ArrowDropDown, null)
+            }
+    }
+    if (!open || copy == null) return
+    var query by remember { mutableStateOf("") }
+    val counts =
+        remember(copy, lang) {
+            val sources =
+                copy.items.filter { it.inLanguage(lang) }.groupingBy { it.sourceKey() }.eachCount()
+            mapOf("" to sources.values.sum()) + sources
+        }
+    val rows =
+        remember(counts, query) {
+            counts.keys
+                .filter { sourceName(it).contains(query.trim(), true) }
+                .sortedBy { if (it.isEmpty()) "" else sourceName(it).lowercase() }
+        }
+    AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("Browse by source") },
+        text = {
+            Column {
+                SearchBox(query, { query = it }, Modifier.fillMaxWidth(), hint = "Find a source")
+                Text(
+                    "Editions in ${if (lang.isEmpty()) "all languages" else catalogLanguages[lang] ?: lang}",
+                    Modifier.padding(vertical = 8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                LazyColumn {
+                    if (rows.isEmpty()) item { Text("No matching sources") }
+                    items(rows, key = { it }) { key ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .selectable(key == current, role = Role.RadioButton) {
+                                    choose(key)
+                                    open = false
+                                }
+                                .heightIn(min = 52.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (key == current)
+                                Icon(
+                                    Icons.Outlined.Check,
+                                    null,
+                                    Modifier.padding(end = 8.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            Text(sourceName(key), Modifier.weight(1f))
+                            Text(
+                                counts.getValue(key).toString(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ open = false }) { Text("Cancel") } },
+    )
+}
+
 internal fun List<Listing>.localCatalogSearch(
     term: String,
     lang: String,
-    browse: Boolean,
+    source: String,
 ): List<Listing> {
     val words = term.trim().split(Regex("\\s+")).distinct()
     return filter { item ->
-        if (lang.isNotEmpty() && item.language.split(',').none { it.trim().equals(lang, true) })
+        if (!item.inLanguage(lang) || (source.isNotEmpty() && item.sourceKey() != source))
             return@filter false
         val name = item.url.substringAfterLast('/')
-        if (browse) name.startsWith(term + "_", true)
-        else
+        term.isBlank() ||
             words.all { word ->
                 item.title.contains(word, true) ||
                     item.description.contains(word, true) ||

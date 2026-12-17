@@ -1,5 +1,19 @@
 # Folio Android release checks
 
+## Live catalog verification
+
+On a disposable Android emulator with an empty Folio profile and both debug APKs installed, run the two phases below against the same device. The first phase uses the public Kiwix catalog. The second requires no active network and uses the saved listings. The commands assume a single connected test emulator.
+
+```powershell
+adb shell am instrument -w -e liveCatalog save -e class io.folio.reader.ExploreControlsTest#liveCatalog io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am force-stop io.folio.reader
+adb shell cmd connectivity airplane-mode enable
+adb shell dumpsys connectivity | Select-String "Active default network"
+adb shell am instrument -w -e liveCatalog restart -e class io.folio.reader.ExploreControlsTest#liveCatalog io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Check that both phases report one passing test. If the live catalog changes, verify that the English Kotlin Docs and Bhutan listings still exist before interpreting a failure. The test leaves the catalog in the disposable profile for inspection.
+
 ## Artifacts
 
 The universal APK in Previews/Android-0.21 is optimized and signed for testing. Folio-unsigned.aab is for the release pipeline. Windows is packaged separately as Previews/Folio-Windows-0.21-x64.zip. See [0.21 checks](FOLIO_021.md).

@@ -114,8 +114,10 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var small by rememberSaveable { mutableStateOf(false) }
     var images by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf<List<Listing>?>(null) }
+    var category by rememberSaveable { mutableStateOf("") }
+    val source = if (offline) category else ""
     val browse = text.isBlank()
-    val term = if (browse) topic.term else text.trim()
+    val term = if (browse && !offline) topic.term else text.trim()
     val state = rememberLazyListState()
     var start by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
@@ -124,7 +126,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var cached by remember(term, lang, browse, offline) { mutableStateOf(false) }
     var more by remember(term, lang, browse, offline) { mutableStateOf(false) }
     var error by remember(term, lang, browse, offline) { mutableStateOf(false) }
-    LaunchedEffect(term, browse, offline, lang) { state.scrollToItem(0) }
+    LaunchedEffect(term, browse, offline, lang, source) { state.scrollToItem(0) }
     LaunchedEffect(
         term,
         lang,
@@ -134,6 +136,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         offline,
         if (offline) copy else null,
         offline && ready,
+        source,
     ) {
         error = false
         loading = true
@@ -143,7 +146,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             error = saved == null
             books =
                 withContext(Dispatchers.Default) {
-                    saved?.items.orEmpty().localCatalogSearch(term, lang, browse)
+                    saved?.items.orEmpty().localCatalogSearch(term, lang, source)
                 }
             loading = false
             return@LaunchedEffect
@@ -202,12 +205,11 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     )
                 }
         }
-        if (offline)
-            TextButton({ managing = true }, Modifier.padding(horizontal = 12.dp)) {
-                Text(copy?.let { "Offline catalog · ${it.date}" } ?: "Manage offline catalog")
-            }
+        if (offline) {
+            OfflineSources(copy, lang, category, { category = it }, { managing = true })
+        }
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 30.dp)) {
-            if (browse)
+            if (browse && !offline)
                 item {
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                         val roomy =
@@ -311,7 +313,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         shape = CircleShape,
                     )
                 CatalogSummary(
-                    if (browse) topic.label else "Results",
+                    if (!browse) "Results" else if (offline) sourceName(source) else topic.label,
                     books.size,
                     groups.sumOf { it.size },
                     small || images || updatesOnly,
@@ -368,7 +370,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         fadeOutSpec = null,
                     )
                 ) {
-                    CatalogRow(group, index == 0 && browse, topic.term, installed) {
+                    CatalogRow(group, index == 0 && browse && !offline, topic.term, installed) {
                         selected = group
                     }
                 }
@@ -379,6 +381,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     }
     if (languages)
         LanguagePicker(lang, { languages = false }) {
+            if (lang != it) category = ""
             lang = it
             platform.write("catalog-language", it)
             languages = false
@@ -389,7 +392,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 choices,
                 queue,
                 installed,
-                if (browse) topic.term else topicCover(choices.first().title) ?: "library",
+                if (browse && !offline) topic.term
+                else topicCover(choices.first().title) ?: "library",
             ) {
                 selected = null
             }
