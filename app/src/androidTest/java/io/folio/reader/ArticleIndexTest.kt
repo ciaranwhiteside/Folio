@@ -81,11 +81,17 @@ class ArticleIndexTest {
         if (device.hasObject(By.pkg("com.google.android.inputmethod.latin"))) device.pressBack()
         device.waitForIdle()
         if (InstrumentationRegistry.getArguments().getString("comparison") == "yes") {
+            check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+            check(library.read("saved").orEmpty().isEmpty() && library.read("notes").orEmpty().isEmpty())
             val first = result.pages.first { it.matchText.isNotBlank() }
             find(By.text("Compare passages")).click()
             find(By.desc("Select " + first.title)).click()
             find(By.text("Selected (1)")).click()
             device.waitForIdle()
+            find(By.text("Save selected to notebook")).click()
+            find(By.text("Saved one passage to your notebook"))
+            find(By.text("Save selected to notebook")).click()
+            find(By.text("Already in your notebook"))
             find(By.text("Open source")).click()
             find(By.desc("Close find")).click()
             find(By.text("Contents"))
@@ -105,6 +111,36 @@ class ArticleIndexTest {
         find(By.text(hit.title)).click()
         find(By.clazz("android.widget.EditText").text(hit.openSearchResult(query).findPassage))
         find(By.textStartsWith("1/"))
+        find(By.desc("Close find")).click()
+        find(By.text("Contents"))
+    }
+
+    @Test fun restoreComparison() = runBlocking<Unit> {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("previewTap") == "restore")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val ctx = instrumentation.targetContext
+        val library = (ctx.applicationContext as FolioApp).store
+        library.ready.await()
+        val book = library.archives.value.single { it.id == "noindex91" }
+        val saved = library.read("saved")!!.decode(emptyList()).single()
+        val note = library.read("notes")!!.decode(emptyList()).single()
+        assertEquals(book.id, saved.book)
+        assertEquals(saved.book to saved.path, note.book to note.path)
+        assertEquals(book.title, library.read("saved-sources")!!.decode(emptyList()).single().title)
+        assertTrue(note.title.contains("greenhouse", true))
+        val device = UiDevice.getInstance(instrumentation)
+        fun find(selector: androidx.test.uiautomator.BySelector) =
+            requireNotNull(device.wait(Until.findObject(selector), 10000)) { "Missing $selector for ${saved.title}" }
+        ctx.startActivity(Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        find(By.text("Saved")).click()
+        find(By.text(saved.title))
+        find(By.text("Find quote")).click()
+        if (device.wait(Until.hasObject(By.text("Find middle")), 3500)) {
+            find(By.text("Find middle")).click()
+        }
+        find(By.textStartsWith("1/"))
+        assertEquals(note, library.read("notes")!!.decode(emptyList()).single())
         find(By.desc("Close find")).click()
         find(By.text("Contents"))
     }

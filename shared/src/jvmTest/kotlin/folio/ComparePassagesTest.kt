@@ -5,6 +5,13 @@ import kotlin.test.*
 class ComparePassagesTest {
     private fun hit(book: String, path: String) = Page(book, path, "Page $path", matchText = "sea and ice")
 
+    @Test fun shortenedSearchAvoidsIndexGapsAndBrokenWords() {
+        assertNull(interiorPhrase("too short"))
+        val phrase = interiorPhrase("strengthened the African monsoon, and increased greenhouse gases. During the preceding Last Glacial Maximum, the Sahara contained extensive dune")
+        assertEquals("greenhouse gases", phrase)
+        assertNull(interiorPhrase("a".repeat(120)))
+    }
+
     @Test fun diverseStableAndDeduplicated() {
         val large = (1..950).map { hit("wiki", it.toString()) }
         val other = hit("doc-1", "1")

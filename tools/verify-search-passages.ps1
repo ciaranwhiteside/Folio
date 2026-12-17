@@ -15,7 +15,7 @@ if ($LASTEXITCODE) { throw 'Fixture installation failed' }
 $hash = (Get-FileHash build/noindex91.zim).Hash
 $installed = adb -s $Serial shell run-as io.folio.reader sha256sum $fixture
 if ($LASTEXITCODE -or $installed -notmatch "^$hash ") { throw 'Unexpected archive on emulator' }
-foreach ($phase in 'lead','expanded','title','indexed','comparison') {
+foreach ($phase in 'lead','expanded','title','indexed','comparison','restore') {
     $key = 'previewTap'
     $value = $phase
     $method = 'openLoadedPreview'
@@ -23,6 +23,11 @@ foreach ($phase in 'lead','expanded','title','indexed','comparison') {
         $key = 'indexPassage'
         $value = 'yes'
         $method = 'openIndexedPassage'
+    }
+    if ($phase -eq 'restore') {
+        adb -s $Serial shell am force-stop io.folio.reader
+        if ($LASTEXITCODE) { throw 'Force stop failed' }
+        $method = 'restoreComparison'
     }
     $test = "io.folio.reader.ArticleIndexTest#$method"
     $comparison = if ($phase -eq 'comparison') { 'yes' } else { 'no' }

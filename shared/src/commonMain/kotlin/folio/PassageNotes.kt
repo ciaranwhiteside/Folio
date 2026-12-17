@@ -45,11 +45,32 @@ internal fun passageEnds(query: String): Pair<String, String>? {
         end.drop(if (last in 0 until width / 2) last + 1 else 0).trimStart()
 }
 
+// Prefer an interior phrase that does not cross punctuation or an index gap.
+internal fun interiorPhrase(query: String): String? {
+    if (query.length !in 48..NOTE_LIMIT) return null
+    val middle = query.length / 2
+    val words = Regex("""[\p{L}\p{M}\p{N}]+""").findAll(query).toList()
+    val pairs = words.zipWithNext().mapNotNull { (a, b) ->
+        if (b.range.first != a.range.last + 2 || query[a.range.last + 1] != ' ') null
+        else a.range.first..b.range.last
+    }.filter { it.last - it.first in 7..39 }
+    val best = pairs.minByOrNull {
+        val split = query.indexOf(' ', it.first)
+        val shortest = minOf(split - it.first, it.last - split)
+        // Favor two substantial words over a nearby pair of short connecting words.
+        kotlin.math.abs((it.first + it.last) / 2 - middle) - 6 * shortest.coerceAtMost(5) - (it.last - it.first).coerceAtMost(16)
+    } ?: return null
+    return query.substring(best)
+}
+
 @Composable
 fun ShorterPassageSearch(query: String, choose: (String) -> Unit) {
     val (start, end) = passageEnds(query) ?: return
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         TextButton({ choose(start) }) { Text("Find beginning") }
+        interiorPhrase(query)?.let { phrase ->
+            TextButton({ choose(phrase) }) { Text("Find middle") }
+        }
         if (start != end) TextButton({ choose(end) }) { Text("Find ending") }
     }
 }
