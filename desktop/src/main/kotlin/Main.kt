@@ -91,6 +91,10 @@ internal object Desktop : Platform {
                 withContext(Dispatchers.IO) { describeFile(file) }.copy(editionFile = edition)
             if (edition.isEmpty()) editions.remove(book.id) else editions.put(book.id, edition)
             paths.put(book.id, file.absolutePath)
+            if (edition.isNotEmpty()) {
+                editions.flush()
+                paths.flush()
+            }
             archives.update { rows -> listOf(book) + rows.filterNot { it.id == book.id } }
             return true
         } catch (e: CancellationException) {

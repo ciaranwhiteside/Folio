@@ -92,7 +92,7 @@ On Android, use **Explore** to compare sizes, editions, dates and languages. Lar
 
 **Find** searches within an archive article. **Contents** lists section headings with link targets. The pencil adds a private note and saves the article. Search these notes under **Saved**. Reading preferences let you pause new history entries. This does not erase existing history, reading positions, notes or saved articles.
 
-Windows opens local files in place. Leave them at the selected path. Windows supports modern version 6 single-file archives with uncompressed or Zstandard content, page path prefix lookup, headings, internal article links, compatible images, in-page search, Explore and verified downloads. Partial downloads reopen paused. Completed files remain under .folio/downloads when removed from the library. Desktop does not run archive scripts.
+Windows opens local files in place. Leave them at the selected path. Windows supports modern version 6 single-file archives with uncompressed or Zstandard content, page path prefix lookup, headings, internal article links, compatible images, in-page search, Explore and verified downloads. Partial downloads reopen paused. If a verified archive was moved into place but registration was interrupted, Downloads shows Downloaded · Ready to add. Retry checks the stored file against its recorded SHA-256 and adds it without another download. Cancelling removes the queue entry and partial files, leaving completed archives intact. Completed files remain under .folio/downloads when removed from the library. Desktop does not run archive scripts.
 
 ## Build
 
