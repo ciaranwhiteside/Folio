@@ -1,14 +1,17 @@
 # Run against a dedicated, fresh test AVD. Leave the upgraded app and test note for inspection.
 param(
     [Parameter(Mandatory)][string]$Serial,
-    [Parameter(Mandatory)][ValidateSet('seed','verify')][string]$Phase
+    [Parameter(Mandatory)][ValidateSet('seed','verify')][string]$Phase,
+    [ValidateRange(1,2100000000)][int]$FromCode = 20,
+    [ValidateRange(1,2100000000)][int]$ToCode = 21
 )
 $ErrorActionPreference = 'Stop'
 if ($Serial -notmatch '^emulator-\d+$' -or
     (adb -s $Serial emu avd name | Select-Object -First 1) -notmatch '^FolioQA\d+$') {
     throw 'Requires a disposable FolioQA emulator'
 }
-$version = if ($Phase -eq 'seed') { 20 } else { 21 }
+if ($ToCode -le $FromCode) { throw 'Target version must be newer' }
+$version = if ($Phase -eq 'seed') { $FromCode } else { $ToCode }
 if (!(adb -s $Serial shell dumpsys package io.folio.reader | Select-String "versionCode=$version ")) {
     throw "Install Folio version code $version first"
 }
