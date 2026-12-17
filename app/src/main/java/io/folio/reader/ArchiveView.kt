@@ -269,6 +269,7 @@ internal fun ArchiveView(
         var preview by remember { mutableStateOf<Page?>(null) }
         var progress by remember { mutableFloatStateOf(0f) }
         var loaded by remember { mutableStateOf(false) }
+        var passages by remember { mutableStateOf(false) }
         var toc by remember { mutableStateOf(false) }
         var matches by remember { mutableStateOf("") }
         val focus = remember { FocusRequester() }
@@ -732,6 +733,21 @@ internal fun ArchiveView(
                     },
                 )
             }
+            if (passages) {
+                folio.PassageDialog(
+                    load = {
+                        val bytes = withContext(Dispatchers.IO) {
+                            prepared.get(archive, page.book, path).bytes
+                        }
+                        folio.readingBlocks(path, bytes)
+                    },
+                    close = { passages = false },
+                ) {
+                    passages = false
+                    term = it.phrase
+                    find = true
+                }
+            }
             if (toc) {
                 var filter by remember { mutableStateOf("") }
                 val headings by
@@ -786,6 +802,7 @@ internal fun ArchiveView(
                                 }) {
                                     Text("Top of page")
                                 }
+                                TextButton({ toc = false; passages = true }) { Text("Key passages") }
                             }
                             if (headings == null) item { LinearProgressIndicator() }
                             if (headings?.isEmpty() == true)

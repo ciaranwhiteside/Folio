@@ -10,6 +10,70 @@ import java.io.File
 import kotlin.test.*
 
 class OutlineTest {
+    @Test fun passagesRetainTheirSource() = kotlinx.coroutines.runBlocking<Unit> {
+        val file = File("../build/nopic15.zim")
+        org.junit.Assume.assumeTrue(file.isFile)
+        LocalZim(file).use { archive ->
+            val path = archive.search("Climate change").first().path
+            val body = readingBlocks(path, archive.resource(path).second)
+            val passages = keyPassages(body)
+            assertEquals(5, passages.size)
+            assertEquals(passages, passages.sortedBy { it.index })
+            for (passage in passages) {
+                assertContains(body[passage.index].text.replace(Regex("\\s+"), " "), passage.text.removeSuffix("…"))
+                assertTrue(passage.phrase.length in 40..64)
+            }
+            assertTrue(passages.map { it.section }.distinct().size >= 2)
+        }
+    }
+
+    @Test fun openKeyPassage() = kotlinx.coroutines.runBlocking<Unit> {
+        val file = File("../build/nopic15.zim")
+        org.junit.Assume.assumeTrue(file.isFile)
+        val body = LocalZim(file).use { archive ->
+            val path = archive.search("Climate change").first().path
+            readingBlocks(path, archive.resource(path).second)
+        }
+        val selected = keyPassages(body).first()
+        val state = LazyListState()
+        val scene = ImageComposeScene(width = 760, height = 760, density = Density(1f)) {
+            MaterialTheme {
+                Surface {
+                    Column {
+                        DesktopOutline(body, state, "", {}) {}
+                        LazyColumn(state = state) {
+                            items(body) { Text(it.text, Modifier.padding(16.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            with(ReaderControls(scene)) {
+                click("Contents")
+                click("Key passages")
+                await(selected.text)
+                repeat(30) { scene.render(it * 20_000_000L).close() }
+                scene.render(620_000_000L).use {
+                    File("build/key-passages.png").writeBytes(it.encodeToData()!!.bytes)
+                }
+                click(selected.text)
+                repeat(10) { scene.render().close() }
+                assertEquals(selected.index, state.firstVisibleItemIndex)
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun duplicateAndNonProseBlocksAreExcluded()  = kotlinx.coroutines.runBlocking<Unit> {
+        val paragraph = "The northern forest stretches from the coast to the high mountains."
+        val html = "<nav>$paragraph</nav><h2>Forest</h2><p>$paragraph</p><p>$paragraph</p><pre>$paragraph</pre>"
+        val passages = keyPassages(readingBlocks("A", html.encodeToByteArray()))
+        assertEquals(paragraph, passages.single().text)
+        assertEquals("Forest", passages.single().section)
+    }
+
     private val blocks =
         readingBlocks(
             "Index",

@@ -115,7 +115,7 @@ internal fun DesktopOutline(
                     query = ""
                     mode = "Contents"
                 },
-                enabled = headings.isNotEmpty(),
+                enabled = blocks.isNotEmpty(),
             ) {
                 Icon(Icons.AutoMirrored.Outlined.List, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -169,7 +169,12 @@ internal fun DesktopOutline(
             }
         LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
     }
-    if (mode == "Jump to position") {
+    if (mode == "Key passages") {
+        PassageDialog({ blocks }, { mode = "" }) { passage ->
+            mode = ""
+            scope.launch { state.scrollToItem(passage.index) }
+        }
+    } else if (mode == "Jump to position") {
         val slider = remember { SliderState(value = percent / 100f) }
         val value = slider.value * 100f
         val target = (value * blocks.lastIndex / 100).roundToInt()
@@ -238,7 +243,10 @@ internal fun DesktopOutline(
                         singleLine = true,
                         label = { Text(if (contents) "Find a section" else "Search this article") },
                     )
-                    LaunchedEffect(Unit) { requester.requestFocus() }
+                    if (contents && term.isBlank()) {
+                        TextButton({ mode = "Key passages" }) { Text("Key passages") }
+                    }
+                    LaunchedEffect(Unit) { if (!contents) requester.requestFocus() }
                     val rows = found
                     if (rows == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                     else if (rows.isEmpty())
