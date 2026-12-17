@@ -81,6 +81,47 @@ class OutlineTest {
                 .encodeToByteArray(),
         )
 
+    @Test fun nestedSectionSearch() {
+        val headings = listOf(
+            SectionHeading("Regions", 1),
+            SectionHeading("Arctic", 2),
+            SectionHeading("Sea ice", 4),
+            SectionHeading("Antarctic", 2),
+            SectionHeading("Sea ice", 4),
+        )
+        val parents = headings.sectionParents()
+        assertEquals("Regions › Antarctic", parents.last())
+        val query = SectionSearch("ICE antarctic sea")
+        assertEquals(listOf(4), headings.indices.filter { query.matches(headings[it].title, parents[it]) })
+        assertFalse(SectionSearch("Regions").matches("Sea ice", parents.last()))
+        assertEquals(2, query.marked("Sea ice").spanStyles.size)
+    }
+
+    @Test fun jumpsToNestedHeading() {
+        val body = blocks + List(50) { ArticleBlock("p", listOf(ArticleSpan("After $it"))) }
+        val state = LazyListState()
+        val scene = ImageComposeScene(width = 560, height = 720, density = Density(1f, 1.4f)) {
+            MaterialTheme {
+                Column {
+                    DesktopOutline(body, state, "", {}) {}
+                    LazyColumn(state = state) { items(body) { Text(it.text, Modifier.padding(16.dp)) } }
+                }
+            }
+        }
+        try {
+            with(ReaderControls(scene)) {
+                click("Contents")
+                await("input").config[androidx.compose.ui.semantics.SemanticsActions.SetText]
+                    .action!!(androidx.compose.ui.text.AnnotatedString("cores climate"))
+                click("Climate › Ice sheets › Flow › Ice cores")
+                repeat(10) { scene.render().close() }
+                assertEquals(5, state.firstVisibleItemIndex)
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test
     fun contentsAndPassages() {
         val headings = passageMatches(blocks, "", true)

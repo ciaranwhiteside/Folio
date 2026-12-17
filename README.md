@@ -4,7 +4,9 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
-**In development** Explore suggests single filter changes when no editions match. Counts use loaded results. Any size keeps the image requirement, and Images optional keeps the size limit. Language, query and source stay selected.
+**In development** Find a section in Contents using words from the heading and its parents in any order. Include a word from the heading itself. Android lists up to 10,000 headings in supported articles. For headings without a unique link, Find heading text opens in-page search and may also match earlier mentions.
+
+Explore suggests single filter changes when no editions match. Counts use loaded results. Any size keeps the image requirement, and Images optional keeps the size limit. Language, query and source stay selected.
 
 Choose Back up in notebook settings for an unencrypted Folio ZIP. It includes bookmarks, notes and collection names. Keep the ZIP private and import it directly without extracting it. The limit is 100,000 bookmarks, 100,000 notes and 32 MB of uncompressed record data. Export JSON remains available for older readers, up to 20,000 bookmarks and 4 MB. Neither format includes archive files.
 

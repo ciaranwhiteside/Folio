@@ -107,7 +107,7 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
         if (target >= 0) scope.launch { state.animateScrollToItem(target) }
     }
     LaunchedEffect(page.anchor, blocks) { jump(page.anchor) }
-    var find by remember { mutableStateOf("") }
+    var find by remember(blocks, page.findPassage) { mutableStateOf(page.findPassage) }
     val primary = MaterialTheme.colorScheme.primary
     val scrolls = remember(blocks) { mutableMapOf<Int, ScrollState>() }
     Column(

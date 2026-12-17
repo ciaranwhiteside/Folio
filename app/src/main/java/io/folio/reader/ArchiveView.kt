@@ -26,6 +26,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toColorInt
+import folio.SectionHeading
+import folio.SectionSearch
+import folio.sectionParents
 import folio.LocalZim
 import folio.MapRegion
 import folio.MapViewer
@@ -37,7 +40,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.jsoup.Jsoup
 import org.kiwix.libzim.Archive
 
 internal class DocumentSource(val open: () -> LocalZim) : ArticleSource {
@@ -751,32 +753,30 @@ internal fun ArchiveView(
             if (toc) {
                 var filter by remember { mutableStateOf("") }
                 val headings by
-                    produceState<List<Triple<String, String, Boolean>>?>(null, path) {
+                    produceState<List<SectionHeading>?>(null, path) {
                         value =
                             withContext(Dispatchers.IO) {
                                 runCatching {
                                         val data = prepared.get(archive, page.book, path).bytes
                                         require(data.size <= 6_000_000)
-                                        val html = data.decodeToString()
-                                        Jsoup.parse(html)
-                                            .select("h2,h3,h4")
-                                            .take(250)
-                                            .mapNotNull { h ->
-                                                val id =
-                                                    h.id()
-                                                        .ifEmpty {
-                                                            h.selectFirst("[id]")?.id().orEmpty()
-                                                        }
-                                                        .ifEmpty { h.parent()?.id().orEmpty() }
-                                                if (id.isBlank() || h.text().isBlank()) null
-                                                else Triple(h.text(), id, h.tagName() == "h2")
-                                            }
-                                            .distinctBy { it.second }
+                                        articleHeadings(data.decodeToString())
                                     }
                                     .getOrDefault(emptyList())
                             }
                     }
-                val sections = headings.orEmpty().filter { it.first.contains(filter.trim(), true) }
+                val rows = headings.orEmpty()
+                val parents = remember(rows) { rows.sectionParents() }
+                val query = remember(filter) { SectionSearch(filter) }
+                val filtered by key(rows, query) {
+                    produceState<List<Int>?>(null) {
+                        value = withContext(Dispatchers.Default) {
+                            rows.indices.filter { query.matches(rows[it].title, parents[it]) }
+                        }
+                    }
+                }
+                val sections = filtered.orEmpty()
+                val outlineState = rememberLazyListState()
+                LaunchedEffect(filter) { outlineState.scrollToItem(0) }
                 AlertDialog(
                     { toc = false },
                     title = {
@@ -794,7 +794,7 @@ internal fun ArchiveView(
                         }
                     },
                     text = {
-                        LazyColumn {
+                        LazyColumn(state = outlineState) {
                             item {
                                 TextButton({
                                     web?.scrollTo(0, 0)
@@ -804,32 +804,39 @@ internal fun ArchiveView(
                                 }
                                 TextButton({ toc = false; passages = true }) { Text("Key passages") }
                             }
-                            if (headings == null) item { LinearProgressIndicator() }
+                            if (headings == null || filtered == null) item { LinearProgressIndicator() }
                             if (headings?.isEmpty() == true)
                                 item {
                                     Text(
                                         "No section links in this article. Use Find to jump to a phrase."
                                     )
                                 }
-                            if (filter.isNotBlank() && sections.isEmpty())
+                            if (filter.isNotBlank() && filtered != null && sections.isEmpty())
                                 item { Text("No matching sections") }
-                            items(sections) { (title, anchor, major) ->
-                                Row(
+                            items(sections) { index ->
+                                val (title, level, anchor) = rows[index]
+                                val major = level <= 2
+                                Column(
                                     Modifier.fillMaxWidth()
                                         .clickable {
-                                            web?.loadUrl(url + "#" + Uri.encode(anchor))
+                                            if (anchor.isBlank()) {
+                                                term = title
+                                                find = true
+                                            } else web?.loadUrl(url + "#" + Uri.encode(anchor))
                                             toc = false
                                         }
                                         .heightIn(min = 50.dp)
                                         .padding(
-                                            start = if (major) 0.dp else 16.dp,
+                                            start = if (filter.isNotBlank()) 0.dp else ((level - 2).coerceAtLeast(0) * 10).dp,
                                             top = 10.dp,
                                             bottom = 10.dp,
                                         ),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    verticalArrangement = Arrangement.Center,
                                 ) {
+                                    if (filter.isNotBlank() && parents[index].isNotEmpty())
+                                        Text(query.marked(parents[index]), style = MaterialTheme.typography.bodySmall)
                                     Text(
-                                        title,
+                                        query.marked(title),
                                         color =
                                             if (major) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.onSurface,
@@ -837,6 +844,7 @@ internal fun ArchiveView(
                                             if (major) FontWeight.SemiBold else FontWeight.Normal,
                                         style = MaterialTheme.typography.bodyLarge,
                                     )
+                                    if (anchor.isBlank()) Text("Find heading text", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }

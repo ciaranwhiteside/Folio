@@ -74,15 +74,13 @@ internal fun DesktopOutline(
                     99,
                 )
         }
-    var hits by remember(blocks) { mutableStateOf(emptyList<Int>()) }
-    var selected by remember(blocks) { mutableIntStateOf(0) }
+    // Render the selected passage and its controls in the same frame as the chapter.
+    var hits by remember(blocks, initialSearch) {
+        mutableStateOf(if (initialSearch.isBlank()) emptyList() else passageMatches(blocks, initialSearch, false))
+    }
+    var selected by remember(blocks, initialSearch) { mutableIntStateOf(0) }
     LaunchedEffect(blocks, initialSearch) {
-        if (initialSearch.isNotBlank()) {
-            hits = passageMatches(blocks, initialSearch, false)
-            selected = 0
-            highlightMatches(initialSearch)
-            state.scrollToItem(hits.firstOrNull() ?: 0)
-        }
+        if (initialSearch.isNotBlank()) state.scrollToItem(hits.firstOrNull() ?: 0)
     }
     fun openFind() {
         query = active
@@ -217,6 +215,13 @@ internal fun DesktopOutline(
     } else if (mode.isNotEmpty()) {
         val contents = mode == "Contents"
         val term = query.trim()
+        val sectionSearch = remember(term) { SectionSearch(term) }
+        val parents = remember(blocks, contents) {
+            if (!contents) emptyMap() else {
+                val labels = headings.map { SectionHeading(blocks[it].text, blocks[it].level()) }
+                headings.zip(labels.sectionParents()).toMap()
+            }
+        }
         val found by
             key(mode, term) {
                 produceState<List<Int>?>(null, blocks) {
@@ -226,7 +231,8 @@ internal fun DesktopOutline(
                             if (contents) headings else emptyList()
                         } else
                             withContext(Dispatchers.Default) {
-                                passageMatches(blocks, term, contents)
+                                if (contents) headings.filter { sectionSearch.matches(blocks[it].text, parents.getValue(it)) }
+                                else passageMatches(blocks, term, false)
                             }
                 }
             }
@@ -266,7 +272,12 @@ internal fun DesktopOutline(
                                     val block = blocks[index]
                                     val here = contents && current == index
                                     Text(
-                                        highlight(passagePreview(block.text, term), term),
+                                        if (contents && term.isNotBlank()) {
+                                            val context = parents.getValue(index)
+                                            sectionSearch.marked(
+                                                if (context.isEmpty()) block.text else "$context › ${block.text}"
+                                            )
+                                        } else highlight(passagePreview(block.text, term), term),
                                         Modifier.fillMaxWidth()
                                             .clickable {
                                                 if (!contents) {
@@ -281,7 +292,7 @@ internal fun DesktopOutline(
                                             .heightIn(min = 48.dp)
                                             .padding(
                                                 start =
-                                                    if (contents) (block.level() * 10).dp
+                                                    if (contents && term.isBlank()) (block.level() * 10).dp
                                                     else 10.dp,
                                                 end = 8.dp,
                                                 top = 14.dp,
@@ -292,7 +303,7 @@ internal fun DesktopOutline(
                                             else MaterialTheme.colorScheme.onSurface,
                                         fontWeight =
                                             if (here) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 3,
+                                        maxLines = if (contents) Int.MAX_VALUE else 3,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     HorizontalDivider()
