@@ -360,7 +360,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             OfflineSources(copy, lang, category, criteria, { category = it }, { managing = true })
         } else if (showSources) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ pickingSource = true }, Modifier.weight(1f, false).heightIn(min = 48.dp)) {
+                TextButton({ pickingSource = true }, Modifier.weight(1f).heightIn(min = 48.dp)) {
                     Icon(Icons.Outlined.FilterList, null)
                     Spacer(Modifier.width(6.dp))
                     Text(sourceName(scopeSource))
@@ -368,6 +368,13 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 }
                 if (scopeSource.isNotEmpty()) IconButton({ chooseSource("") }) {
                     Icon(Icons.Outlined.Close, "Clear source")
+                }
+                if (!browse) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        CompactTopics(topics.indexOfFirst { it.term == scopeSource }, searching = true) {
+                            chooseTopic(it)
+                        }
+                    }
                 }
             }
             if (pickingSource) SourceDialog(books, "", scopeSource, true, criteria,
@@ -599,7 +606,9 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 if (!loading && !scanning && !filtering && !error && !checkingSpace && groups.isEmpty())
                     Column(Modifier.padding(20.dp)) {
                         Text(
-                            if (categoryMiss) "No ${topic.label} editions on these pages"
+                            if (scopeSource.isNotEmpty() && scoped.isEmpty() && more)
+                                "No ${sourceName(scopeSource)} matches on these pages"
+                            else if (categoryMiss) "No ${topic.label} editions on these pages"
                             else if (books.isEmpty() && more) "No downloadable editions on these pages"
                             else if (books.isEmpty()) "No collections found"
                             else if (more) "No matches in loaded editions" else "No editions match these filters",
@@ -839,11 +848,18 @@ private fun TopicArt(topic: Topic, modifier: Modifier) {
 }
 
 @Composable
-private fun CompactTopics(index: Int, choose: (Int) -> Unit) {
+private fun CompactTopics(index: Int, searching: Boolean = false, choose: (Int) -> Unit) {
     var show by remember { mutableStateOf(false) }
-    val current = topics[index]
-    Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
-        Row(
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    Box(if (searching) Modifier else Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        if (searching) TextButton({
+            focus.clearFocus()
+            show = true
+        }, Modifier.heightIn(min = 48.dp)) {
+            Icon(Icons.Outlined.Category, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Categories")
+        } else Row(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(palette.surfaceVariant)
@@ -851,6 +867,7 @@ private fun CompactTopics(index: Int, choose: (Int) -> Unit) {
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val current = topics[index]
             TopicArt(current, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)))
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text("Category", style = MaterialTheme.typography.labelSmall, color = palette.onSurfaceVariant)

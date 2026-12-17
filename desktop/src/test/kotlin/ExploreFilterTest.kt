@@ -18,6 +18,10 @@ class ExploreFilterTest {
             override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) = Unit
             override suspend fun catalog(query: String, language: String, start: Int): List<Listing> {
                 requests.add(query)
+                if (query == "reef") return List(if (start == 0) 30 else 1) { i ->
+                    val source = if (start == 0) "ted" else "wikivoyage"
+                    Listing("Reef $start $i", "https://example.org/zim/$source/reef$i.zim", 120, "", pictures = true)
+                }
                 return List(12) { i ->
                     val source = when {
                         query == "wikipedia" -> "wikipedia"
@@ -80,6 +84,19 @@ class ExploreFilterTest {
                 click("Clear filters")
                 await("12 editions loaded")
                 assertEquals(listOf("wikipedia", "ifixit", "repair", "ifixit", "", "coast", "Ocean"), requests)
+                val beforePaging = requests.size
+                search("reef")
+                await("30 editions loaded")
+                click("Categories")
+                click("Travel")
+                await("No Wikivoyage matches on these pages")
+                click("Find more matches · Up to 10 pages")
+                await("1 of 31 editions match")
+                assertEquals("reef", await("input").config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+                click("Categories")
+                click("All categories")
+                await("31 editions loaded")
+                assertEquals(listOf("reef", "reef"), requests.drop(beforePaging))
             }
         } finally { scene.close() }
     }
