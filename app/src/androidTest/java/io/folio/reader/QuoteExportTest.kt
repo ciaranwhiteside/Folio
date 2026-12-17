@@ -14,7 +14,8 @@ import org.junit.Test
 
 class QuoteExportTest {
     @Test fun filteredQuotesThroughDocumentsUi() = runBlocking<Unit> {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("quoteExport") == "yes")
+        val mode = InstrumentationRegistry.getArguments().getString("quoteExport")
+        assumeTrue(mode == "yes" || mode == "guide")
         check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -37,6 +38,34 @@ class QuoteExportTest {
         try {
             context.startActivity(Intent(context, WorkspaceActivity::class.java)
                 .putExtra("tab", 2).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            if (mode == "guide") {
+                see("2 saved pages")
+                see("Export").click()
+                see("Reading guide (HTML)").click()
+                val input = requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000))
+                input.text = "Tides & currents"
+                see("Review guide").click()
+                see("2 of 2 selected")
+                see("Sky")
+                see("“Unrelated”").click()
+                see("1 of 2 selected")
+                see("Back").click()
+                see("Review guide").click()
+                see("1 of 2 selected")
+                device.waitForIdle()
+                device.takeScreenshot(context.cacheDir.resolve("guide-review.png"))
+                see("Choose file").click()
+                see("Folio-guide.html")
+                requireNotNull(device.wait(Until.findObject(By.res("android", "button1")), 5000)).click()
+                see("Reading guide saved")
+                val html = device.executeShellCommand("cat /sdcard/Download/Folio-guide.html")
+                val doc = org.jsoup.Jsoup.parse(html)
+                assertEquals("Tides & currents", doc.title())
+                assertEquals(listOf("Waves"), doc.select("article h2").eachText())
+                assertEquals(listOf("海 🌊", "Wind"), doc.select("blockquote").eachText())
+                for (word in listOf("private", "#field", "Unrelated", "Sun")) check(word !in html)
+                return@runBlocking
+            }
             see("#field").click()
             see("1 saved page")
             see("Export").click()

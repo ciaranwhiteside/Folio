@@ -55,14 +55,24 @@ internal fun reconnectPages(
     }
 }
 
+// A restored external page can share a collection ID with a bundled guide.
+// Only a known guide path can be read as one of its pages.
+private fun Map<String, Book>.sourceFor(page: Page): Book? {
+    val book = this[page.book] ?: return null
+    if (book.pages.isNotEmpty() && guides.any { it === book } && book.pages.none { it.path == page.path })
+        return null
+    return book
+}
+
 internal fun savedSources(
     saved: List<Page>,
     books: Map<String, Book>,
     previous: Map<String, String>,
 ) = buildMap {
     for (page in saved) {
-        val title = books[page.book]?.title ?: previous[page.book] ?: continue
-        put(page.book, title)
+        val book = books.sourceFor(page)
+        val title = book?.title ?: previous[page.book] ?: continue
+        if (book == null || page.book !in this) put(page.book, title)
     }
 }
 
@@ -89,7 +99,7 @@ internal fun notebookEntries(
 ): List<Clip> =
     pages.mapIndexedNotNull { index, page ->
         if (index % 128 == 0) checkpoint()
-        val book = books[page.book]
+        val book = books.sourceFor(page)
         if (history && book == null) return@mapIndexedNotNull null
         Clip(
             page,

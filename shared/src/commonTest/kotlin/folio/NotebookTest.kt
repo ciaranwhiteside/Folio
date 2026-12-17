@@ -3,6 +3,21 @@ package folio
 import kotlin.test.*
 
 class NotebookTest {
+    @Test fun unknownGuidePathKeepsImportedSource() {
+        val sky = guides.first { it.id == "sky" }
+        val books = mapOf(sky.id to sky)
+        val external = Page("sky", "sun", "Sun")
+        val known = sky.pages.first()
+        val previous = mapOf("sky" to "Sky")
+        for (pages in listOf(listOf(external, known), listOf(known, external))) {
+            val names = savedSources(pages, books, previous)
+            assertEquals(previous, names)
+            val rows = notebookEntries(pages, books, names, emptyMap(), false)
+            assertEquals("Sky", rows.single { !it.available }.source)
+            assertEquals(sky.title, rows.single { it.available }.source)
+        }
+    }
+
     @Test fun guideEscapesMarkupAndKeepsNotesPrivateByDefault() {
         val clip = Clip(Page("secret", "hidden", "<img src=x>"), "A & B", "#private\n“Sea 🌊”")
         val rows = listOf(clip, clip.copy(note = "<script>secret</script>"))
