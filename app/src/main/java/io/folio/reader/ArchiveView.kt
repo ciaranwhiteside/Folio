@@ -968,6 +968,7 @@ table {font: .94rem/1.5 sans-serif; margin-block:1em} th {background:#51977724; 
 tr:nth-child(even) {background:#5197770e}
 table.folio-data {border-collapse:separate; border-spacing:0}
 .folio-data tr > * {min-width:7em; box-sizing:border-box}
+.folio-data tr > th:not(:first-child) {overflow-wrap:break-word; word-break:normal}
 @media (min-width: 320px) {
  .folio-data tr > :first-child {position:sticky; inset-inline-start:0; z-index:1;
     min-width:min(27vw, 10em); max-width:min(36vw, 14em); white-space:normal; font-weight:600;

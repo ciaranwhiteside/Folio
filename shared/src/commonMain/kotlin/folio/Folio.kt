@@ -602,8 +602,9 @@ fun Folio(
                                                 contentDescription = nav("Reading tabs")
                                             },
                                         ) {
+                                            val badgeDensity = androidx.compose.ui.platform.LocalDensity.current
                                             Box(
-                                                Modifier.size(24.dp)
+                                                Modifier.size((24f * badgeDensity.fontScale).coerceIn(24f, 32f).dp)
                                                     .border(
                                                         1.8.dp,
                                                         colors.onSurface,
@@ -614,6 +615,9 @@ fun Folio(
                                                 Text(
                                                     "${parked.size+1}",
                                                     style = MaterialTheme.typography.labelMedium,
+                                                    fontSize = with(badgeDensity) { minOf(12f, 18.dp.toSp().value).sp },
+                                                    lineHeight = with(badgeDensity) { minOf(16f, 24.dp.toSp().value).sp },
+                                                    maxLines = 1,
                                                 )
                                             }
                                         }

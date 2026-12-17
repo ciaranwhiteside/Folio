@@ -480,6 +480,50 @@ class DocumentReaderTest {
     fun deepPdf() = deepSearch("pdf")
 
     @Test
+    fun wideTable() {
+        val prefs = context.getSharedPreferences("linked-zim", 0)
+        val id = "link-doc-test-" + java.util.UUID.randomUUID()
+        val file = File.createTempFile("ports", ".epub", context.cacheDir)
+        try {
+            java.util.zip.ZipOutputStream(file.outputStream()).use { zip ->
+                fun entry(path: String, text: String) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(path))
+                    zip.write(text.encodeToByteArray())
+                    zip.closeEntry()
+                }
+                entry("META-INF/container.xml", """<container><rootfile full-path="book.opf"/></container>""")
+                entry("book.opf", """<package><manifest>
+                    <item id="c" href="index.xhtml" media-type="application/xhtml+xml"/>
+                    </manifest><spine><itemref idref="c"/></spine></package>""")
+                entry("index.xhtml", """<html><body><h1>Ports of call</h1>
+                    <table><tr><th>Port</th><th>Arrival</th><th>Berth</th><th>Day</th><th>Departure</th></tr>
+                    <tr><td>Dublin</td><td>08:30</td><td>East</td><td>Friday</td><td>12:45</td></tr>
+                    <tr><td>Cork</td><td>11:20</td><td>North</td><td>Sunday</td><td>16:50</td></tr>
+                    </table></body></html>""")
+            }
+            prefs.edit().putString(id, JSONObject().put("uri", android.net.Uri.fromFile(file).toString())
+                .put("format", "epub").put("info", "Linked · EPUB").put("title", "Ports").toString()).commit()
+            open(Page(id, "index.xhtml", "Ports"))
+            see("Dublin")
+            device.waitForIdle()
+            val start = see("Dublin").visibleBounds
+            val width = device.displayWidth
+            shot("ports-before")
+            repeat(4) {
+                device.swipe(width * 8 / 10, start.centerY(), width / 4, start.centerY(), 16)
+                device.waitForIdle()
+            }
+            shot("ports-after")
+            val end = see("12:45").visibleBounds
+            Assert.assertEquals(start, see("Dublin").visibleBounds)
+            Assert.assertTrue("Overlapping cells: $start and $end", end.left > start.right && end.right <= width)
+        } finally {
+            prefs.edit().remove(id).commit()
+            file.delete()
+        }
+    }
+
+    @Test
     fun illustratedGallery() {
         val prefs = context.getSharedPreferences("linked-zim", 0)
         val id = "link-doc-test-" + java.util.UUID.randomUUID()
