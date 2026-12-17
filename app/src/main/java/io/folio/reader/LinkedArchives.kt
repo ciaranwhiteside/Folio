@@ -123,10 +123,17 @@ internal class LinkedArchives(private val context: Context) {
         }
     }
 
+    // A grant must outlive the record on disk, even if the process dies immediately.
+    @android.annotation.SuppressLint("UseKtx")
     @Synchronized
-    fun remove(id: String) {
-        val uri = JSONObject(links.getString(id, null) ?: return).getString("uri").toUri()
-        links.edit { remove(id) }
-        grants.releaseIfUnused(uri.toString())
+    fun remove(id: String): Boolean {
+        val previous = links.getString(id, null) ?: return true
+        val uri = JSONObject(previous).getString("uri")
+        if (!links.edit().remove(id).commit()) {
+            links.edit { putString(id, previous) }
+            return false
+        }
+        grants.releaseIfUnused(uri)
+        return true
     }
 }

@@ -141,14 +141,17 @@ class TransferQueue(private val app: Application, private val library: Library) 
 
     // The KTX edit helper discards commit's Boolean. Check it before acknowledging a new ticket.
     @android.annotation.SuppressLint("UseKtx")
-    private fun persistNew(t: Ticket) = prefs.edit().putString(t.id, t.encode()).commit()
+    private fun persist(t: Ticket) = prefs.edit().putString(t.id, t.encode()).commit()
 
     @Synchronized
     private fun save(t: Ticket) {
-        // New tickets must survive process teardown as soon as enqueue returns.
-        if (t.id !in entries) {
-            if (!persistNew(t)) {
-                prefs.edit { remove(t.id) }
+        // Publish new tickets and pauses only after they survive process teardown.
+        val previous = entries[t.id]
+        if (previous == null || t.reason == "Paused") {
+            if (!persist(t)) {
+                prefs.edit {
+                    if (previous == null) remove(t.id) else putString(t.id, previous.encode())
+                }
                 library.notice.value =
                     "Could not save transfer. Check available space and try again."
                 return
@@ -230,12 +233,19 @@ class TransferQueue(private val app: Application, private val library: Library) 
         }
     }
 
-    @Synchronized
     override fun pause(id: String) {
-        val t = entries[id] ?: return
-        manager.cancelUniqueWork(id)
+        val ticket = synchronized(this) { entries[id] } ?: return
+        io.launch { pauseStored(ticket) }
+    }
+
+    @Synchronized
+    private fun pauseStored(t: Ticket) {
+        val id = t.id
+        if (entries[id] != t || t.reason.isNotEmpty()) return
         fail(t, "Paused")
         val paused = entries[id]
+        if (paused == t) return
+        manager.cancelUniqueWork(id)
         io.launch {
             gate.withLock {
                 val actual = stage(id).part.length()

@@ -1304,10 +1304,11 @@ fun Folio(
                 confirmButton = { TextButton(::closeSettings) { Text("Done") } },
             )
         if (confirm) {
+            var working by remember { mutableStateOf(false) }
             var erase by remember(active?.id) { mutableStateOf(false) }
             val count = saved.count { it.book == active?.id }
             AlertDialog(
-                { confirm = false },
+                { if (!working) confirm = false },
                 title = { Text(if (active != null) "Remove this archive?" else "Clear history?") },
                 text = {
                     if (active == null) {
@@ -1323,6 +1324,7 @@ fun Folio(
                                         .padding(top = 12.dp)
                                         .toggleable(
                                             value = erase,
+                                            enabled = !working,
                                             role = androidx.compose.ui.semantics.Role.Checkbox,
                                             onValueChange = { erase = it },
                                         )
@@ -1351,35 +1353,43 @@ fun Folio(
                         }
                 },
                 confirmButton = {
-                    TextButton({
-                        if (active != null) {
-                            if (!platform.remove(active)) {
+                    TextButton(
+                        enabled = !working,
+                        onClick = {
+                            working = true
+                            scope.launch {
+                                if (active != null) {
+                                    if (!platform.remove(active)) {
+                                        confirm = false
+                                        return@launch
+                                    }
+                                    book = null
+                                    if (erase) {
+                                        notes = notes.filterNot { it.book == active.id }
+                                        platform.write("notes", notes.encode())
+                                        saved = saved.filterNot { it.book == active.id }
+                                        platform.write("saved", saved.encode())
+                                    }
+                                }
+                                parked =
+                                    if (active == null) emptyList()
+                                    else
+                                        parked
+                                            .map { stack -> stack.filterNot { it.book == active.id } }
+                                            .filter { it.isNotEmpty() }
+                                if (active == null) platform.clearReadingPositions()
+                                history = history.filter { active != null && it.book != active.id }
+                                platform.write("history", history.encode())
                                 confirm = false
-                                return@TextButton
                             }
-                            book = null
-                            if (erase) {
-                                notes = notes.filterNot { it.book == active.id }
-                                platform.write("notes", notes.encode())
-                                saved = saved.filterNot { it.book == active.id }
-                                platform.write("saved", saved.encode())
-                            }
-                        }
-                        parked =
-                            if (active == null) emptyList()
-                            else
-                                parked
-                                    .map { stack -> stack.filterNot { it.book == active.id } }
-                                    .filter { it.isNotEmpty() }
-                        if (active == null) platform.clearReadingPositions()
-                        history = history.filter { active != null && it.book != active.id }
-                        platform.write("history", history.encode())
-                        confirm = false
-                    }) {
-                        Text(if (active != null) "Remove" else "Clear")
+                        },
+                    ) {
+                        Text(if (working) "Removing…" else if (active != null) "Remove" else "Clear")
                     }
                 },
-                dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },
+                dismissButton = {
+                    TextButton({ confirm = false }, enabled = !working) { Text("Cancel") }
+                },
             )
         }
     }

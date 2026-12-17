@@ -1,0 +1,86 @@
+package io.folio.reader
+
+import android.content.Intent
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.*
+import java.util.regex.Pattern
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+// Fresh English emulator only. Force-stop Folio between phases to drop temporary grants.
+class LinkedImportTest {
+    @Test
+    fun sharedGrant() {
+        val phase = InstrumentationRegistry.getArguments().getString("grantPhase")
+        assumeTrue(phase in listOf("link", "pause", "copy"))
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val context = inst.targetContext
+        val device = UiDevice.getInstance(inst)
+        val library = (context.applicationContext as FolioApp).store
+        val queue = library.transfers
+        val resolver = context.contentResolver
+        fun find(by: BySelector) =
+            requireNotNull(device.wait(Until.findObject(by), 15000)) { "Missing $by" }
+        runBlocking {
+            withTimeout(90000) {
+                library.ready.await()
+                if (phase == "link") {
+                    assertTrue(library.archives.value.isEmpty() && queue.tasks.value.isEmpty())
+                    assertTrue(resolver.persistedUriPermissions.isEmpty())
+                    context.startActivity(
+                        Intent(context, MainActivity::class.java).addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        )
+                    )
+                    find(By.desc("Add ZIM, PDF or EPUB")).click()
+                    val file = By.textStartsWith("FolioGrantFixture")
+                    if (!device.wait(Until.hasObject(file), 3000)) {
+                        find(By.desc("Show roots")).click()
+                        device.waitForIdle()
+                        find(By.text("Downloads")).click()
+                    }
+                    device.waitForIdle()
+                    find(file).click()
+                    find(By.text(Pattern.compile("(?i)open in place"))).click()
+                    val book = library.archives.first { it.isNotEmpty() }.single()
+                    assertTrue(book.id.startsWith("link-zim-"))
+                    assertTrue(resolver.persistedUriPermissions.single().isReadPermission)
+                    return@withTimeout
+                }
+                val permission = resolver.persistedUriPermissions.single()
+                assertTrue(permission.isReadPermission)
+                val name = android.provider.OpenableColumns.DISPLAY_NAME
+                resolver.query(permission.uri, arrayOf(name), null, null, null)!!.use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals("FolioGrantFixture.zim", it.getString(0))
+                }
+                if (phase == "pause") {
+                    val book = library.archives.value.single()
+                    library.linked.open(book.id).use { it.canonical("") }
+                    queue.gate.withLock {
+                        queue.importFile(permission.uri)
+                        val ticket = queue.tasks.first { it.isNotEmpty() }.single()
+                        queue.pause(ticket.id)
+                        queue.tasks.first { it.singleOrNull()?.paused == true }
+                        assertTrue(library.remove(book))
+                        assertEquals(permission.uri, resolver.persistedUriPermissions.single().uri)
+                    }
+                    return@withTimeout
+                }
+                assertTrue(library.archives.value.isEmpty())
+                val ticket = queue.tasks.value.single()
+                assertTrue(ticket.paused)
+                queue.resume(ticket.id)
+                val copy = library.archives.first { it.isNotEmpty() }.single()
+                assertFalse(copy.id.startsWith("link-"))
+                queue.tasks.first { it.isEmpty() }
+                assertTrue(resolver.persistedUriPermissions.isEmpty())
+                assertNotNull(library.random(copy))
+            }
+        }
+    }
+}

@@ -77,7 +77,7 @@ internal object Desktop : Platform {
         }
     }
 
-    override fun remove(book: Book): Boolean {
+    override suspend fun remove(book: Book): Boolean {
         index.remove(book)
         paths.remove(book.id)
         editions.remove(book.id)

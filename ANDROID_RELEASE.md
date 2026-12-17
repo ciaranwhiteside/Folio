@@ -1,5 +1,20 @@
 # Folio Android release checks
 
+## Linked ZIM and paused import
+
+Use a fresh English API 36 emulator with the debug app and instrumentation APKs installed and notification permission granted. Push a valid ZIM with random articles to /sdcard/Download/FolioGrantFixture.zim and have Android scan it. The tested Climate change by Wikipedia fixture had SHA-256 dbcc313b4dd30cf7abbb1e6481c493d82937262158ea97624ca879a0bcf98b67.
+
+```powershell
+foreach ($phase in 'link','pause','copy') {
+    adb -s $Serial shell am force-stop io.folio.reader
+    $result = adb -s $Serial shell am instrument -w -e grantPhase $phase -e class io.folio.reader.LinkedImportTest io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+    $result
+    if ($result -notcontains 'OK (1 test)') { throw "Failed $phase" }
+}
+```
+
+The first phase uses Android Files. The second pauses an import of the same URI before unlinking. The third checks the pause survived, resumes the copy, checks grant release and opens a random article. Compare the private copy and original file hashes. This does not test removable storage or third-party file providers.
+
 ## Metered queue verification
 
 Use an empty disposable Android emulator with debug and test APKs installed. Allow notifications for this test app. In airplane mode with no active network run QueueNetworkTest with the offline phase. After the process exits, confirm both entries are present in queue.xml. Reconnect using a validated metered network with Wi-Fi off, then run the metered phase. This downloads about 1 MB from the public catalog. If the catalog retires either test edition, update the fixture URLs first.

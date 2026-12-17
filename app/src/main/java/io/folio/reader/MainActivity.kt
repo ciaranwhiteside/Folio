@@ -478,10 +478,16 @@ class Library(private val app: Application, private val directory: String = "arc
         else
             "Delete Folio’s local copy of this collection to free space. Any original file outside Folio stays in place."
 
+    override suspend fun remove(book: Book) = withContext(Dispatchers.IO) { removeStored(book) }
+
     @Synchronized
-    override fun remove(book: Book): Boolean {
-        if (book.id.startsWith("link-")) linked.remove(book.id)
-        else if (!file(book.id).delete()) {
+    private fun removeStored(book: Book): Boolean {
+        if (book.id.startsWith("link-")) {
+            if (!linked.remove(book.id)) {
+                notice.value = "Could not save the change. Check available storage and try again."
+                return false
+            }
+        } else if (!file(book.id).delete()) {
             notice.value = "Could not remove archive"
             return false
         }
