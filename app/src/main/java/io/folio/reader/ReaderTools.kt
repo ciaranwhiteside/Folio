@@ -7,19 +7,31 @@ import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import folio.*
 import kotlinx.coroutines.*
 
 @Composable
 internal fun ListenTools(page: Page, load: suspend () -> String) {
+    key(page) { ArticleSpeech(page, load) }
+}
+
+@Composable
+private fun ArticleSpeech(page: Page, load: suspend () -> String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var listen by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton({ listen = !listen }) { Text(if (listen) "Stop" else "Read aloud") }
         OutlinedButton(
             {
@@ -58,11 +70,8 @@ internal fun ListenTools(page: Page, load: suspend () -> String) {
         produceState<List<String>?>(null, page) {
             value =
                 runCatching {
-                        load()
-                            .lineSequence()
-                            .filter { it.isNotBlank() }
-                            .flatMap { it.chunked(1800) }
-                            .toList()
+                        val text = load()
+                        withContext(Dispatchers.Default) { speechPassages(text) }
                     }
                     .getOrDefault(emptyList())
         }
@@ -73,7 +82,20 @@ internal fun ListenTools(page: Page, load: suspend () -> String) {
     var rate by remember { mutableFloatStateOf(1f) }
     var play by remember { mutableStateOf(true) }
     var failure by remember { mutableStateOf("") }
-    var token by remember { mutableIntStateOf(0) }
+    val playback = remember(page) { SpeechPlayback() }
+    var spoken by remember(page) { mutableStateOf<IntRange?>(null) }
+    var request by remember { mutableIntStateOf(0) }
+    fun interrupt(reset: Boolean = false) {
+        playback.stop(reset)
+        if (reset) spoken = null
+        speech?.stop()
+        failure = ""
+        request++
+    }
+    fun seek(target: Int) {
+        interrupt(reset = true)
+        index = target
+    }
     DisposableEffect(context) {
         var engine: TextToSpeech? = null
         engine =
@@ -99,9 +121,16 @@ internal fun ListenTools(page: Page, load: suspend () -> String) {
                             object : UtteranceProgressListener() {
                                 override fun onStart(id: String) {}
 
+                                override fun onRangeStart(id: String, start: Int, end: Int, frame: Int) {
+                                    scope.launch {
+                                        playback.word(id, start, end)?.let { spoken = it }
+                                    }
+                                }
+
                                 override fun onDone(id: String) {
                                     scope.launch {
-                                        if (id == token.toString()) {
+                                        if (playback.complete(id)) {
+                                            spoken = null
                                             if (index + 1 < (chunks?.size ?: 0)) index++
                                             else listen = false
                                         }
@@ -111,7 +140,7 @@ internal fun ListenTools(page: Page, load: suspend () -> String) {
                                 @Deprecated("Android callback")
                                 override fun onError(id: String) {
                                     scope.launch {
-                                        if (id == token.toString())
+                                        if (playback.complete(id, reset = false))
                                             failure = "Unable to play this voice."
                                     }
                                 }
@@ -122,44 +151,67 @@ internal fun ListenTools(page: Page, load: suspend () -> String) {
                 }
             }
         onDispose {
-            token++
+            playback.stop(reset = true)
             engine?.stop()
             engine?.shutdown()
             engine = null
         }
     }
-    LaunchedEffect(speech, play, index, rate, selected, chunks) {
+    LaunchedEffect(speech, index, request, chunks) {
         val t = speech ?: return@LaunchedEffect
-        token++
-        t.stop()
         val chunk = chunks?.getOrNull(index) ?: return@LaunchedEffect
         if (play) {
             if (t.setVoice(voices[selected]) != TextToSpeech.SUCCESS)
                 failure = "Unable to use this voice."
             else {
                 t.setSpeechRate(rate)
+                val (id, utterance) = playback.begin(chunk)
                 if (
-                    t.speak(chunk, TextToSpeech.QUEUE_FLUSH, null, token.toString()) ==
+                    t.speak(utterance, TextToSpeech.QUEUE_FLUSH, null, id) ==
                         TextToSpeech.ERROR
-                )
+                ) {
+                    playback.stop()
                     failure = "Unable to read this section."
+                }
             }
         }
     }
     when {
-        failure.isNotBlank() -> Text(failure)
+        failure.isNotBlank() && speech == null -> Text(failure)
         chunks?.isEmpty() == true -> Text("No readable text in this entry.")
         speech == null || chunks == null -> LinearProgressIndicator()
         else -> {
-            Text(
-                "Passage ${index+1} of ${chunks?.size}",
-                style = MaterialTheme.typography.labelLarge,
-            )
-            Text(chunks?.getOrNull(index).orEmpty(), maxLines = 3)
-            Row {
-                TextButton({ index-- }, enabled = index > 0) { Text("Previous") }
-                FilledTonalButton({ play = !play }) { Text(if (play) "Pause" else "Resume") }
-                TextButton({ index++ }, enabled = index + 1 < (chunks?.size ?: 0)) { Text("Next") }
+            val passages = chunks.orEmpty()
+            var seeking by remember { mutableStateOf<Int?>(null) }
+            val shown = seeking ?: index
+            Text("Passage ${shown + 1} of ${passages.size}", style = MaterialTheme.typography.labelLarge)
+            if (passages.size > 1) {
+                Slider(
+                    value = shown.toFloat(),
+                    onValueChange = { seeking = it.roundToInt() },
+                    valueRange = 0f..passages.lastIndex.toFloat(),
+                    onValueChangeFinished = { seeking?.let(::seek); seeking = null },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Choose passage" },
+                )
+            }
+            val passage = passages[shown]
+            val word = spoken
+            val highlight = MaterialTheme.colorScheme.primaryContainer
+            val ink = MaterialTheme.colorScheme.onPrimaryContainer
+            Text(buildAnnotatedString {
+                append(passage)
+                if (seeking == null && word != null && word.last < passage.length)
+                    addStyle(SpanStyle(color = ink, background = highlight, fontWeight = FontWeight.Bold),
+                        word.first, word.last + 1)
+            })
+            if (failure.isNotBlank()) Text(failure, color = MaterialTheme.colorScheme.error)
+            FlowRow {
+                TextButton({ seek(index - 1) }, enabled = index > 0) { Text("Previous") }
+                FilledTonalButton({
+                    play = !play || failure.isNotBlank()
+                    interrupt()
+                }) { Text(if (failure.isNotBlank()) "Retry" else if (play) "Pause" else "Resume") }
+                TextButton({ seek(index + 1) }, enabled = index < passages.lastIndex) { Text("Next") }
             }
             var expanded by remember { mutableStateOf(false) }
             Box {
@@ -172,15 +224,16 @@ internal fun ListenTools(page: Page, load: suspend () -> String) {
                             { Text(v.locale.displayName + " · " + v.name) },
                             {
                                 selected = i
+                                interrupt()
                                 expanded = false
                             },
                         )
                     }
                 }
             }
-            Row {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(.75f, 1f, 1.25f, 1.5f).forEach { v ->
-                    FilterChip(rate == v, { rate = v }, { Text("$v×") })
+                    FilterChip(rate == v, { rate = v; interrupt() }, { Text("$v×") })
                 }
             }
         }

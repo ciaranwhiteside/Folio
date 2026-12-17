@@ -111,6 +111,42 @@ class DocumentReaderTest {
     }
 
     @Test
+    fun articleSpeechControls() {
+        val mode = InstrumentationRegistry.getArguments().getString("speechMode")
+        Assume.assumeTrue(mode == "voice" || mode == "unavailable")
+        val article = guides.flatMap { it.pages }.first { it.title == "Meteor showers" }
+        open(article)
+        press("Reading preferences")
+        see("Read aloud").click()
+        try {
+            if (mode == "unavailable") {
+                see("Install an offline voice")
+            } else {
+                val first = see("Passage 1 of").text
+                Assert.assertTrue("Voice never advanced past the opening passage",
+                    device.wait(Until.gone(By.text(first)), 15000))
+                see("Pause").click()
+                see("Resume")
+                val current = see("Passage ").text
+                android.os.SystemClock.sleep(3500)
+                Assert.assertTrue("Paused voice advanced", device.hasObject(By.text(current)))
+                see("1.25×").click()
+                see("Resume")
+                see("Next").click()
+                Assert.assertTrue(device.wait(Until.gone(By.text(current)), 3000))
+                see("Previous").click()
+                see(current)
+                see("Resume").click()
+                see("Pause")
+            }
+        } finally {
+            shot("speech-controls")
+        }
+        see("Stop").click()
+        see("Read aloud")
+    }
+
+    @Test
     fun nestedSectionNavigation() {
         Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("sections") == "yes")
         val (page, headings) = LocalZim(File(context.filesDir, "archives/paper61.zim")).use { zim ->
