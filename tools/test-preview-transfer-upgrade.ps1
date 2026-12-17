@@ -1,8 +1,8 @@
 # Use only on a fresh offline disposable emulator. No network requests are required.
 param(
     [Parameter(Mandatory)][ValidatePattern('^emulator-\d+$')][string]$Serial,
-    [int]$FromCode = 40,
-    [int]$ToCode = 41
+    [int]$FromCode = 41,
+    [int]$ToCode = 42
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/preview-controls.ps1"

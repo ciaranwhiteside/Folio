@@ -15,8 +15,8 @@ android {
         applicationId = "io.folio.reader"
         minSdk = 26
         targetSdk = 37
-        versionCode = 41
-        versionName = "0.41.0"
+        versionCode = 42
+        versionName = "0.42.0"
         testInstrumentationRunner = if (providers.gradleProperty("previewProbe").orNull == "true")
             "io.folio.reader.PreviewTransferProbe" else "androidx.test.runner.AndroidJUnitRunner"
     }
