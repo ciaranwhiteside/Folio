@@ -19,6 +19,34 @@ import java.io.File
 import kotlin.test.*
 
 class PdfInteractionTest {
+    @Test fun openLibraryMatchDirectly() {
+        val file = File.createTempFile("library-hit", ".pdf")
+        try {
+            DocumentsTest().pdf(file, listOf("Sky", "Aurora and aurora", "End"))
+            val hit = kotlinx.coroutines.runBlocking {
+                findDocument(file, describeFile(file), "aurora").single()
+            }.copy(matchText = "")
+            val scene = ImageComposeScene(width = 600, height = 500, density = Density(1f)) {
+                MaterialTheme { Surface { PdfView(file, hit, 100, tracking = false) } }
+            }
+            try {
+                with(ReaderControls(scene)) {
+                    await("1 of 2")
+                    await("2 / 3")
+                    click("Next")
+                    await("Page 3  ·  Extracted text")
+                    await("No match")
+                    click("Original page")
+                    await("Page 3")
+                }
+            } finally {
+                scene.close()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun navigateMatchesAndOriginal() = navigate(760)
     @Test fun keyboardNavigationAtPhoneWidth() = navigate(350)
 

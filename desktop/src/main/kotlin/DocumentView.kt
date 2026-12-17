@@ -180,9 +180,9 @@ internal fun PdfView(
     textSize: Int,
     tracking: Boolean = remember { Desktop.read("track") != "false" },
 ) {
-    var textMode by remember { mutableStateOf(false) }
+    var textMode by remember { mutableStateOf(page.findPassage.isNotBlank()) }
     var finding by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(page.findPassage) }
     val ref =
         remember(page) {
             "offset-pdf-" +
@@ -229,7 +229,7 @@ internal fun PdfView(
                 Text("${index+1} / " + if (count > 0) "$count" else "…")
             }
             TextButton({ index++ }, enabled = index + 1 < count) { Text("Next") }
-            TextButton({ textMode = !textMode }, enabled = count > 0) {
+            TextButton({ textMode = !textMode }, enabled = textMode || count > 0) {
                 Text(if (textMode) "Original page" else "Text view")
             }
             TextButton({ finding = true }, enabled = count > 0) { Text("Find in PDF") }
@@ -241,7 +241,9 @@ internal fun PdfView(
         }
         if (textMode) key(index) {
             val result by produceState<Result<String>?>(null, file, index) {
-                value = withContext(Dispatchers.IO) { runCatching { pdfPageText(file, index) } }
+                val loaded = withContext(Dispatchers.IO) { runCatching { readPdfText(file, index) } }
+                loaded.onSuccess { count = it.first }
+                value = loaded.map { it.second }
             }
             val loaded = result
             if (loaded == null) LinearProgressIndicator(Modifier.fillMaxWidth())

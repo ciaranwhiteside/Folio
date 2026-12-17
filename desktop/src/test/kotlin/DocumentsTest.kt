@@ -173,6 +173,7 @@ class DocumentsTest {
                 assertEquals("text/b.xhtml", file.source { it.canonical("") })
                 val hit = findDocument(file, book, "aurora").single()
                 assertEquals("text/a.xhtml", hit.path)
+                assertEquals("aurora", hit.findPassage)
                 assertTrue(hit.matchText.contains("Aurora"))
                 assertFails { file.source { it.resource("../private") } }
             } finally {

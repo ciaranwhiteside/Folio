@@ -69,7 +69,7 @@ internal suspend fun findDocument(file: File, book: Book, query: String): List<P
                         super.processPage(page)
                         val i = currentPageNo
                         documentExcerpt(writer.toString(), q)?.let {
-                            hits.add(Page(book.id, i.toString(), "Page $i", matchText = it))
+                            hits.add(Page(book.id, i.toString(), "Page $i", matchText = it, findPassage = q))
                         }
                         if (hits.size == 30) throw limit
                     }
@@ -88,7 +88,8 @@ internal suspend fun findDocument(file: File, book: Book, query: String): List<P
                         context.ensureActive()
                         val excerpt = runCatching { epub.chapterExcerpt(path, q) }.getOrNull()
                         if (excerpt != null || title.contains(q, true))
-                            add(Page(book.id, path, title, matchText = excerpt.orEmpty()))
+                            add(Page(book.id, path, title, matchText = excerpt.orEmpty(),
+                                findPassage = if (excerpt != null) q else ""))
                         if (size >= 30) break
                     }
                 }
@@ -97,11 +98,13 @@ internal suspend fun findDocument(file: File, book: Book, query: String): List<P
     }
 }
 
-internal fun pdfPageText(file: File, index: Int): String =
+internal fun pdfPageText(file: File, index: Int): String = readPdfText(file, index).second
+
+internal fun readPdfText(file: File, index: Int): Pair<Int, String> =
     Loader.loadPDF(file).use { pdf ->
         require(index in 0 until pdf.numberOfPages)
         if (!pdf.currentAccessPermission.canExtractContent()) throw SecurityException()
-        PDFTextStripper().apply {
+        pdf.numberOfPages to PDFTextStripper().apply {
             startPage = index + 1
             endPage = index + 1
         }.getText(pdf).trim()
