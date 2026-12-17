@@ -4,6 +4,8 @@ import android.content.Intent
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
 import folio.Listing
+import folio.Page
+import folio.encode
 import kotlinx.coroutines.runBlocking
 import org.junit.*
 
@@ -136,6 +138,55 @@ class ArchiveExperienceTest {
         } finally {
             library.archives.value =
                 library.archives.value.filterNot { it.id.startsWith("fixture-") }
+        }
+    }
+
+    @Test
+    fun climateReflow() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("climate") == "yes")
+        fun position(): Int {
+            find(By.desc("Jump to position"))
+            device.waitForIdle()
+            val label = find(By.text(java.util.regex.Pattern.compile("[0-9]+%"))).text
+            return label.removeSuffix("%").toInt()
+        }
+        val store = (context.applicationContext as FolioApp).store
+        runBlocking { store.ready.await() }
+        val book = store.archives.value.single { it.title == "Climate change by Wikipedia" }
+        val oldZoom = store.read("zoom") ?: "100"
+        try {
+            device.setOrientationNatural()
+            store.write("zoom", "100")
+            context.startActivity(
+                Intent(context, WorkspaceActivity::class.java)
+                    .putExtra("page", listOf(Page(book.id, "Glacier", "Glacier")).encode())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            )
+            find(By.desc("Jump to position")).click()
+            find(By.desc("Reading position")).click()
+            find(By.text("Jump")).click()
+            val initial = position()
+            Assert.assertTrue("Expected midpoint, got $initial", initial in 44..56)
+            find(By.desc("Reading preferences")).click()
+            for (size in 110..130 step 10) {
+                find(By.desc("Larger text")).click()
+                find(By.text("$size%"))
+            }
+            find(By.text("Done")).click()
+            val enlarged = position()
+            device.setOrientationLeft()
+            Assert.assertTrue(device.displayWidth > device.displayHeight)
+            val landscape = position()
+            device.setOrientationNatural()
+            Assert.assertTrue(device.displayWidth < device.displayHeight)
+            val portrait = position()
+            val readings = listOf(initial, enlarged, landscape, portrait)
+            android.util.Log.i("FolioReflow", readings.toString())
+            Assert.assertTrue("Progress drifted: $readings", readings.all { kotlin.math.abs(it - initial) <= 1 })
+        } finally {
+            device.setOrientationNatural()
+            store.write("zoom", oldZoom)
+            device.unfreezeRotation()
         }
     }
 

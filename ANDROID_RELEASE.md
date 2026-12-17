@@ -237,6 +237,19 @@ Run `./tools/test-preview-reader.ps1 -Serial emulator-5586`. It searches for “
 
 The API 26 x86 emulator reproduced 100% at the top of a scrollable article before the fix. The optimized preview rebuild SHA-256 `80bdbebfb400510e2e09e3f66123f21b4e2a8eea9965935930ac935f975ee03e` restored 27% across an in-place install and passed the automated restart checks at 0% and 23%. This local test build uses the preview signing identity. The previously staged 0.36 package predates this fix.
 
+### Reading position across layout changes
+
+On a disposable API 36 Pixel 5 emulator with the debug and instrumentation APKs installed, stage the same indexed climate fixture before starting the app. Set `ANDROID_SERIAL` to the test emulator.
+
+```sh
+adb push build/climate.zim /data/local/tmp/climate.zim
+adb shell run-as io.folio.reader mkdir -p files/archives
+adb shell run-as io.folio.reader cp /data/local/tmp/climate.zim files/archives/climate.zim
+adb shell am instrument -w -e climate yes -e class io.folio.reader.ArchiveExperienceTest#climateReflow io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The test compares the Glacier article midpoint at 100% text, 130% text, landscape and portrait. Before correction, progress moved from 50% to 46% on rotation. Two repeated Android 16 x86_64 runs held 50% across all four states. The test allows one percentage point of rounding. Check visible text separately where images and tables change the layout unevenly.
+
 ### Minimum Android native runtime
 
 On the local 0.36 rebuild, 5,538 required imports resolved across 28 libraries, with 28 weak imports counted separately. Counts are per binary across all ABIs. The debug app passed both tests below on an API 26 x86 Google APIs emulator. This leaves physical ARM and release-mode testing open.

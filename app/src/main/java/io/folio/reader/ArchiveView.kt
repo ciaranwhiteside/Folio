@@ -100,6 +100,32 @@ private class ArticleWebView(context: android.content.Context) : WebView(context
     var released = false
     var onExtentChanged: ((Int) -> Unit)? = null
     private var lastExtent = -1
+    private var resizeTarget: Float? = null
+    private var resizeId = 0L
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        // Capture the old scroll range before Chromium rewraps the text. Height-only
+        // changes (such as opening the keyboard) should leave the top line alone.
+        val resizing = w > 0 && oldw > 0 && w != oldw && lastExtent > 0
+        if (resizing && resizeTarget == null) {
+            resizeTarget = (scrollY.toFloat() / lastExtent).coerceIn(0f, 1f)
+        }
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (!resizing) return
+        postVisualStateCallback(++resizeId, object : VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                if (released || requestId != resizeId) return
+                val fraction = resizeTarget ?: return
+                resizeTarget = null
+                scrollTo(0, (range * fraction).toInt())
+            }
+        })
+    }
+
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) resizeTarget = null
+        return super.onTouchEvent(event)
+    }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
@@ -434,7 +460,7 @@ internal fun ArchiveView(
                                 checkpoint =
                                     scope.launch {
                                         delay(500)
-                                        positions.save(positionKey, y, extent)
+                                        if (!released) positions.save(positionKey, y, extent)
                                     }
                             }
                         }
