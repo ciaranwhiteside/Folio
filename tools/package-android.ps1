@@ -1,13 +1,14 @@
 # Run once after the universal build, then again after the ARM64 preview build.
 param(
     [Parameter(Mandatory)][ValidateSet('universal','arm64')][string]$Phase,
-    [ValidateRange(2,2100000000)][int]$Code = 37,
+    [ValidateRange(2,2100000000)][int]$Code = 41,
     [string]$BuildTools = "$env:ANDROID_HOME/build-tools/37.0.0"
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $dest = "$root/Previews/Android-0.$Code"
-$previous = "$root/Previews/Android-0.$($Code - 1)/Folio.apk"
+. "$PSScriptRoot/preview-artifacts.ps1"
+$previous = Get-FolioPreview ($Code - 1)
 $output = "$root/app/build/outputs"
 $apk = "$output/apk/preview/app-preview.apk"
 function Get-PreviewCertificate([string]$Path) {
@@ -57,6 +58,7 @@ if ($Phase -eq 'universal') {
         throw 'ARM64 and universal builds require different maps. Rebuild both from the same sources.'
     }
     if (Test-Path "$dest/Folio-arm64.apk") { throw 'ARM64 preview already staged' }
+    Assert-FolioArmPayload "$dest/Folio.apk" $apk
     [IO.File]::Copy($apk, "$dest/Folio-arm64.apk")
     $hashes = foreach ($name in 'Folio-arm64.apk','Folio-unsigned.aab','Folio.apk') {
         "$((Get-FileHash -LiteralPath "$dest/$name" -Algorithm SHA256).Hash)  $name"

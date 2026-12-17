@@ -36,7 +36,7 @@ adb -s $Serial logcat -d -s LegacyImageTest:I
 With JDK 21, Android build tools 37.0.0 and the preceding universal preview present, run from the repository root in PowerShell. Leave production signing credentials unset. Each phase verifies the application ID, version, expected native architectures, signing continuity, ZIP alignment and native alignment. The first phase creates a new version directory. The preview mapping must match the R8 identifier in each APK and pass its embedded content hash. The release mapping must match the copy embedded in the bundle. The second writes SHA-256 checksums for the two APKs and bundle.
 
 ```powershell
-.\gradlew.bat :app:assemblePreview :app:nativeInventory
+.\gradlew.bat :app:assemblePreview :app:bundleRelease :app:nativeInventory
 if ($LASTEXITCODE) { throw 'Universal build failed' }
 ./tools/package-android.ps1 -Phase universal
 .\gradlew.bat -PqaAbi=arm64-v8a :app:assemblePreview
@@ -68,7 +68,7 @@ adb -s $Serial shell am instrument -w -e indexSpace yes -e class io.folio.reader
 
 ## Preview upgrade
 
-On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.36 to 0.37 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first. The staged universal 0.34 and 0.35 previews passed this upgrade on 17 December 2026 on API 36 x86_64 with no pre-existing Folio installation. The note remained accessible after upgrading and reopening the article. Export was checked through the reference review screen and its Choose file action. No file was written.
+On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.40 to 0.41 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first. The staged universal 0.34 and 0.35 previews passed this upgrade on 17 December 2026 on API 36 x86_64 with no pre-existing Folio installation. The note remained accessible after upgrading and reopening the article. Export was checked through the reference review screen and its Choose file action. No file was written.
 
 ## Large notebook restart
 
@@ -82,7 +82,7 @@ Use a fresh disposable emulator with the debug app and instrumentation APKs. Run
 
 ## Paused transfer upgrade
 
-Use a fresh offline English API 36 x86_64 emulator named FolioQA followed by digits. Set $Serial to its adb serial. Stage the 0.36 and 0.37 preview APKs and checksums with the same test signer as the probe.
+Use a fresh offline English API 36 x86_64 emulator named FolioQA followed by digits. Set $Serial to its adb serial. Use the pinned 0.40 standalone revision and staged 0.41 preview with SHA256SUMS.txt. Both APKs must share the probe signer.
 
 ```powershell
 .\gradlew.bat -PpreviewProbe=true -PqaAbi=x86_64 :app:assembleDebugAndroidTest
@@ -181,7 +181,7 @@ The wrapper checks the distribution SHA-256 on download. When upgrading Gradle, 
 
 ```powershell
 .\gradlew.bat :app:lintRelease :app:testDebugUnitTest :shared:jvmTest :desktop:test
-.\gradlew.bat :app:assemblePreview :app:nativeInventory
+.\gradlew.bat :app:assemblePreview :app:bundleRelease :app:nativeInventory
 ```
 
 An optional single-ABI test build uses `-PqaAbi=arm64-v8a :app:assemblePreview`. The flag only affects preview. For store distribution keep the ABI split in the bundle. Save the mapping from app/build/outputs/mapping/release with each internal release. Do not mix maps from different builds.

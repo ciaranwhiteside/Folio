@@ -1,11 +1,12 @@
 # Use only on a fresh offline disposable emulator. No network requests are required.
 param(
     [Parameter(Mandatory)][ValidatePattern('^emulator-\d+$')][string]$Serial,
-    [int]$FromCode = 36,
-    [int]$ToCode = 37
+    [int]$FromCode = 40,
+    [int]$ToCode = 41
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/preview-controls.ps1"
+. "$PSScriptRoot/preview-artifacts.ps1"
 $root = Split-Path $PSScriptRoot -Parent
 $probe = "$root/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
 $runner = 'io.folio.reader.test/io.folio.reader.PreviewTransferProbe'
@@ -32,22 +33,15 @@ if ($LASTEXITCODE -or !$packages -or ($packages -match '^package:io\.folio\.read
 }
 foreach ($code in $FromCode,$ToCode) {
     Assert-OfflinePreviewDevice
-    $folder = "$root/Previews/Android-0.$code"
-    $apk = "$folder/Folio.apk"
-    $hash = (Get-FileHash -LiteralPath $apk).Hash
-    if ((Get-Content -LiteralPath "$folder/SHA256SUMS.txt") -notcontains "$hash  Folio.apk") {
-        throw "Checksum mismatch for $apk"
-    }
+    $apk = Get-FolioPreview $code
     $result = if ($code -eq $ToCode) {
         adb -s $Serial install -r $apk
     } else {
         adb -s $Serial install $apk
     }
     if ($LASTEXITCODE -or $result -notcontains 'Success') { throw "Failed to install $apk ($result)" }
-    $path = adb -s $Serial shell pm path io.folio.reader
-    if ($path -notmatch '^package:(/data/app/[^\s]+/base\.apk)$' -or
-        (adb -s $Serial shell sha256sum $Matches[1]) -notmatch "^$hash\s") { throw 'Installed bytes differ' }
-    "Installed $code $hash"
+    Assert-FolioInstalled $Serial $apk
+    "Installed $code"
     if ($code -eq $FromCode) {
         $result = adb -s $Serial install $probe
         if ($LASTEXITCODE -or $result -notcontains 'Success') { throw "Probe install failed ($result)" }
