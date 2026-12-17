@@ -14,6 +14,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.*
@@ -33,7 +34,9 @@ internal fun ArticleSource.playable(path: String): Boolean =
 
 private fun clockText(ms: Int): String {
     val s = ms.coerceAtLeast(0) / 1000
-    return "${s/60}:${(s%60).toString().padStart(2,'0')}"
+    val hours = if (s >= 3600) "${s / 3600}:" else ""
+    val minutes = (s / 60 % 60).toString().padStart(if (hours.isEmpty()) 1 else 2, '0')
+    return "$hours$minutes:${(s % 60).toString().padStart(2, '0')}"
 }
 
 @Composable
@@ -52,6 +55,16 @@ internal fun OfflinePlayer(
         mutableStateOf("This device couldn’t play this file. You can still read the article.")
     }
     val player = remember(path) { MediaPlayer() }
+    var appliedSpeed by remember(player) { mutableFloatStateOf(1f) }
+    var speedError by remember(player) { mutableStateOf(false) }
+    fun applySpeed() {
+        runCatching { player.playbackParams = player.playbackParams.setSpeed(speed) }
+            .onSuccess { appliedSpeed = speed }
+            .onFailure {
+                speed = appliedSpeed
+                speedError = true
+            }
+    }
     val owner = LocalContext.current as? LifecycleOwner
     var ready by remember { mutableStateOf(false) }
     var stopped by remember { mutableStateOf(false) }
@@ -167,24 +180,35 @@ internal fun OfflinePlayer(
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                 )
-                if (ready && !failed)
-                    TextButton({
-                        val next =
-                            when (speed) {
-                                1f -> 1.25f
-                                1.25f -> 1.5f
-                                1.5f -> 2f
-                                2f -> .75f
-                                else -> 1f
-                            }
-                        runCatching {
-                            player.playbackParams = player.playbackParams.setSpeed(next)
-                            if (stopped) player.pause()
-                            speed = next
+                if (ready && !failed) Box {
+                    var expanded by remember { mutableStateOf(false) }
+                    fun label(rate: Float) = rate.toString().removeSuffix(".0") + "×"
+                    TextButton(
+                        { expanded = true },
+                        Modifier.semantics {
+                            contentDescription = "Playback speed"
+                            stateDescription = label(speed)
+                        },
+                    ) { Text(label(speed), color = Color(0xffffd28a)) }
+                    DropdownMenu(expanded, { expanded = false }) {
+                        for (rate in listOf(.5f, .75f, 1f, 1.25f, 1.5f, 1.75f, 2f)) {
+                            DropdownMenuItem(
+                                text = { Text(label(rate)) },
+                                trailingIcon = {
+                                    if (rate == speed) Icon(Icons.Outlined.Check, null)
+                                },
+                                modifier = Modifier.semantics { selected = rate == speed },
+                                onClick = {
+                                    expanded = false
+                                    speedError = false
+                                    speed = rate
+                                    // Changing PlaybackParams can restart a paused MediaPlayer.
+                                    if (!stopped && speed != appliedSpeed) applySpeed()
+                                },
+                            )
                         }
-                    }) {
-                        Text("${speed}×", color = Color(0xffffd28a))
                     }
+                }
                 IconButton(close) { Icon(Icons.Outlined.Close, "Close player", tint = Color.White) }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -272,12 +296,17 @@ internal fun OfflinePlayer(
                 }
             }
             if (ready && !failed) {
+                if (speedError) Text("Speed unavailable on this device", color = Color.White)
                 Text(clockText(time) + " / " + clockText(length), color = Color.White)
                 Slider(
                     time.toFloat(),
                     {
                         dragging = true
                         time = it.toInt()
+                    },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Playback position"
+                        stateDescription = "${clockText(time)} of ${clockText(length)}"
                     },
                     valueRange = 0f..length.toFloat(),
                     onValueChangeFinished = {
@@ -303,6 +332,7 @@ internal fun OfflinePlayer(
                             if (stopped) {
                                 if (time >= length) seek(0)
                                 player.start()
+                                if (speed != appliedSpeed) applySpeed()
                             } else player.pause()
                             stopped = !stopped
                         },
@@ -315,7 +345,11 @@ internal fun OfflinePlayer(
                     ) {
                         Icon(
                             if (stopped) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
-                            if (stopped) "Play" else "Pause",
+                            when {
+                                !stopped -> "Pause"
+                                time >= length -> "Replay"
+                                else -> "Play"
+                            },
                         )
                     }
                     IconButton({ seek(time + 10000) }) {
