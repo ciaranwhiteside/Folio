@@ -15,6 +15,19 @@ foreach ($phase in 'link','pause','copy') {
 
 The first phase uses Android Files. The second pauses an import of the same URI before unlinking. The third checks the pause survived, resumes the copy, checks grant release and opens a random article. Compare the private copy and original file hashes. This does not test removable storage or third-party file providers.
 
+## Download controls across restarts
+
+Use an offline disposable emulator with an empty transfer queue. Run TransferRestartTest in five separate processes. The synthetic URL uses the reserved .invalid domain. These checks cover pause, network requirements, rapid changes before resume and cancellation. They do not simulate a disk write failure.
+
+```powershell
+foreach ($phase in 'seed','policy','resume','cancel','empty') {
+    adb -s $Serial shell am force-stop io.folio.reader
+    $result = adb -s $Serial shell am instrument -w -e restartPhase $phase -e class io.folio.reader.TransferRestartTest io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+    $result
+    if ($result -notcontains 'OK (1 test)') { throw "Failed $phase" }
+}
+```
+
 ## Metered queue verification
 
 Use an empty disposable Android emulator with debug and test APKs installed. Allow notifications for this test app. In airplane mode with no active network run QueueNetworkTest with the offline phase. After the process exits, confirm both entries are present in queue.xml. Reconnect using a validated metered network with Wi-Fi off, then run the metered phase. This downloads about 1 MB from the public catalog. If the catalog retires either test edition, update the fixture URLs first.

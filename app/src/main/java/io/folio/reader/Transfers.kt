@@ -72,6 +72,9 @@ class TransferQueue(private val app: Application, private val library: Library) 
     private val prefs = app.getSharedPreferences("queue", 0)
     private val directory = File(app.filesDir, "transfers")
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Keep rapid preference changes and Resume in tap order, off the UI thread.
+    private val controls = Dispatchers.IO.limitedParallelism(1)
+    private val pendingRestrictions = mutableSetOf<String>()
     private val entries = linkedMapOf<String, Ticket>()
     private val running = mutableMapOf<String, Transfer>()
     private val partial = mutableMapOf<String, Long>()
@@ -141,22 +144,18 @@ class TransferQueue(private val app: Application, private val library: Library) 
 
     // The KTX edit helper discards commit's Boolean. Check it before acknowledging a new ticket.
     @android.annotation.SuppressLint("UseKtx")
-    private fun persist(t: Ticket) = prefs.edit().putString(t.id, t.encode()).commit()
+    private fun persist(id: String, next: Ticket?): Boolean {
+        val previous = entries[id]
+        if (prefs.edit().putString(id, next?.encode()).commit()) return true
+        // A failed commit can still change the in-memory preferences.
+        prefs.edit { putString(id, previous?.encode()) }
+        library.notice.value = "Could not save transfer. Check available space and try again."
+        return false
+    }
 
     @Synchronized
     private fun save(t: Ticket) {
-        // Publish new tickets and pauses only after they survive process teardown.
-        val previous = entries[t.id]
-        if (previous == null || t.reason == "Paused") {
-            if (!persist(t)) {
-                prefs.edit {
-                    if (previous == null) remove(t.id) else putString(t.id, previous.encode())
-                }
-                library.notice.value =
-                    "Could not save transfer. Check available space and try again."
-                return
-            }
-        } else prefs.edit { putString(t.id, t.encode()) }
+        if (!persist(t.id, t)) return
         entries[t.id] = t
         running.remove(t.id)
         refresh()
@@ -234,14 +233,13 @@ class TransferQueue(private val app: Application, private val library: Library) 
     }
 
     override fun pause(id: String) {
-        val ticket = synchronized(this) { entries[id] } ?: return
-        io.launch { pauseStored(ticket) }
+        io.launch(controls) { pauseStored(id) }
     }
 
     @Synchronized
-    private fun pauseStored(t: Ticket) {
-        val id = t.id
-        if (entries[id] != t || t.reason.isNotEmpty()) return
+    private fun pauseStored(id: String) {
+        val t = entries[id] ?: return
+        if (t.reason.isNotEmpty()) return
         fail(t, "Paused")
         val paused = entries[id]
         if (paused == t) return
@@ -259,34 +257,52 @@ class TransferQueue(private val app: Application, private val library: Library) 
         }
     }
 
-    @Synchronized
     override fun setUnmetered(id: String, required: Boolean) {
-        val t = entries[id] ?: return
-        if (t.remote && t.reason.isNotEmpty() && t.wifi != required) save(t.copy(wifi = required))
+        io.launch(controls) {
+            synchronized(this@TransferQueue) {
+                val t = entries[id] ?: return@synchronized
+                if (!t.remote || t.reason.isEmpty()) return@synchronized
+                // Never fall back to mobile data if a stricter preference failed to persist.
+                if (required) pendingRestrictions.add(id) else pendingRestrictions.remove(id)
+                if (t.wifi != required) save(t.copy(wifi = required))
+                if (entries[id]?.wifi == required) pendingRestrictions.remove(id)
+            }
+        }
     }
 
-    @Synchronized
     override fun resume(id: String) {
-        val t = entries[id] ?: return
-        if (t.reason.isNotEmpty()) save(t.copy(reason = ""))
+        io.launch(controls) {
+            synchronized(this@TransferQueue) {
+                val t = entries[id] ?: return@synchronized
+                if (t.reason.isNotEmpty()) {
+                    save(t.copy(reason = "", wifi = t.wifi || id in pendingRestrictions))
+                    if (entries[id]?.reason == "") pendingRestrictions.remove(id)
+                }
+            }
+        }
     }
 
-    @Synchronized
     override fun cancel(id: String) {
-        val t = entries[id] ?: return
-        manager.cancelUniqueWork(id)
-        forget(t)
-        io.launch { gate.withLock { stage(id).clear() } }
+        io.launch(controls) {
+            synchronized(this@TransferQueue) {
+                val t = entries[id] ?: return@synchronized
+                if (!forget(t)) return@synchronized
+                manager.cancelUniqueWork(id)
+                io.launch { gate.withLock { stage(id).clear() } }
+            }
+        }
     }
 
-    private fun forget(t: Ticket) {
+    private fun forget(t: Ticket): Boolean {
+        if (!persist(t.id, null)) return false
+        pendingRestrictions.remove(t.id)
         entries.remove(t.id)
         partial.remove(t.id)
         running.remove(t.id)
-        prefs.edit { remove(t.id) }
         if (!t.remote) library.linked.grants.releaseIfUnused(t.source)
         refresh()
         schedule()
+        return true
     }
 
     @Synchronized
