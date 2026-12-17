@@ -160,7 +160,14 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var onlineText by rememberSaveable { mutableStateOf("") }
     var localText by rememberSaveable { mutableStateOf("") }
     val text = if (offline) localText else onlineText
-    var topicIndex by rememberSaveable { mutableIntStateOf(0) }
+    // Persist stable source IDs separately. A saved catalog can contain publishers
+    // the online topic picker cannot request directly.
+    var onlineStart by remember {
+        mutableStateOf(platform.read("explore-online-start")?.takeIf { id -> topics.any { it.term == id } }
+            ?: topics.first().term)
+    }
+    var offlineStart by remember { mutableStateOf(platform.read("explore-offline-start").orEmpty()) }
+    var topicIndex by rememberSaveable { mutableIntStateOf(topics.indexOfFirst { it.term == onlineStart }) }
     val topic = topics[topicIndex]
     var defaults by remember { mutableStateOf(CatalogDefaults.read(platform.read("explore-defaults"))) }
     var order by rememberSaveable { mutableStateOf(defaults.order) }
@@ -181,7 +188,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val filters = EditionFilters(small, images, indexed, if (fits) budget?.available ?: 0L else null,
         budget?.extraByUrl.orEmpty(), if (fits) null else budget?.available)
     var selected by remember { mutableStateOf<List<Listing>?>(null) }
-    var category by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf(offlineStart) }
     val source = if (offline) category else ""
     val browse = text.isBlank()
     // Multi-source categories filter the unscoped catalog. Their IDs are never server queries.
@@ -189,7 +196,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val term = if (browse && !offline && !grouped) topic.term else text.trim()
     val showSources = !offline && (!browse || topic.term.isEmpty())
     // The initial Wikipedia shelf is a suggestion. Only an explicit pick scopes a search.
-    var onlineSource by rememberSaveable { mutableStateOf("") }
+    var onlineSource by rememberSaveable { mutableStateOf(onlineStart.takeUnless { it == topics.first().term }.orEmpty()) }
     fun chooseTopic(index: Int) {
         topicIndex = index
         onlineSource = topics[index].term
@@ -535,9 +542,30 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         Icon(Icons.Outlined.ExpandMore, null)
                     }
                 }
-                if (expandedFilters && (active != CatalogDefaults() || defaults != CatalogDefaults())) {
+                val startKey = if (offline) offlineStart else onlineStart
+                val initialKey = if (offline) "" else topics.first().term
+                val selectedKey = if (offline) category else topic.term
+                val canPin = browse && (offline || scopeSource.isEmpty() || grouped) &&
+                    (selectedKey != initialKey || startKey != initialKey)
+                val showDefaults = active != CatalogDefaults() || defaults != CatalogDefaults()
+                if (expandedFilters && (showDefaults || canPin)) {
                     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween) {
+                        if (canPin) {
+                            val pinned = selectedKey == startKey
+                            val target = if (pinned) initialKey else selectedKey
+                            val pref = if (offline) "explore-offline-start" else "explore-online-start"
+                            val local = offline
+                            PreferenceAction(platform, pref, target, {
+                                if (local) offlineStart = target else onlineStart = target
+                            }) {
+                                Icon(Icons.Outlined.PushPin, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (pinned || target == initialKey)
+                                    ui.localized("Reset start category", "Réinitialiser la catégorie", "Restablecer categoría inicial")
+                                else ui.localized("Start here", "Commencer ici", "Empezar aquí"))
+                            }
+                        }
                         if (defaults != CatalogDefaults() && defaults != active)
                             TextButton({
                                 order = defaults.order
@@ -548,7 +576,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                             }) { Text(ui.catalog("Use my filters")) }
                         val saved = active == defaults
                         val next = if (saved) CatalogDefaults() else active
-                        PreferenceAction(platform, "explore-defaults", next.encode(), { defaults = next }) {
+                        if (showDefaults) PreferenceAction(platform, "explore-defaults", next.encode(), { defaults = next }) {
                             Icon(if (saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
                                 null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))

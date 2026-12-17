@@ -7,6 +7,37 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.*
 
 class ExploreFilterTest {
+    @Test fun onlineStartCategoryUsesTheRightFeedAndFallsBackForRemovedTopics() {
+        for ((id, expected, count) in listOf(
+            Triple("@books", "", "1 of 2 editions match"),
+            Triple("", "", "2 editions loaded"),
+            Triple("removed", "wikipedia", "1 edition loaded"),
+        )) {
+            val requests = mutableListOf<String>()
+            val platform = object : Platform by Desktop {
+                override val archives = MutableStateFlow(emptyList<Book>())
+                override val offlineCatalog: OfflineCatalog? = null
+                override val updates: UpdateChecks? = null
+                override fun read(key: String) = if (key == "explore-online-start") id else null
+                override suspend fun browseSnapshot(topic: String, language: String) = emptyList<Listing>()
+                override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) = Unit
+                override suspend fun catalog(query: String, language: String, start: Int): List<Listing> {
+                    requests.add(query)
+                    return listOf("wikipedia", "wikibooks").map {
+                        Listing(it, "https://example.org/zim/$it/item.zim", 100, "")
+                    }
+                }
+            }
+            val dispatcher = FrameDispatcher()
+            val scene = ImageComposeScene(width = 390, height = 940, density = Density(1f),
+                coroutineContext = dispatcher) { Folio(platform, initial = Destination(tab = 1)) }
+            try {
+                ReaderControls(scene, dispatcher::drain).await(count)
+                assertEquals(listOf(expected), requests)
+            } finally { scene.close() }
+        }
+    }
+
     @Test fun localizedCategorySearchKeepsTheCatalogLanguage() {
         for ((language, travel, filter) in listOf(Triple("French", "Voyages", "Avec images"),
             Triple("Spanish", "Viajes", "Con imágenes"))) {
@@ -376,7 +407,31 @@ class ExploreFilterTest {
         }
     }
 
-    private fun withOfflineCatalog(saved: CatalogCopy, test: ReaderControls.() -> Unit) {
+    @Test fun startCategorySurvivesReopeningAndCanBeReset() {
+        val prefs = mutableMapOf("explore-online-start" to "wikivoyage")
+        val saved = CatalogCopy(listOf("ted", "gutenberg", "wikibooks").map { source ->
+            Listing(source, "https://example.org/zim/$source/item.zim", 100, "", language = "eng")
+        }, "Today")
+        withOfflineCatalog(saved, prefs) {
+            await("3 editions loaded")
+            click("Categories")
+            click("Books & literature")
+            await("2 editions loaded")
+            click("Start here")
+            await("Reset start category")
+        }
+        withOfflineCatalog(saved, prefs) {
+            await("2 editions loaded")
+            click("Reset start category")
+            await("Start here")
+            await("2 editions loaded")
+        }
+        withOfflineCatalog(saved, prefs) { await("3 editions loaded") }
+        assertEquals("wikivoyage", prefs["explore-online-start"])
+    }
+
+    private fun withOfflineCatalog(saved: CatalogCopy, prefs: MutableMap<String, String> = mutableMapOf(),
+        test: ReaderControls.() -> Unit) {
         val platform = object : Platform by Desktop {
             override val archives = MutableStateFlow(emptyList<Book>())
             override val updates: UpdateChecks? = null
@@ -385,7 +440,8 @@ class ExploreFilterTest {
                 override suspend fun refreshCatalog(progress: (Float) -> Unit) = error("Unexpected refresh")
                 override suspend fun deleteCatalog() = error("Unexpected delete")
             }
-            override fun read(key: String) = if (key == "offline-catalog") "yes" else null
+            override fun read(key: String) = if (key == "offline-catalog") "yes" else prefs[key]
+            override suspend fun savePreference(key: String, value: String) { prefs[key] = value }
             override fun write(key: String, value: String) = Unit
             override suspend fun catalog(query: String, language: String, start: Int) = error("Unexpected network")
         }
