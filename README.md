@@ -4,9 +4,9 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
-**In development** In Android library search, enter your query and select Search linked documents to include linked EPUBs and, on Android 15 or newer, PDFs with selectable text. Folio opens one document at a time and shows up to 30 matching pages or chapters per file. Tap a result to open the passage. Changing the query or source resets the option. The same 512 MB temporary file limit as the reader applies. A cloud file provider may use data.
+**[0.24 preview](FOLIO_024.md)** In Android library search, enter your query and select Search linked documents to include linked EPUBs and, on Android 15 or newer, PDFs with selectable text. Folio opens one document at a time and shows up to 30 matching pages or chapters per file. Tap a result to open the passage. Changing the query or source resets the option. The same 512 MB temporary file limit as the reader applies. A cloud file provider may use data.
 
-On desktop, choose Find in book to search up to 30 matching chapters in a standalone EPUB or an EPUB inside a ZIM. Choose a chapter to highlight matching passages. Use F3 or Shift+F3 to move between them. The selected query is excluded from the encoded page record.
+On desktop, library search opens matching PDF pages and EPUB chapters in text view. Choose Find in book to search up to 30 matching chapters in a standalone EPUB or an EPUB inside a ZIM. Choose a chapter to highlight matching passages. Use F3 or Shift+F3 to move between them. The selected query is excluded from the encoded page record.
 
 In Android EPUBs, use Search document to search across chapters. Select a result to open Find in page with the term filled in. The arrows step through matches in the rendered chapter. Search document retains the last selected query while the book stays open. Chapter titles can match even when the words do not occur in the chapter body.
 
