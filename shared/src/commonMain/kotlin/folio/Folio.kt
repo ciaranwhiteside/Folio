@@ -1874,7 +1874,17 @@ private fun Results(
 ) {
     val titles = remember(books) { books.associate { it.id to it.title } }
     val scoped = remember(books, searchBook) { books.firstOrNull { it.id == searchBook } }
-    val sources = scoped?.let { listOf(it) } ?: books
+    val allSources = scoped?.let { listOf(it) } ?: books
+    val searchable = remember(allSources, platform.supportsPdfSearch) {
+        if (platform.supportsPdfSearch) allSources
+        else allSources.filterNot { it.id.startsWith("link-doc-") && it.info.endsWith("PDF") }
+    }
+    val linkedCount = remember(searchable) { searchable.count { it.id.startsWith("link-doc-") } }
+    var includeDocuments by remember(query, searchBook) { mutableStateOf(false) }
+    val sources = remember(searchable, includeDocuments) {
+        if (linkedCount == 0 || includeDocuments) searchable
+        else searchable.filterNot { it.id.startsWith("link-doc-") }
+    }
     var picking by remember { mutableStateOf(false) }
     val browse = books.size > 1 && onlyCollections
     val notebookQuery = remember(query) { NotebookQuery(query) }
@@ -1899,9 +1909,9 @@ private fun Results(
         remember(books, query, browse, scoped) {
             when {
                 browse -> books.filter { it.title.contains(query.trim(), true) }
-                sources.size < 2 || query.isBlank() -> emptyList()
+                allSources.size < 2 || query.isBlank() -> emptyList()
                 else ->
-                    sources
+                    allSources
                         .asSequence()
                         .filter { it.title.contains(query.trim(), true) }
                         .take(5)
@@ -1998,6 +2008,32 @@ private fun Results(
                 }
         }
         LazyColumn(state = scroll) {
+            if (linkedCount > 0 && !browse && query.isNotBlank())
+                item(key = "linked-documents") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+                        FilterChip(
+                            selected = includeDocuments,
+                            onClick = { includeDocuments = !includeDocuments },
+                            label = { Text("Search linked documents · $linkedCount") },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            shape = CircleShape,
+                        )
+                        Text(
+                            if (includeDocuments) "Up to 30 matches per document"
+                            else "For this search only. Your file provider may use data.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            if (!browse && query.isNotBlank() && searchable.size < allSources.size)
+                item {
+                    Text(
+                        "Searching inside linked PDFs requires Android 15 or newer.",
+                        Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             if (missed) {
                 item {
                     Column(
@@ -2006,6 +2042,7 @@ private fun Results(
                     ) {
                         Text(
                             if (browse) "No collections match this name"
+                            else if (linkedCount > 0 && !includeDocuments) "No matches outside linked documents"
                             else "No matches for “$query”",
                             style = MaterialTheme.typography.titleLarge,
                         )
@@ -2059,7 +2096,7 @@ private fun Results(
                     Entry(p.title, titles[p.book].orEmpty(), Icons.Outlined.History) { open(p) }
                 }
             }
-            if (!browse && query.isBlank()) item { DiscoverGuides(sources, open) }
+            if (!browse && query.isBlank()) item { DiscoverGuides(allSources, open) }
             if (!browse && query.isNotBlank())
                 item {
                     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())

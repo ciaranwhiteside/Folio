@@ -141,6 +141,7 @@ interface Platform {
 
     suspend fun storage(): StorageSnapshot? = null
 
+    val supportsPdfSearch: Boolean get() = true
     val supportsDownloads: Boolean
         get() = false
 

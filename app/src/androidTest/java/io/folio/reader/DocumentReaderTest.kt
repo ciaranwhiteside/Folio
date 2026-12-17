@@ -7,6 +7,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
 import folio.*
 import java.io.File
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.last
 import org.json.JSONObject
 import org.junit.*
 
@@ -103,6 +105,35 @@ class DocumentReaderTest {
         open(Page("map18", "search/Baksa", "Baksa"))
         see("Baksa")
         press("Zoom in on map")
+    }
+
+    private fun libraryMatch(id: String, term: String) {
+        val library = (context.applicationContext as FolioApp).store
+        val book = library.linked.books().single { it.id == id }
+        val previous = library.archives.value
+        try {
+            library.archives.value = listOf(book)
+            val result = runBlocking {
+                searchProgressively(listOf(book), term, 120, library::searchInStages).last()
+            }
+            Assert.assertEquals(0, result.failures)
+            Assert.assertTrue(result.pages.isNotEmpty())
+            Assert.assertEquals(term, result.pages.first().findPassage)
+            Assert.assertFalse(context.cacheDir.listFiles().orEmpty().any { it.name.startsWith("folio-search-") })
+            context.startActivity(
+                Intent(context, WorkspaceActivity::class.java)
+                    .putExtra("search", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            )
+            requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 8000))
+                .text = term
+            see("Search linked documents").click()
+            see("Up to 30 matches")
+            shot("library-${book.title.replace(' ', '_')}")
+            see(result.pages.first().title).click()
+        } finally {
+            library.archives.value = previous
+        }
     }
 
     @Test
@@ -211,9 +242,45 @@ class DocumentReaderTest {
                 see("Show original page").click()
                 see("Text view")
                 see("Page 3 of 3")
+                libraryMatch(id, "highlands")
+                see("Page 2 of 3")
+                see("1 of 2")
+                shot("libraryPdf43")
             }
         } finally {
             prefs.edit().remove(id).commit()
+        }
+    }
+
+    @Test
+    fun linkedGutenberg() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("sources") == "yes")
+        val file = File(context.cacheDir, "linked-gutenberg.epub")
+        val prefs = context.getSharedPreferences("linked-zim", 0)
+        val id = "link-doc-test-" + java.util.UUID.randomUUID()
+        try {
+            LocalZim(File(context.filesDir, "archives/book13.zim")).use { archive ->
+                file.outputStream().use {
+                    archive.copyEntry("Libahunt: Draama wiies vaatuses.44217.epub", it, 8000000) {}
+                }
+            }
+            val record = JSONObject()
+                .put("uri", android.net.Uri.fromFile(file).toString())
+                .put("format", "epub")
+                .put("info", "Linked · EPUB")
+                .put("title", "Gutenberg")
+            prefs.edit().putString(id, record.toString()).commit()
+            libraryMatch(id, "Kitzberg")
+            see("2/3")
+            see("1/3")
+            press("Next match")
+            Assert.assertTrue(device.wait(Until.gone(By.text("1/3")), 5000))
+            device.waitForIdle()
+            Assert.assertTrue(device.findObjects(By.textContains("2/3")).size >= 2)
+            shot("libraryEpub43")
+        } finally {
+            prefs.edit().remove(id).commit()
+            file.delete()
         }
     }
 

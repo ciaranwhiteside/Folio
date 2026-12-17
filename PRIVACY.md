@@ -26,6 +26,8 @@ The Android map viewer requests location only when you use the location control.
 
 Map search runs against the local archive. Named pins are saved only at your request, as coordinates, zoom level and name in app storage. They persist across history clearing and download removal. Use map search → Saved → Edit → Remove place to delete one. Coordinates copied to your clipboard are subject to your system’s clipboard settings.
 
+When you select Search linked documents on Android, Folio asks the chosen document providers for read access using existing file grants. A provider may download a file. Folio temporarily copies each document into private cache for local text extraction. It does not send the query to the provider or create a permanent text index. A crash during copying can leave a temporary file in the app cache.
+
 On Android, compatible linked ZIMs can be searched through a read-only file descriptor. Search snippets are derived locally and excluded from the page references saved for bookmarks, history and tabs.
 
 ## Optional actions

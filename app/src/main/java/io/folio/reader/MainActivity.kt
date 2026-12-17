@@ -143,6 +143,7 @@ class FolioApp : Application(), androidx.work.Configuration.Provider {
 
 class Library(private val app: Application, private val directory: String = "archives") : Platform {
     override val supportsDownloads = true
+    override val supportsPdfSearch = android.os.Build.VERSION.SDK_INT >= 35
     private val prefs = app.getSharedPreferences("folio", 0)
 
     override fun read(key: String): String? = prefs.getString(key, null)
@@ -546,7 +547,7 @@ class Library(private val app: Application, private val directory: String = "arc
         else NativeSource(archive(id)) { LocalZim(file(id)) }
 
     override suspend fun cover(page: Page): androidx.compose.ui.graphics.ImageBitmap? {
-        if (page.body.isNotEmpty()) return null
+        if (page.body.isNotEmpty() || page.book.startsWith("link-doc-")) return null
         return withContext(Dispatchers.IO) {
             try {
                 val a = source(page.book)
@@ -565,6 +566,7 @@ class Library(private val app: Application, private val directory: String = "arc
     }
 
     override suspend fun excerpt(page: Page): String {
+        if (page.book.startsWith("link-doc-")) return page.matchText
         if (page.body.isNotEmpty()) return super.excerpt(page)
         return withContext(Dispatchers.IO) {
             try {
@@ -583,6 +585,7 @@ class Library(private val app: Application, private val directory: String = "arc
     // Xapian index handles must not serve simultaneous searches. Bound lock state
     // independently of shelf size and allow cancellation before entering JNI.
     private val indexLocks = Array(64) { Mutex() }
+    private val documentGate = Mutex()
     private val searchIO = Dispatchers.IO.limitedParallelism(3)
 
     override suspend fun nearbyTitles(book: Book, query: String) =
@@ -607,7 +610,11 @@ class Library(private val app: Application, private val directory: String = "arc
         early: (suspend (List<Page>) -> Unit)?,
     ): List<Page> =
         withContext(searchIO) {
-            if (book.id.startsWith("link-doc-")) return@withContext emptyList()
+            if (book.id.startsWith("link-doc-")) {
+                return@withContext documentGate.withLock {
+                    searchLinkedDocument(app.cacheDir, linked.document(book.id), book, query, early)
+                }
+            }
             indexLocks[book.id.hashCode() and 63].withLock {
                 ensureActive()
                 var temporary: Archive? = null

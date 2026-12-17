@@ -57,7 +57,7 @@ internal suspend fun ArticleSource.stageDocument(path: String, file: File) {
     }
 }
 
-private class PdfBook(file: File) : Closeable {
+internal class PdfBook(file: File) : Closeable {
     val pdf =
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).let {
             try {
@@ -152,7 +152,7 @@ internal fun DocumentReader(
         }
     }
     when (val doc = book) {
-        is PdfBook -> PdfPages(doc, key, positions, zoom)
+        is PdfBook -> PdfPages(doc, key, positions, zoom, page)
         is EpubSource -> EpubPages(doc, key, page, positions, zoom, dark, message)
         else ->
             if (problem == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -452,10 +452,15 @@ private fun PdfTextPage(doc: PdfBook, index: Int, zoom: Int, query: String, clea
 }
 
 @Composable
-private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoom: Int) {
-    var query by remember(key) { mutableStateOf("") }
-    var textMode by rememberSaveable(key) { mutableStateOf(false) }
-    val state = rememberPagerState(positions.restore(key).coerceIn(0, doc.count - 1)) { doc.count }
+private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoom: Int, page: Page) {
+    var query by remember(key) { mutableStateOf(page.findPassage) }
+    var textMode by rememberSaveable(key) {
+        mutableStateOf(query.isNotBlank() && android.os.Build.VERSION.SDK_INT >= 35)
+    }
+    val target = page.path.takeIf { page.book.startsWith("link-doc-") }?.toIntOrNull()
+    val state = rememberPagerState(
+        ((target?.minus(1)) ?: positions.restore(key)).coerceIn(0, doc.count - 1)
+    ) { doc.count }
     val scope = rememberCoroutineScope()
     var scale by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -580,11 +585,12 @@ private fun EpubPages(
 ) {
     val cache = remember(doc) { ArticleCache() }
     var index by remember {
-        mutableIntStateOf(positions.restore(id).coerceIn(doc.chapters.indices))
+        val requested = doc.chapters.indexOfFirst { it.first == page.path }
+        mutableIntStateOf(if (requested >= 0) requested else positions.restore(id).coerceIn(doc.chapters.indices))
     }
     var anchor by remember { mutableStateOf<String?>(null) }
-    var lastQuery by remember(doc) { mutableStateOf("") }
-    var passage by remember(doc) { mutableStateOf("") }
+    var lastQuery by remember(doc) { mutableStateOf(page.findPassage) }
+    var passage by remember(doc) { mutableStateOf(page.findPassage) }
     var searchId by remember(doc) { mutableIntStateOf(0) }
     val chapter = doc.chapters[index]
     fun select(i: Int, fragment: String? = null) {
