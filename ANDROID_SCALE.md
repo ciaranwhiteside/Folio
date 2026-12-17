@@ -2,6 +2,12 @@
 
 Use a separate disposable AVD. FolioScale used the Pixel 5 hardware profile, Android API 36 Google APIs x86_64, 2 GB RAM and an 8500 MB data partition. Do not use the test runner on a personal phone. The driver clicks within installed apps and records screen contents. Keep production credentials out of this environment.
 
+## Transfer recovery beyond 2 GiB
+
+Install the debug APK and its Android test APK on a disposable API 36 emulator named FolioQA followed by digits with at least 3 GiB free. Run `./tools/test-large-transfer.ps1 -Serial emulator-5586` with its actual serial. The script force-stops Folio between two instrumentation runs. A deterministic synthetic HTTP response ends at 2,149,580,923 bytes. The script checks the saved length after force-stop. The second run verifies a 64 KiB overlap request, appends the remaining bytes, verifies the ZIM trailer and independent SHA-256, and removes the staged file.
+
+Passed twice on API 36 x86_64 with a 6 GiB data partition. The payload contains numbered blocks and a checksum, with no readable articles. This exercises actual file I/O and staging across process restarts. Network transport, WorkManager scheduling, background quotas and publication into the library require separate tests.
+
 ## Large, distinct archives
 
 Use real single-file archives, one at a time, and retain the manifest after verification. The two large fixtures used here have different content, UUIDs and SHA-256 digests. Public mirrors rotate their catalog. If a named version disappears, use a previously verified copy. Do not silently replace the data or reuse timings for another version.
