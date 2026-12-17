@@ -32,6 +32,34 @@ internal fun List<Clip>.writeMarkdown(out: Appendable) =
         Unit
     }
 
+// Preserve ellipses and punctuation. Skip ambiguous lines with commentary between quotes.
+internal fun Clip.exportQuotes() = note.lineSequence()
+    .map { it.trim() }
+    .filter { it.startsWith('“') && it.endsWith('”') }
+    .map { it.substring(1, it.lastIndex) }
+    .filter { '“' !in it && '”' !in it && it.trim('…', ' ', '\t').isNotBlank() }
+    .distinct()
+
+internal fun List<Clip>.writeQuotes(out: Appendable) {
+    out.append("# Folio quotes\n")
+    for (clip in this) {
+        var first = true
+        for (quote in clip.exportQuotes()) {
+            if (first) {
+                out.append("\n## ")
+                out.literal(clip.displayTitle.ifBlank { "Untitled" })
+                out.append("\n\n**Collection** · ")
+                out.literal(clip.source)
+                out.append("\n")
+                first = false
+            }
+            out.append("\n> ")
+            out.literal(quote)
+            out.append("\n")
+        }
+    }
+}
+
 // Keep each value on one line so a publisher cannot inject additional RIS fields.
 private fun Appendable.risField(tag: String, value: String) {
     append(tag).append("  - ")

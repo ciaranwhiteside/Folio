@@ -192,6 +192,7 @@ internal fun Notebook(
     val c = MaterialTheme.colorScheme
     val save = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Markdown)
     val references = if (history) null else platform.rememberNotebookSaver(NotebookFormat.References)
+    val quotesSaver = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Quotes)
     val bib = if (history) null else platform.rememberNotebookSaver(NotebookFormat.BibTeX)
     var quoteSource by remember(notebook, query, filter) { mutableStateOf<Clip?>(null) }
     quoteSource?.let { clip ->
@@ -241,14 +242,22 @@ internal fun Notebook(
             onDismissRequest = { selection = null },
             title = { Text("Export " + clipCount(snapshot.size)) },
             text = {
-                val notes = notebookWork(snapshot.size, snapshot) { check ->
+                val totals = notebookWork(snapshot.size, snapshot) { check ->
                     var count = 0
+                    var quotes = 0
+                    var pages = 0
                     snapshot.forEachIndexed { index, clip ->
                         if (index % 128 == 0) check()
-                        if (clip.note.isNotBlank()) count++
+                        if (clip.note.isNotBlank()) {
+                            count++
+                            val found = clip.exportQuotes().count()
+                            if (found > 0) pages++
+                            quotes += found
+                        }
                     }
-                    count
+                    Triple(count, quotes, pages)
                 }
+                val notes = totals?.first
                 val detail =
                     when (notes) {
                         null -> " and any private notes"
@@ -258,6 +267,7 @@ internal fun Notebook(
                     }
                 Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                     for (option in NotebookFormat.entries) {
+                        if (option == NotebookFormat.Quotes && (quotesSaver == null || totals == null || totals.second == 0)) continue
                         if (option == NotebookFormat.References && references == null) continue
                         if (option == NotebookFormat.BibTeX && bib == null) continue
                         Row(
@@ -267,11 +277,18 @@ internal fun Notebook(
                         ) {
                             RadioButton(format == option, onClick = null)
                             Spacer(Modifier.width(12.dp))
-                            Text(if (option == NotebookFormat.Markdown) "Notebook (Markdown)" else "References (${option.label})")
+                            Text(when (option) {
+                                NotebookFormat.Markdown -> "Notebook (Markdown)"
+                                NotebookFormat.Quotes -> "Quotes only (Markdown)"
+                                else -> "References (${option.label})"
+                            })
                         }
                     }
                     Text(
-                        if (format != NotebookFormat.Markdown) "Page and collection titles only. Private notes and tags stay in Folio. Check authors and dates before citing."
+                        if (format == NotebookFormat.Quotes && totals != null) {
+                            val quantity = if (totals.second == 1) "1 quote" else "${totals.second} quotes"
+                            "$quantity from ${clipCount(totals.third)} with titles and collections. Includes every standalone line in a single pair of curly double quotes, even those you typed yourself."
+                        } else if (format != NotebookFormat.Markdown) "Page and collection titles only. Private notes and tags stay in Folio. Check authors and dates before citing."
                         else "Includes page titles and collection names$detail.",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 12.dp),
@@ -282,6 +299,7 @@ internal fun Notebook(
                 TextButton({
                     selection = null
                     when (format) {
+                        NotebookFormat.Quotes -> quotesSaver?.invoke { out -> snapshot.writeQuotes(out) }
                         NotebookFormat.Markdown -> save { out -> snapshot.writeMarkdown(out) }
                         NotebookFormat.References -> references?.invoke { out -> snapshot.writeReferences(out) }
                         NotebookFormat.BibTeX -> bib?.invoke { out -> snapshot.writeBibTeX(out) }

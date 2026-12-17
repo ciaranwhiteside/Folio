@@ -3,6 +3,16 @@ package folio
 import kotlin.test.*
 
 class NotebookTest {
+    @Test fun quoteExportPreservesOmissionsAndExcludesSurroundingNotes() {
+        val page = Clip(Page("private", "/secret", "Sea"), "Atlas",
+            "private #tag\r\n “ …🌊 & sky… ” \n“ …🌊 & sky… ”\n“one” private “two”\n“…”\n“<img>”")
+        val other = Clip(Page("another", "hidden", "Hidden"), "Private", "draft “inline”")
+        val rows = listOf(other, page)
+        assertEquals(2, page.exportQuotes().count())
+        assertEquals("# Folio quotes\n\n## Sea\n\n**Collection** · Atlas\n\n>  …🌊 \\& sky… \n\n> \\<img\\>\n",
+            buildString { rows.writeQuotes(this) })
+    }
+
     @Test fun shorterPassagesKeepUnicodeAndNeverExpandTheQuery() {
         assertNull(passageEnds("short query"))
         val text = "A" + "🌊".repeat(60) + "Z"

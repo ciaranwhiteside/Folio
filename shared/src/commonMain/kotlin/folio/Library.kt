@@ -107,6 +107,7 @@ interface UpdateChecks {
 
 enum class NotebookFormat(val label: String, val filename: String, val mime: String) {
     Markdown("Markdown", "Folio-notebook.md", "text/markdown"),
+    Quotes("Quotes", "Folio-quotes.md", "text/markdown"),
     References("RIS", "Folio-references.ris", "application/x-research-info-systems"),
     BibTeX("BibTeX", "Folio-references.bib", "application/x-bibtex"),
 }

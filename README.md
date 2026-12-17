@@ -10,6 +10,8 @@ On desktop, select one ZIM to see its search coverage. Choose Build index to inc
 
 Edit notes directly from library search. Export filtered references in BibTeX or RIS.
 
+In Saved, filter your pages and choose **Export → Quotes only (Markdown)**. This option appears when at least one line is enclosed in a single pair of curly double quotes. Review the count before saving. Manually quoted lines are included. Nested quotes, inline quotations and other notes are omitted. Exact repeats appear once per page. Each page keeps its title and collection name.
+
 **[0.27 preview](FOLIO_027.md)** On Windows, choose Read aloud in Reading preferences to hear the current article, EPUB chapter or PDF page with the default installed desktop voice. Pause, resume or stop from the reader. Changing the document source stops playback. This requires Windows PowerShell and System.Speech.
 
 On desktop, open Reading preferences and choose Copy or save text to preview the active article, PDF page or EPUB chapter. Copy all puts the text on the system clipboard. Save TXT writes a new UTF-8 file without replacing an existing file. Both use the full extracted text, excluding private notes. PDF extraction restrictions apply.
