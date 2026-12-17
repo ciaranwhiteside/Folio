@@ -241,26 +241,55 @@ class DocumentReaderTest {
     }
 
     @Test
-    fun repeatedPhraseNavigation() {
+    fun repeatedPhraseNavigation() = checkPassage(false)
+
+    @Test
+    fun nearbyWordNavigation() = checkPassage(true)
+
+    private fun checkPassage(nearby: Boolean) {
         Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("passages") == "yes")
-        val term = "carbon dioxide"
+        if (nearby) {
+            check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+            val library = (context.applicationContext as FolioApp).store
+            runBlocking { library.ready.await() }
+            check(listOf("notes", "saved").all { library.read(it).isNullOrEmpty() })
+        }
+        val term = if (nearby) "dioxide carbon" else "carbon dioxide"
         val (page, rows) = LocalZim(File(context.filesDir, "archives/paper61.zim")).use { zim ->
             val article = zim.search("Climate change").first()
             val blocks = readingBlocks(article.path, zim.resource(article.path).second)
-            article.copy(book = "paper61") to runBlocking { matchingPassages(blocks, term).rows }
+            article.copy(book = "paper61") to runBlocking { matchingPassages(blocks, term, nearby).rows }
         }
         Assert.assertTrue(rows.size >= 2)
         val target = rows[1]
-        Assert.assertTrue(target.contextPhrase.contains(term, true))
+        Assert.assertTrue(target.contextPhrase.contains("carbon dioxide", true))
         Assert.assertFalse(rows.first().text.contains(target.contextPhrase, true))
         open(page)
         see("Contents").click()
         see("Key passages").click()
         see("Find passages").click()
         requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000)).text = term
+        if (nearby) see("Nearby words").click()
         see("${rows.size} matching paragraphs")
         device.waitForIdle()
         if (device.hasObject(By.pkg("com.google.android.inputmethod.latin"))) device.pressBack()
+        if (nearby) {
+            shot("nearby-results")
+            see("Add to note").click()
+            see("Save note")
+            val field = requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000))
+            Assert.assertEquals("“${rows.first().text}”", field.text)
+            see("Save note").click()
+            device.waitForIdle()
+            val library = (context.applicationContext as FolioApp).store
+            Assert.assertEquals("“${rows.first().text}”", library.read("notes")!!.decode(emptyList()).single().title)
+            see("Contents").click()
+            see("Key passages").click()
+            see("Find passages").click()
+            see("Nearby words").click()
+            requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000)).text = term
+            see("${rows.size} matching paragraphs")
+        }
         val label = By.text(target.text)
         for (step in 1..8) {
             device.waitForIdle()
@@ -269,9 +298,17 @@ class DocumentReaderTest {
             val x = device.displayWidth / 2
             device.swipe(x, device.displayHeight * 3 / 5, x, device.displayHeight * 2 / 5, 60)
         }
-        requireNotNull(device.findObject(label)).click()
-        Assert.assertTrue(device.wait(Until.hasObject(
-            By.clazz("android.widget.EditText").text(target.contextPhrase)), 5000))
+        for (attempt in 1..4) {
+            device.waitForIdle()
+            val box = requireNotNull(device.findObject(label)).visibleBounds
+            device.click(box.centerX(), box.centerY().coerceAtMost(device.displayHeight * 3 / 4))
+            if (device.wait(Until.gone(By.text("Nearby words")), 900)) break
+        }
+        if (!device.wait(Until.hasObject(
+                By.clazz("android.widget.EditText").text(target.contextPhrase)), 5000)) {
+            shot("passage-nav-failure")
+            Assert.fail("Expected the selected paragraph’s context in Find")
+        }
         Assert.assertTrue(device.wait(Until.hasObject(By.text("1/1")), 5000))
         press("Close find")
     }
