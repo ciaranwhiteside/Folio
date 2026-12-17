@@ -1,7 +1,7 @@
 # Run once after the universal build, then again after the ARM64 preview build.
 param(
     [Parameter(Mandatory)][ValidateSet('universal','arm64')][string]$Phase,
-    [ValidateRange(2,2100000000)][int]$Code = 31,
+    [ValidateRange(2,2100000000)][int]$Code = 32,
     [string]$BuildTools = "$env:ANDROID_HOME/build-tools/37.0.0"
 )
 $ErrorActionPreference = 'Stop'

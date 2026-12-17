@@ -1,6 +1,6 @@
 # Folio for Android · privacy draft
 
-This draft covers version 0.31, including the offline catalog. The publisher must supply a public contact, effective date and hosting location before release.
+This draft covers version 0.32, including the offline catalog. The publisher must supply a public contact, effective date and hosting location before release.
 
 ## Removing a collection
 
@@ -9,6 +9,8 @@ By default Folio keeps saved page titles, collection names, page identifiers and
 ## Notebook exports
 
 Folio JSON exports and ZIP backups include saved page titles, archive identifiers, article paths, notes and available collection names. The backup is unencrypted. Imported bookmarks can remain on this device even without their source collections.
+
+Research briefs rank selected passages on your device. Copying a brief places excerpts and source references on the system clipboard, where other apps or clipboard syncing may access them.
 
 EPUB guides include the same reviewed titles, source names and quotations as HTML guides. Private notes and tags require explicit inclusion. Exported files are readable by anyone who has access to them.
 
