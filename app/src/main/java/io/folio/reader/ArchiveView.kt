@@ -96,6 +96,20 @@ private fun displayFont(resources: android.content.res.Resources) =
 private class ArticleWebView(context: android.content.Context) : WebView(context) {
     val range
         get() = (computeVerticalScrollRange() - height).coerceAtLeast(0)
+
+    var released = false
+    var onExtentChanged: ((Int) -> Unit)? = null
+    private var lastExtent = -1
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        // WebView can lay out images and fonts without scrolling or resizing the view.
+        val extent = range
+        if (extent != lastExtent) {
+            lastExtent = extent
+            onExtentChanged?.invoke(extent)
+        }
+    }
 }
 
 private const val ORIGIN = "https://folio.invalid/"
@@ -404,13 +418,18 @@ internal fun ArchiveView(
                             }
                         }
                         var restored = false
+                        fun reportProgress(y: Int, extent: Int) {
+                            progress = if (extent > 0) (y.toFloat() / extent).coerceIn(0f, 1f) else 1f
+                        }
+                        onExtentChanged = { extent ->
+                            if (restored) reportProgress(scrollY, extent)
+                        }
 
                         var checkpoint: Job? = null
                         setOnScrollChangeListener { _, _, y, _, _ ->
                             val extent = range
-                            progress =
-                                if (extent > 0) (y.toFloat() / extent).coerceIn(0f, 1f) else 1f
                             if (restored) {
+                                reportProgress(y, extent)
                                 checkpoint?.cancel()
                                 checkpoint =
                                     scope.launch {
@@ -422,19 +441,22 @@ internal fun ArchiveView(
                         webViewClient =
                             object : WebViewClient() {
                                 override fun onPageFinished(view: WebView, url: String) {
-                                    if (restored || redirecting.get()) return
-                                    restored = true
-                                    loaded = true
+                                    if (restored || redirecting.get() || released) return
                                     val y = positions.restore(positionKey)
-                                    view.post {
-                                        val last = reflow
-                                        if (last != null && web === view) {
-                                            view.scrollTo(0, ((web?.range ?: 0) * last).toInt())
-                                            reflow = null
-                                        } else if (!find && y > 0 && page.anchor == null && section == null)
-                                            view.scrollTo(0, y)
-                                        if (web?.range == 0) progress = 1f
-                                    }
+                                    view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+                                        override fun onComplete(requestId: Long) {
+                                            if (released || restored || crashed || redirecting.get() || web !== view) return
+                                            restored = true
+                                            loaded = true
+                                            val last = reflow
+                                            if (last != null) {
+                                                view.scrollTo(0, (range * last).toInt())
+                                                reflow = null
+                                            } else if (!find && y > 0 && page.anchor == null && section == null)
+                                                view.scrollTo(0, y)
+                                            reportProgress(view.scrollY, range)
+                                        }
+                                    })
                                 }
 
                                 override fun onRenderProcessGone(
@@ -622,6 +644,8 @@ internal fun ArchiveView(
                     }
                 },
                 onRelease = {
+                    it.released = true
+                    it.onExtentChanged = null
                     if (loaded && !crashed) {
                         if (it.range > 0)
                             reflow = (it.scrollY.toFloat() / it.range).coerceIn(0f, 1f)

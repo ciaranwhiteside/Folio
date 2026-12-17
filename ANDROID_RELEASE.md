@@ -229,6 +229,14 @@ The local 0.36 rebuild contained five NDK revisions across 28 binaries. In parti
 
 Retain the inventories alongside the exact candidate. Obtain matching source revisions, patches, static dependency lists and build instructions for these components from the artifact producer before publication. The AAR version alone cannot identify those revisions. The ELF check follows declared dependencies within each ABI and compares required imports against reachable exports and the NDK public system stubs for the minimum API. It checks symbol case and versions, counts optional weak imports separately, and excludes runtime lookups such as `dlsym`. This cannot prove calling conventions or device-specific loader behavior.
 
+### Optimized offline reader on Android 8
+
+On a fresh English FolioQA Pixel 5 emulator, run `./tools/test-optimized-preview.ps1 -Serial emulator-5586`. It checks the installed APK hash and verifies that the emulator has no default network. On API 26 it uses the Wi-Fi Settings switch because `svc wifi disable` can exit 137 with Wi-Fi still connected. Push the indexed climate fixture identified below to `/sdcard/Download/FolioClimate.zim`. Choose **Add ZIM, PDF or EPUB**, select the file in Downloads and choose **Copy into Folio**. Confirm 17,008 articles.
+
+Run `./tools/test-preview-reader.ps1 -Serial emulator-5586`. It searches for “greenhouse”, checks 43 matches, opens Greenhouse Effect, jumps to the start, restarts the app, scrolls partway and restarts again. It checks both restored percentages, allowing one percentage point for rounding.
+
+The API 26 x86 emulator reproduced 100% at the top of a scrollable article before the fix. The optimized preview rebuild SHA-256 `80bdbebfb400510e2e09e3f66123f21b4e2a8eea9965935930ac935f975ee03e` restored 27% across an in-place install and passed the automated restart checks at 0% and 23%. This local test build uses the preview signing identity. The previously staged 0.36 package predates this fix.
+
 ### Minimum Android native runtime
 
 On the local 0.36 rebuild, 5,538 required imports resolved across 28 libraries, with 28 weak imports counted separately. Counts are per binary across all ABIs. The debug app passed both tests below on an API 26 x86 Google APIs emulator. This leaves physical ARM and release-mode testing open.
