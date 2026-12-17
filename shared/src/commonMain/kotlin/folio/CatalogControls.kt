@@ -176,7 +176,8 @@ internal fun CatalogSummary(
             )
             if (loaded > 0)
                 Text(
-                    if (active) "$shown of $loaded editions match"
+                    if (shown < 0) "Filtering $loaded editions…"
+                    else if (active) "$shown of $loaded editions match"
                     else if (loaded == 1) "1 edition loaded" else "$loaded editions loaded",
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodySmall,

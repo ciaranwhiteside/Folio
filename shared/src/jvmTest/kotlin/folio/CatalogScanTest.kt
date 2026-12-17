@@ -4,6 +4,34 @@ import kotlinx.coroutines.*
 import kotlin.test.*
 
 class CatalogScanTest {
+    @Test fun hundredThousandDistinctEditionsReuseIndexAndCancelOldWork() {
+        val data = List(100000) { i ->
+            Listing("Atlas ${100000 - i}", "https://example.org/atlas${i}_2026-01.zim",
+                i + 1L, "", pictures = i % 2 == 0, indexed = i % 5 == 0)
+        }
+        val installed = EditionIndex(listOf(Book("atlas", "Atlas", "", editionFile = "atlas0_2025-01.zim")))
+        val index = CatalogEntries(data + data.take(4), installed)
+        assertEquals(1, index.updates)
+        val filters = EditionFilters(images = true, indexed = true)
+        var checks = 0
+        assertFailsWith<CancellationException> {
+            index.select(filters, CatalogOrder.Name, false) {
+                if (++checks == 3) throw CancellationException("filters changed")
+            }
+        }
+        assertEquals(3, checks)
+        val results = index.select(filters, CatalogOrder.Size, false)
+        assertEquals(10000, results.count)
+        assertEquals(data[99990], results.groups.last().single())
+        val alphabetical = index.select(filters, CatalogOrder.Name, false)
+        assertEquals("Atlas 10", alphabetical.groups.first().single().title)
+        val empty = index.select(filters.copy(available = 0), CatalogOrder.Name, false)
+        assertEquals(0, empty.count)
+        assertEquals(10000, empty.anySpace)
+        assertEquals(0, empty.anyImages)
+        assertEquals(data.first(), index.select(filters, CatalogOrder.Date, true).groups.single().single())
+    }
+
     private fun page(start: Int, size: Int = 30) = List(size) {
         val n = start + it
         Listing("Book $n", "https://example.org/$n.zim", 120, "", pictures = n >= 111)

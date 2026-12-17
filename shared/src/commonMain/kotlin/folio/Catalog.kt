@@ -28,10 +28,12 @@ private fun Listing.collectionKey(): String {
     return if (flavour.isBlank()) stem else stem.removeSuffix("_$flavour")
 }
 
+private val tedPrefix = Regex("^TED ted ", RegexOption.IGNORE_CASE)
+
 internal fun Listing.subject(): String {
     if (title.equals("Project Gutenberg Library", true) && description.isNotBlank())
         return description.removePrefix("Project Gutenberg books: ").trim().ifEmpty { title }
-    return title.replace(Regex("^TED ted ", RegexOption.IGNORE_CASE), "TED ")
+    return title.replace(tedPrefix, "TED ")
 }
 
 internal fun Listing.languageLine(): String {
@@ -53,7 +55,8 @@ internal fun List<List<Listing>>.ordered(order: CatalogOrder) =
         CatalogOrder.Size ->
             sortedBy { group -> group.minOf { if (it.bytes > 0) it.bytes else Long.MAX_VALUE } }
         CatalogOrder.Date -> sortedByDescending { it.first().date }
-        CatalogOrder.Name -> sortedBy { it.first().subject().lowercase() }
+        CatalogOrder.Name -> map { it.first().subject().lowercase() to it }
+            .sortedBy { it.first }.map { it.second }
     }
 
 internal val languageAliases =
@@ -146,12 +149,67 @@ internal fun editions(items: List<Listing>, small: Boolean, images: Boolean = fa
     editions(items, EditionFilters(small, images))
 
 internal fun editions(items: List<Listing>, filters: EditionFilters) =
-    items
-        .distinctBy { it.url }
-        .filter(filters::matches)
-        .groupBy { Triple(it.collectionKey(), it.language, it.date) }
-        .values
-        .map { variants -> variants.sortedBy { if (it.bytes > 0) it.bytes else Long.MAX_VALUE } }
+    CatalogEntries(items, EditionIndex(emptyList())).select(filters, CatalogOrder.Relevant, false).groups
+
+internal class CatalogSelection(
+    val groups: List<List<Listing>>, val count: Int,
+    val anySize: Int, val anyImages: Int, val anyIndex: Int, val anySpace: Int, val anyEdition: Int,
+)
+
+// Cache edition identity and installed-version checks independently of filter changes.
+internal class CatalogEntries(items: List<Listing>, installed: EditionIndex, check: () -> Unit = {}) {
+    private class Entry(val item: Listing, val key: Triple<String, String, String>, val update: Boolean)
+    private val rows = ArrayList<Entry>(items.size)
+    val updates: Int
+
+    init {
+        val seen = hashSetOf<String>()
+        var count = 0
+        items.forEachIndexed { i, item ->
+            if (i % 256 == 0) check()
+            if (seen.add(item.url)) {
+                val update = installed.seriesCount > 0 && installed.update(item)
+                if (update) count++
+                rows.add(Entry(item, Triple(item.collectionKey(), item.language, item.date), update))
+            }
+        }
+        updates = count
+    }
+
+    fun select(filters: EditionFilters, order: CatalogOrder, updatesOnly: Boolean,
+        check: () -> Unit = {}): CatalogSelection {
+        val groups = linkedMapOf<Triple<String, String, String>, MutableList<Listing>>()
+        var count = 0
+        rows.forEachIndexed { i, row ->
+            if (i % 256 == 0) check()
+            if ((!updatesOnly || row.update) && filters.matches(row.item)) {
+                groups.getOrPut(row.key) { mutableListOf() }.add(row.item)
+                count++
+            }
+        }
+        fun alternative(active: Boolean, relaxed: EditionFilters, onlyUpdates: Boolean = updatesOnly): Int {
+            if (!active || count != 0) return 0
+            var matches = 0
+            rows.forEachIndexed { i, row ->
+                if (i % 256 == 0) check()
+                if ((!onlyUpdates || row.update) && relaxed.matches(row.item)) matches++
+            }
+            return matches
+        }
+        val sorted = groups.values.mapIndexed { i, variants ->
+            if (i % 256 == 0) check()
+            if (variants.size > 1) variants.sortBy { if (it.bytes > 0) it.bytes else Long.MAX_VALUE }
+            variants
+        }.ordered(order)
+        check()
+        return CatalogSelection(sorted, count,
+            alternative(filters.small, filters.copy(small = false)),
+            alternative(filters.images, filters.copy(images = false)),
+            alternative(filters.indexed, filters.copy(indexed = false)),
+            alternative(filters.available != null, filters.copy(available = null)),
+            alternative(updatesOnly, filters, false))
+    }
+}
 
 @Composable
 internal fun ArchiveMark(title: String, size: Int) {

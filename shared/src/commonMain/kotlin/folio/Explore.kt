@@ -21,6 +21,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
+@Composable
+private fun <T : Any> catalogWork(size: Int, vararg keys: Any?, work: (() -> Unit) -> T): T? {
+    if (size <= 120) return remember(*keys) { work {} }
+    // Reset stale results immediately without hashing an entire catalog as a Compose key.
+    val request = remember(*keys) { Any() }
+    return key(request) {
+        produceState<T?>(null) {
+            value = withContext(Dispatchers.Default) { work { ensureActive() } }
+        }.value
+    }
+}
+
 private data class Topic(val label: String, val term: String)
 
 private val topics =
@@ -246,23 +258,29 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             scanning = false
         }
     }
-    val updates = remember(books, installed) { books.filter(installed::update) }
-    val visible = if (updatesOnly) updates else books
-    val groups =
-        remember(visible, filters, order) { editions(visible, filters).ordered(order) }
-    val alternatives = remember(term, lang, browse, offline, books, visible, filters, updatesOnly, groups.isEmpty()) {
-        buildList {
-            if (groups.isNotEmpty()) return@buildList
-            fun offer(label: String, count: Int, apply: () -> Unit) {
-                if (count > 0) add(label + " · " + count to apply)
-            }
-            if (small) offer("Any size", visible.count(filters.copy(small = false)::matches)) { small = false }
-            if (images) offer("Images optional", visible.count(filters.copy(images = false)::matches)) { images = false }
-            if (indexed) offer("Index optional", visible.count(filters.copy(indexed = false)::matches)) { indexed = false }
-            if (fits) offer("Ignore storage limit", visible.count(filters.copy(available = null)::matches)) { fits = false }
-            if (updatesOnly) offer("Include other editions", books.count(filters::matches)) {
-                updatesOnly = false
-            }
+    val snapshot = books
+    val onlyUpdates = updatesOnly
+    val sort = order
+    val entries = catalogWork(snapshot.size, snapshot, installed) { check ->
+        CatalogEntries(snapshot, installed, check)
+    }
+    val selection = entries?.let { index ->
+        catalogWork(snapshot.size, index, filters, sort, onlyUpdates) { check ->
+            index.select(filters, sort, onlyUpdates, check)
+        }
+    }
+    val filtering = selection == null
+    val groups = selection?.groups.orEmpty()
+    val alternatives = buildList {
+        fun offer(label: String, count: Int, apply: () -> Unit) {
+            if (count > 0) add(label + " · " + count to apply)
+        }
+        if (selection != null && groups.isEmpty()) {
+            offer("Any size", selection.anySize) { small = false }
+            offer("Images optional", selection.anyImages) { images = false }
+            offer("Index optional", selection.anyIndex) { indexed = false }
+            offer("Ignore storage limit", selection.anySpace) { fits = false }
+            offer("Include other editions", selection.anyEdition) { updatesOnly = false }
         }
     }
     Column {
@@ -396,7 +414,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     color = palette.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(6.dp))
-                if (loading || scanning) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
+                if (loading || scanning || filtering) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
                 else Spacer(Modifier.height(3.dp))
                 if (checker != null && installed.seriesCount > 0) {
                     val report by checker.report.collectAsState()
@@ -414,18 +432,18 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         )
                     }
                 }
-                if (updates.isNotEmpty() || updatesOnly)
+                if ((entries?.updates ?: 0) > 0 || updatesOnly)
                     FilterChip(
                         updatesOnly,
                         { updatesOnly = !updatesOnly },
-                        { Text("Updates in loaded results · ${updates.size}") },
+                        { Text("Updates in loaded results · ${entries?.updates ?: "…"}") },
                         modifier = Modifier.padding(horizontal = 20.dp).heightIn(min = 48.dp),
                         shape = CircleShape,
                     )
                 CatalogSummary(
                     if (!browse) "Results" else if (offline) sourceName(source) else topic.label,
                     books.size,
-                    groups.sumOf { it.size },
+                    selection?.count ?: -1,
                     filters.active || updatesOnly,
                 ) {
                     updatesOnly = false
@@ -471,7 +489,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                 Text(if (offline) "Manage" else "Retry")
                             }
                     }
-                if (!loading && !scanning && !error && !checkingSpace && groups.isEmpty())
+                if (!loading && !scanning && !filtering && !error && !checkingSpace && groups.isEmpty())
                     Column(Modifier.padding(20.dp)) {
                         Text(
                             if (books.isEmpty()) "No collections found"

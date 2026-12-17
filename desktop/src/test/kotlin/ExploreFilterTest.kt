@@ -7,6 +7,34 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.*
 
 class ExploreFilterTest {
+    @Test fun rapidLargeCatalogFiltersShowOnlyLatestResults() {
+        val platform = object : Platform by Desktop {
+            override val archives = MutableStateFlow(emptyList<Book>())
+            override val offlineCatalog: OfflineCatalog? = null
+            override val updates: UpdateChecks? = null
+            override fun read(key: String): String? = null
+            override suspend fun browseSnapshot(topic: String, language: String) = emptyList<Listing>()
+            override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) = Unit
+            override suspend fun catalog(query: String, language: String, start: Int) = List(6000) {
+                Listing("Article $it", "url$it", 123, "", pictures = it % 2 == 0, indexed = it % 3 == 0)
+            }
+        }
+        val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f)) {
+            Folio(platform, initial = Destination(tab = 1))
+        }
+        try {
+            with(ReaderControls(scene)) {
+                await("6000 editions loaded")
+                click("With images")
+                click("Full-text index")
+                click("With images")
+                await("2000 of 6000 editions match")
+                click("Clear filters")
+                await("6000 editions loaded")
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun searchPastEmptyFilteredPages() {
         val offsets = mutableListOf<Int>()
         val platform = object : Platform by Desktop {
