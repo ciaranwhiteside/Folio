@@ -200,7 +200,7 @@ On a trusted private network, open **Share nearby** on a supported local ZIM. Ch
 
 ### Read on another device without installing Folio
 
-Before starting **Share nearby**, turn on **Allow browser reading**. Open the QR link, choose **Read**, and browse titles or search by the beginning of a title. The browser receives simplified articles with local links, supported raster images and expandable quick facts. Archive scripts, external resources, embedded documents and video are excluded. Use the download link for the full archive. The share link and article requests travel over unencrypted HTTP, so use a trusted private network.
+Before starting **Share nearby**, turn on **Allow browser reading**. Open the QR link, choose **Read**, and browse titles or search by the beginning of a title. Choose **Search article text instead** on a title results page to search the selected collection’s available index. Folio returns up to 120 matches per page with highlighted excerpts. Android can use an embedded index or a local one. Desktop uses the local index. An unfinished index can give incomplete results. The browser receives simplified articles with local links, supported raster images and expandable quick facts. Archive scripts, external resources, embedded documents and video are excluded. Use the download link for the full archive. The share link and article requests travel over unencrypted HTTP, so use a trusted private network.
 
 ### Navigate a long PDF
 

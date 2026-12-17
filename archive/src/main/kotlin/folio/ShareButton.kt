@@ -25,6 +25,7 @@ internal fun ShareButton(
     file: File,
     library: List<Book> = emptyList(),
     resolve: (Book) -> File = { file },
+    textSearch: ((Book, File) -> SharedTextSearch)? = null,
     permission: ((Boolean) -> Unit) -> Unit = { it(true) },
     extra: @Composable () -> Unit = {},
 ) {
@@ -64,10 +65,12 @@ internal fun ShareButton(
         LaunchedEffect(file, extras) {
             try {
                 withContext(Dispatchers.IO) {
-                    val selection = listOf(SharedArchive(file, book.title)) + extras.map {
+                    fun shared(item: Book, source: File) = SharedArchive(source, item.title,
+                        if (reading) textSearch?.invoke(item, source) else null)
+                    val selection = listOf(shared(book, file)) + extras.map {
                         val source = resolve(it)
                         require(source.extension.equals("zim", true))
-                        SharedArchive(source, it.title)
+                        shared(it, source)
                     }
                     LocalShare(selection, lanAddress(), minutes, reading).use { server ->
                         withContext(Dispatchers.Main) {
@@ -120,7 +123,7 @@ internal fun ShareButton(
                         Checkbox(reading, null)
                         Text("Allow browser reading", Modifier.padding(start = 10.dp))
                     }
-                    if (reading) Text("Readers can search titles and open articles without downloading. Searches and page requests travel over this network.", style = MaterialTheme.typography.bodySmall)
+                    if (reading) Text("Readers can search titles and indexed text and open articles without downloading. Searches and page requests travel over this network.", style = MaterialTheme.typography.bodySmall)
                     Text("Stop sharing after", style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (duration in listOf(15, 60, 180)) {

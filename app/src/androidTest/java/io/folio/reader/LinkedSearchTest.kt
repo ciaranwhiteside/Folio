@@ -47,6 +47,13 @@ class LinkedSearchTest {
                     Assert.assertTrue(merged.single { it.path == hit.path }.matchText.isNotBlank())
                 }
                 val copied = Book("climate", "Climate copy", "Local")
+                val shared = SharedArchive(f, copied.title, library.nearbyTextSearch(copied, f))
+                val browser = org.jsoup.Jsoup.parse(
+                    nearbyRead(shared, "text=climate&offset=960").bytes.decodeToString()
+                )
+                Assert.assertTrue(browser.text().contains("Matches 961"))
+                Assert.assertTrue(browser.select("li a[href^=?article]").isNotEmpty())
+                Assert.assertTrue(browser.select("mark").isNotEmpty())
                 val both = searchProgressively(
                     listOf(copied, book), "greenhouse gases", 120, library::searchInStages
                 ).last()

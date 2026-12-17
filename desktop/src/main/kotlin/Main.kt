@@ -198,6 +198,7 @@ internal object Desktop : Platform {
         if (file.isFile && file.kind == "zim") ShareButton(
             book, file, library = archives.collectAsState().value,
             resolve = { File(paths.get(it.id, "")) },
+            textSearch = index::nearbyTextSearch,
         )
     }
 

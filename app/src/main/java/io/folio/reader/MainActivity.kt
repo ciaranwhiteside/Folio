@@ -429,6 +429,7 @@ class Library(private val app: Application, private val directory: String = "arc
             file(book.id),
             library = archives.collectAsState().value,
             resolve = { file(it.id) },
+            textSearch = ::nearbyTextSearch,
             permission = { answer ->
                 if (android.os.Build.VERSION.SDK_INT >= 37) {
                     result = answer
@@ -657,6 +658,23 @@ class Library(private val app: Application, private val directory: String = "arc
         query: String,
         early: suspend (List<Page>) -> Unit,
     ) = lookup(book, query, early)
+
+    // LocalShare invokes this on a transfer thread. Bind the lookup to the selected
+    // file and collection, never to an archive identifier supplied by a browser.
+    internal fun nearbyTextSearch(book: Book, source: File): SharedTextSearch = { term, offset ->
+        native
+        val handle = Archive(source.path)
+        try {
+            when {
+                handle.hasFulltextIndex() ->
+                    fullText(handle, book.id, term, true, kotlin.coroutines.EmptyCoroutineContext, offset)
+                articleIndex.exists(book) -> articleIndex.search(book, term, TEXT_PAGE_SIZE + 1, offset)
+                else -> null
+            }
+        } finally {
+            handle.dispose()
+        }
+    }
 
     override suspend fun fullTextPage(book: Book, query: String, offset: Int): List<Page> {
         require(offset >= 0)

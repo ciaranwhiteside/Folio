@@ -60,7 +60,7 @@ private val raster = setOf("image/png", "image/jpeg", "image/webp", "image/gif",
 
 internal fun nearbyRead(item: SharedArchive, query: String): NearbyResponse {
     val key = query.substringBefore('=')
-    val value = URLDecoder.decode(query.substringAfter('=', ""), "UTF-8")
+    val value = URLDecoder.decode(query.substringBefore('&').substringAfter('=', ""), "UTF-8")
     require(value.length <= 2048)
     return item.file.inputStream().use { stream ->
         LocalZim(stream).use { zim ->
@@ -70,7 +70,9 @@ internal fun nearbyRead(item: SharedArchive, query: String): NearbyResponse {
                 return NearbyResponse(mime, zim.resource(value).second)
             }
             val title = item.title.take(256).html()
-            val term = if (key == "q") value.trim().take(128) else ""
+            val textMode = key == "text"
+            val term = if (key == "q" || textMode) value.trim().take(128) else ""
+            val label = if (textMode) "Search article text" else "Search titles"
             val html = buildString {
                 append("""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>$title · Folio</title>
@@ -81,7 +83,7 @@ body{max-width:42rem;margin:auto;padding:1rem;background:var(--paper);color:var(
 a{color:var(--link);text-underline-offset:.18em}nav,form{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
 nav a,li a{display:block;padding:.75rem 0}form{margin:1.25rem 0}input,button{font:inherit;padding:.7rem;border-radius:1rem;border:1px solid var(--rule)}
 input{min-width:0;flex:1}button{background:var(--ink);color:var(--paper)}h1,h2{line-height:1.2}
-main>ul{list-style:none;padding:0}main>ul>li{border-bottom:1px solid var(--rule)}
+li p{margin:0 0 1rem}mark{background:#ffdf97;color:#142b25}main>ul{list-style:none;padding:0}main>ul>li{border-bottom:1px solid var(--rule)}
 details{border-block:1px solid var(--rule);margin-block:1rem}
 summary{cursor:pointer;color:var(--link);padding:.8rem 0;font:600 1rem system-ui}
 article{font:1.15rem/1.65 Georgia,serif}article h1{font-size:1.9em;margin-bottom:.65em}
@@ -91,15 +93,21 @@ table,pre{display:block;overflow:auto;font-size:.95rem}td,th{padding:.5rem;borde
 figcaption{font:.9rem/1.5 system-ui} :focus-visible{outline:3px solid var(--link)}
 </style><nav><a href="../">← Collections</a><strong>Folio</strong></nav>
 <header><bdi>$title</bdi></header>
-<form method="get"><input type="search" aria-label="Search titles" placeholder="Search titles" maxlength="128" name="q" value="${term.html()}"><button>Search</button></form><main>""")
+<form method="get"><input type="search" aria-label="$label" placeholder="$label" maxlength="128" name="${if (textMode) "text" else "q"}" value="${term.html()}"><button>Search</button></form><main>""")
                 if (key == "article") {
                     require(zim.mime(value) in setOf("text/html", "application/xhtml+xml"))
                     val canonical = zim.canonical(value)
                     val body = readingBody(canonical, zim.resource(canonical).second.decodeToString())
                     append("""<article dir="auto">$body</article>""")
+                } else if (term.isNotEmpty() && textMode) {
+                    val offset = query.substringAfter("&offset=", "0").toInt()
+                    require(offset in 0..zim.entryCount && offset % TEXT_PAGE_SIZE == 0)
+                    append(textResults(item, term, offset))
                 } else if (term.isNotEmpty()) {
                     val hits = zim.search(term, 49)
                     append("<h1>Title matches</h1>")
+                    if (item.search != null)
+                        append("""<a href="?text=${encode(term)}">Search article text instead →</a>""")
                     if (hits.isEmpty()) append("<p>No matches. Try the beginning of a title.</p>")
                     append("<ul>")
                     hits.take(48).forEach { append(row(it.path, it.title)) }
@@ -120,6 +128,47 @@ figcaption{font:.9rem/1.5 system-ui} :focus-visible{outline:3px solid var(--link
             NearbyResponse("text/html; charset=utf-8", html.encodeToByteArray())
         }
     }
+}
+
+private fun textResults(item: SharedArchive, term: String, offset: Int): String = buildString {
+    val encoded = encode(term)
+    append("""<a href="?q=$encoded">← Title matches</a><h1>Article text</h1>""")
+    val hits = try {
+        item.search?.invoke(term, offset)
+    } catch (_: Exception) {
+        append("<p>Search failed. Reload to try again.</p>")
+        return@buildString
+    }
+    if (hits == null) {
+        append("<p>No text index is available. Search titles instead.</p>")
+        return@buildString
+    }
+    if (hits.isEmpty()) append("<p>No text matches on this page.</p>")
+    else {
+        append("<p>Matches ${offset + 1L}–${offset.toLong() + minOf(hits.size, TEXT_PAGE_SIZE)}</p><ul>")
+        for (hit in hits.take(TEXT_PAGE_SIZE)) {
+            append("""<li><a href="?article=${encode(hit.path)}"><bdi>${hit.title.ifBlank { hit.path }.html()}</bdi></a>""")
+            val snippet = hit.matchText.take(600)
+            if (snippet.isNotBlank()) {
+                val at = snippet.indexOf(term, ignoreCase = true)
+                append("<p dir=\"auto\">")
+                if (at < 0) append(snippet.html())
+                else {
+                    append(snippet.take(at).html())
+                    append("<mark>").append(snippet.substring(at, at + term.length).html()).append("</mark>")
+                    append(snippet.drop(at + term.length).html())
+                }
+                append("</p>")
+            }
+            append("</li>")
+        }
+        append("</ul>")
+    }
+    append("<nav>")
+    if (offset > 0) append("""<a href="?text=$encoded&amp;offset=${offset - TEXT_PAGE_SIZE}">← Previous</a>""")
+    if (hits.size > TEXT_PAGE_SIZE)
+        append("""<a href="?text=$encoded&amp;offset=${offset.toLong() + TEXT_PAGE_SIZE}">Next →</a>""")
+    append("</nav>")
 }
 
 private fun row(path: String, label: String) =

@@ -2,7 +2,13 @@ package folio
 
 import java.io.File
 
-internal class SharedArchive(val file: File, val title: String) {
+internal typealias SharedTextSearch = (String, Int) -> List<Page>?
+
+internal class SharedArchive(
+    val file: File,
+    val title: String,
+    val search: SharedTextSearch? = null,
+) {
     val size = file.length()
     private val modified = file.lastModified()
     val disposition = shareDisposition(title)

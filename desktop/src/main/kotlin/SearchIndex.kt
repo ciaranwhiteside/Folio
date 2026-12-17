@@ -191,6 +191,13 @@ internal class SearchIndex(
         }
     }
 
+    fun nearbyTextSearch(book: Book, file: File): SharedTextSearch = { term, offset ->
+        val state = inspect(file, book)
+        if (state.articles == 0) null
+        else search(file, book, term, TEXT_PAGE_SIZE + 1, offset)
+            .map { (page, excerpt) -> page.copy(matchText = excerpt) }
+    }
+
     fun search(file: File, book: Book, query: String, limit: Int = 32, offset: Int = 0): List<Pair<Page, String>> {
         require(limit in 1..LIBRARY_LIMIT + 1 && offset >= 0)
         if (!db(book).isFile) return emptyList()
