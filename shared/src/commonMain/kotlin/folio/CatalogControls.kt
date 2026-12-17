@@ -69,7 +69,8 @@ internal fun CatalogControls(
     var menu by remember { mutableStateOf(false) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
-        val stacked = maxWidth < 298.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+        // Keep results within reach at intermediate text scales. Labels can wrap within each cell.
+        val stacked = maxWidth < 252.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
         FlowRow(
             Modifier.fillMaxWidth(),
             maxItemsInEachRow = if (stacked) 1 else 2,

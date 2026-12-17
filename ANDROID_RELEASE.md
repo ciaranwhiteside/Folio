@@ -66,18 +66,9 @@ The first phase uses Android Files. The second pauses an import of the same URI 
 
 ## Download controls across restarts
 
-Use an offline disposable emulator with an empty transfer queue. Run TransferRestartTest in five separate processes. The synthetic URL uses the reserved .invalid domain. These checks cover pause, network requirements, rapid changes before resume and cancellation. They do not simulate a disk write failure.
+Use a fresh offline FolioQA emulator with the debug and test APKs installed, an empty queue and no downloaded catalog. Run `./tools/verify-transfer-restart.ps1 -Serial $Serial`. Each phase starts in a separate process. The synthetic URL uses the reserved .invalid domain. The Explore phase opens a local catalog with two editions, checks that only the queued edition offers Resume, enables unmetered-only, resumes and pauses again. The next process checks the persisted restriction. The final phases cancel the download and verify that it stays removed after restart. The script leaves network settings alone.
 
-```powershell
-foreach ($phase in 'seed','policy','resume','cancel','empty') {
-    adb -s $Serial shell am force-stop io.folio.reader
-    $result = adb -s $Serial shell am instrument -w -e restartPhase $phase -e class io.folio.reader.TransferRestartTest io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
-    $result
-    if ($result -notcontains 'OK (1 test)') { throw "Failed $phase" }
-}
-```
-
-For live network transitions on a disposable Android emulator, start with Wi-Fi and cellular data disabled. Insert the network phase after resume and before cancel, adding `-e toggleData yes` to the instrumentation command. This opt-in test waits for Downloads to report the offline state, temporarily enables cellular data, checks the unmetered restriction and disables cellular data again. It requires a metered cellular network. The queued URL is synthetic.
+For live network transitions on a disposable Android emulator, start with Wi-Fi and cellular data disabled. Run the instrumentation phases manually with `-e restartPhase` in the order seed, policy, resume, network, cancel, empty. Add `-e toggleData yes` for network. Force-stop the app between phases. This opt-in test waits for Downloads to report the offline state, temporarily enables cellular data, checks the unmetered restriction and disables cellular data again. It requires a metered cellular network. The queued URL is synthetic.
 
 For the failure variant, grant the test app notification permission on a disposable emulator before starting. Use phases seed, failure, cancel and empty. The failure phase temporarily makes the app’s preferences directory read-only, then restores its mode in a finally block. It checks rollback of the network setting, resume and cancellation, opens Downloads, checks the unsaved restriction warning and taps Resume. The next process verifies unmetered-only persisted. Discard the emulator if interrupted.
 

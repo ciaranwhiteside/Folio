@@ -19,7 +19,7 @@ class TransferRestartTest {
     @Test
     fun controlsSurviveRestart() {
         val phase = InstrumentationRegistry.getArguments().getString("restartPhase")
-        assumeTrue(phase in listOf("seed", "failure", "policy", "resume", "network", "cancel", "empty"))
+        assumeTrue(phase in listOf("seed", "explore", "failure", "policy", "resume", "network", "cancel", "empty"))
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertNull(context.getSystemService(ConnectivityManager::class.java).activeNetwork)
         val library = (context.applicationContext as FolioApp).store
@@ -36,12 +36,72 @@ class TransferRestartTest {
                 }
                 val task = queue.tasks.value.single()
                 val id = task.id
+                assertEquals(url, task.catalogUrl)
                 assertEquals(url, Ticket.decode(id, prefs.getString(id, null)!!).source)
                 when (phase) {
                     "seed" -> {
                         queue.tasks.first { it.single().status == "Waiting for a connection" }
                         queue.pause(id)
                         queue.tasks.first { it.single().paused }
+                    }
+                    "explore" -> {
+                        check(task.paused && !task.unmetered)
+                        check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+                        val file = context.filesDir.resolve("catalog-v1.json")
+                        check(!file.exists() && library.read("offline-catalog") == null)
+                        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                        fun control(label: String): UiObject2 =
+                            requireNotNull(device.wait(Until.findObject(By.textContains(label)), 7500)) {
+                                device.takeScreenshot(context.cacheDir.resolve("edition-restart.png"))
+                                "Missing $label"
+                            }
+                        fun tap(label: String) {
+                            control(label)
+                            device.waitForIdle()
+                            control(label).click()
+                        }
+                        try {
+                            val mini = Listing("Restart", url, 100, "", "mini", "eng")
+                            val full = mini.copy(url = "https://example.invalid/folio-restart_maxi.zim",
+                                bytes = 50_000_000, flavour = "maxi")
+                            file.writeText(folio.snapshotJson(listOf(mini, full)))
+                            library.write("offline-catalog", "yes")
+                            context.startActivity(Intent(context, WorkspaceActivity::class.java)
+                                .putExtra("tab", 1)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                            control("Offline catalog ·")
+                            device.waitForIdle()
+                            if (!device.hasObject(By.textContains("In downloads"))) {
+                                val x = device.displayWidth / 2
+                                device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight / 3, 36)
+                            }
+                            tap("In downloads")
+                            control("Choose an edition")
+                            control("Resume")
+                            tap("Full · 50.0 MB")
+                            control("free after download")
+                            assertFalse(device.hasObject(By.text("Resume")))
+                            tap("Mini · 100 B")
+                            tap("May use mobile data when resumed")
+                            queue.tasks.first { it.single().unmetered }
+                            tap("Resume")
+                            val resumed = queue.tasks.first { !it.single().paused }.single()
+                            assertTrue(resumed.unmetered)
+                            assertEquals(id, resumed.id)
+                            assertEquals(url, resumed.catalogUrl)
+                            control("Waiting for a connection")
+                            requireNotNull(device.wait(Until.findObject(By.text("Pause")), 5000)).click()
+                            val paused = queue.tasks.first { it.single().paused }.single()
+                            assertEquals(id, paused.id)
+                            assertEquals(url, paused.catalogUrl)
+                            assertEquals(1, prefs.all.size)
+                            val stored = Ticket.decode(id, prefs.getString(id, null)!!)
+                            assertEquals("Paused", stored.reason)
+                            assertTrue(stored.wifi)
+                        } finally {
+                            context.getSharedPreferences("folio", 0).edit().remove("offline-catalog").commit()
+                            file.delete()
+                        }
                     }
                     "failure" -> {
                         // Only the seeded, paused synthetic ticket on a disposable emulator.
