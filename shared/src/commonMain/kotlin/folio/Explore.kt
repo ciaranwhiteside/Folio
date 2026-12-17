@@ -35,7 +35,38 @@ private val topics =
 private val palette
     @Composable get() = MaterialTheme.colorScheme
 
-internal fun Listing.fits(free: Long) = bytes > 0 && free > 16_000_000 && bytes < free - 16_000_000
+private const val downloadReserve = 16_000_000L
+
+internal fun Listing.fits(free: Long) = bytes > 0 && free > downloadReserve && bytes < free - downloadReserve
+
+// Round the shortfall up so freeing the displayed amount also covers the strict reserve.
+internal fun Listing.spaceNeeded(free: Long): String? {
+    if (bytes <= 0 || fits(free)) return null
+    val difference = bytes - free.coerceAtLeast(0)
+    val missing = difference.coerceAtMost(Long.MAX_VALUE - downloadReserve) + downloadReserve
+    return if (missing < 1_000_000) "${missing / 1000 + 1} KB"
+        else "${(missing / 100_000 + 1) / 10.0} MB"
+}
+
+internal fun Listing.compareSize(selected: Listing): String? = when {
+    bytes <= 0 || selected.bytes <= 0 -> null
+    bytes == selected.bytes -> "Same size"
+    bytes < selected.bytes -> (selected.bytes - bytes).sizeLabel() + " smaller"
+    else -> (bytes - selected.bytes).sizeLabel() + " larger"
+}
+
+internal fun Listing.fittingAlternative(
+    variants: List<Listing>,
+    space: Long,
+    installed: EditionIndex,
+): Listing? {
+    fun retained(candidate: Listing) =
+        (if (pictures == true && candidate.pictures == true) 1 else 0) +
+            (if (indexed == true && candidate.indexed == true) 1 else 0)
+    return variants.asSequence()
+        .filter { it.url != url && it.fits(space) && !installed.installed(it) }
+        .minWithOrNull(compareByDescending<Listing> { retained(it) }.thenBy { it.bytes })
+}
 
 internal val Listing.isMapDownload
     get() = url.substringAfterLast('/').startsWith("maps_")
@@ -747,7 +778,7 @@ private fun EditionPicker(
                         "Open in Library to pan, zoom and find places or coordinates offline.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                else if (b.count > 0)
+                else if (b.count > 0 && variants.size == 1)
                     Text(
                         "${b.count} " +
                             when (cover) {
@@ -781,7 +812,7 @@ private fun EditionPicker(
                                         )
                                     else Modifier
                                 )
-                                .selectable(chosen, role = Role.RadioButton) { b = v }
+                                .selectable(chosen, enabled = !submitting, role = Role.RadioButton) { b = v }
                                 .heightIn(min = 56.dp)
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -800,8 +831,22 @@ private fun EditionPicker(
                                         color = palette.primary,
                                     )
                                 }
-                                if (v.features().isNotEmpty())
-                                    Text(v.features(), style = MaterialTheme.typography.bodySmall)
+                                val details = listOfNotNull(
+                                    v.features().takeIf { it.isNotEmpty() },
+                                    if (variants.size > 1 && v.count > 0 && !v.isMapDownload) "${v.count} entries" else null,
+                                )
+                                if (details.isNotEmpty())
+                                    Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                                if (!chosen) {
+                                    val difference = v.compareSize(b)
+                                    val shortage = if (budget != null && !installed.installed(v)) v.spaceNeeded(space) else null
+                                    val comparison = listOfNotNull(difference, shortage?.let { "Needs $it more space" })
+                                    if (comparison.isNotEmpty()) Text(
+                                        comparison.joinToString(" · "),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (shortage == null) palette.onSurfaceVariant else palette.error,
+                                    )
+                                }
                             }
                             if (variants.size > 1) RadioButton(chosen, null)
                             else Icon(Icons.Outlined.CheckCircle, null, tint = palette.primary)
@@ -834,14 +879,16 @@ private fun EditionPicker(
                     color = if (have || fits || budget == null) palette.onSurfaceVariant else palette.error,
                 )
                 if (!have && !fits && budget != null && !submitting) {
-                    val smaller = variants.filter { it.fits(space) && !installed.installed(it) }
-                        .minByOrNull { it.bytes }
+                    b.spaceNeeded(space)?.let { needed ->
+                        Text("Free $needed to keep a 16 MB reserve.", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    val smaller = b.fittingAlternative(variants, space, installed)
                     if (smaller != null)
                         OutlinedButton({
                             requireUnmetered = wifi
                             b = smaller
                         }, Modifier.fillMaxWidth()) {
-                            Text("Select smaller edition · ${smaller.amount()}")
+                            Text("Select smaller edition · ${smaller.editionName()} · ${smaller.amount()}")
                         }
                 }
                 if (!have && queue.supportsMeteredControl)

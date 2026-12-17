@@ -67,7 +67,10 @@ class StoragePlanningTest {
             }
             text("Polar Atlas").click()
             text("Choose an edition")
+            text("160.0 MB larger")
             text("200.0 MB").click()
+            text("160.0 MB smaller")
+            text("Free 66.1 MB")
             text("150.0 MB available after active downloads")
             text("100.0 MB paused")
             device.takeScreenshot(context.cacheDir.resolve("storage-low.png"))

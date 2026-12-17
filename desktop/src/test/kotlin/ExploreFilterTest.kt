@@ -39,7 +39,15 @@ class ExploreFilterTest {
         try {
             with(ReaderControls(scene)) {
                 await("4 editions loaded")
+                fun settle() {
+                    repeat(28) {
+                        scene.render(System.nanoTime()).close()
+                        Thread.sleep(16)
+                    }
+                }
+                settle()
                 click("Under 1 GB")
+                await("4 of 4 editions match")
                 click("With images")
                 await("3 of 4 editions match")
                 click("Full-text index")
@@ -53,6 +61,14 @@ class ExploreFilterTest {
                 await("2 of 4 editions match")
                 click("Clear filters")
                 await("4 editions loaded")
+                click("Stars")
+                await("Choose an edition")
+                await("40.0 MB larger · Needs 66.1 MB more space")
+                settle()
+                click("60.0 MB")
+                await("40.0 MB smaller · Needs 26.1 MB more space")
+                await("Free 66.1 MB to keep a 16 MB reserve.")
+                click("Close details")
             }
         } finally {
             scene.close()

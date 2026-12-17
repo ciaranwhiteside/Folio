@@ -20,7 +20,9 @@ In Android Reading preferences, Read aloud follows the current passage. Drag the
 
 Find a section in Contents using words from the heading and its parents in any order. Include a word from the heading itself. Android lists up to 10,000 headings in supported articles. For headings without a unique link, Find heading text opens in-page search and may also match earlier mentions.
 
-In Explore, Fits storage checks known edition sizes against remaining space after active downloads and a 16 MB reserve. Paused transfers are excluded. Full-text index requires a built-in index reported by the catalog. These filters combine with Under 1 GB and With images.
+In Explore, select an edition to compare download sizes with the other options. When space is tight, Folio suggests a fitting alternative that keeps the most confirmed features from your selection (images and full-text search), breaking ties by smaller size. It never switches editions automatically.
+
+Fits storage checks known edition sizes against remaining space after active downloads and a 16 MB reserve. Paused transfers are excluded. Full-text index requires a built-in index reported by the catalog. These filters combine with Under 1 GB and With images.
 
 Explore suggests single filter changes when no editions match. Counts use loaded results. Any size keeps the image requirement, and Images optional keeps the size limit. Language, query and source stay selected.
 

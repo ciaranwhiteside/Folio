@@ -3,6 +3,25 @@ package folio
 import kotlin.test.*
 
 class CatalogTest {
+    @Test fun smallerDownloadRetainsKnownFeaturesAndSkipsInstalledCopies() {
+        val full = Listing("Stars", "full.zim", 200_000_000, "", pictures = true, indexed = true)
+        val mini = full.copy(url = "mini.zim", bytes = 20_000_000, pictures = false, indexed = false)
+        val text = full.copy(url = "text.zim", bytes = 40_000_000, pictures = false)
+        val illustrated = full.copy(url = "photos.zim", bytes = 80_000_000)
+        val all = listOf(full, mini, text, illustrated, full.copy(url = "unknown", bytes = 0))
+        val installed = EditionIndex(listOf(Book("a", "Stars", "", editionFile = "photos.zim")))
+        assertEquals(illustrated, full.fittingAlternative(all, 150_000_000, EditionIndex(emptyList())))
+        assertEquals(text, full.fittingAlternative(all, 150_000_000, installed))
+        assertEquals(mini, full.fittingAlternative(all, 56_000_000, installed))
+        assertNull(full.fittingAlternative(all, 36_000_000, installed))
+        assertEquals("66.1 MB", full.spaceNeeded(150_000_000))
+        assertEquals("1 KB", mini.spaceNeeded(36_000_000))
+        assertNull(mini.spaceNeeded(36_000_001))
+        assertNull(full.copy(bytes = 0).spaceNeeded(0))
+        assertEquals("120.0 MB smaller", illustrated.compareSize(full))
+        assertEquals("120.0 MB larger", full.compareSize(illustrated))
+    }
+
     @Test fun storageAndIndexRequireKnownMetadataAndRespectAllOtherFilters() {
         val item = Listing("Atlas", "one", 20_000_000, "", pictures = true, indexed = true)
         val filters = EditionFilters(true, true, true, 36_000_001)
