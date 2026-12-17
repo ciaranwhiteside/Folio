@@ -227,7 +227,21 @@ The local 0.36 rebuild contained five NDK revisions across 28 binaries. In parti
 | Both JNI wrappers | r27d | 13750724 | 24 |
 | libc++_shared.so | r27-beta1 | 11883388 | 21 |
 
-Retain the inventories alongside the exact candidate. Obtain matching source revisions, patches, static dependency lists and build instructions for these components from the artifact producer before publication. The AAR version alone cannot identify those revisions. The ELF check covers declared dynamic libraries. Runtime loading, symbol availability and actual minimum-device behavior still need device tests.
+Retain the inventories alongside the exact candidate. Obtain matching source revisions, patches, static dependency lists and build instructions for these components from the artifact producer before publication. The AAR version alone cannot identify those revisions. The ELF check follows declared dependencies within each ABI and compares required imports against reachable exports and the NDK public system stubs for the minimum API. It checks symbol case and versions, counts optional weak imports separately, and excludes runtime lookups such as `dlsym`. This cannot prove calling conventions or device-specific loader behavior.
+
+### Minimum Android native runtime
+
+On the local 0.36 rebuild, 5,538 required imports resolved across 28 libraries, with 28 weak imports counted separately. Counts are per binary across all ABIs. The debug app passed both tests below on an API 26 x86 Google APIs emulator. This leaves physical ARM and release-mode testing open.
+
+Install matching debug and instrumentation APKs on a disposable device. Use the indexed climate ZIM with SHA-256 `dbcc313b4dd30cf7abbb1e6481c493d82937262158ea97624ca879a0bcf98b67`. Set `ANDROID_SERIAL` to the test device, then run
+
+```sh
+adb push build/climate.zim /data/local/tmp/native-climate.zim
+adb shell run-as io.folio.reader cp /data/local/tmp/native-climate.zim cache/native-climate.zim
+adb shell am instrument -w -e nativeClimate yes -e class io.folio.reader.NativeRuntimeTest io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Require both tests to execute. One loads the graphics library and checks a Zstandard round trip. The other describes the archive, searches its index for “greenhouse” through the native reader and reads HTML at the first result. The routine CI emulator runs only the fixture-free compression and graphics check.
 
 The standalone `:app:releaseInventory` task produces app/build/reports/release-inventory.tsv with coordinates and hashes of external runtime artifacts. The `:app:nativeInventory` task builds the release bundle and both inventories. It records the component and SHA-256 of each packaged native library before and after packaging in app/build/reports/native-inventory.tsv. Run `./tools/verify-inventory.ps1` before cleaning build outputs. It checks the dependency against the merged library and the package against the symbol-stripping output. Pass `-Package` to check a preview APK and add `-Arm64Only` for the phone build. Android Gradle plugin changes may require updating intermediate paths. CI and packaging compare all external Android runtime artifacts against `gradle/android-runtime.tsv`. For an intentional dependency upgrade, inspect the coordinate and hash changes, check the source and notices, and commit the reviewed baseline alongside the upgrade. The baseline detects changes after resolution. It does not cover Gradle plugins or build-time dependencies. These checks do not establish upstream build flags or distribution rights. Review the source and notices of each bundled native dependency, especially libkiwix. The project source ZIP excludes credentials and caches. It is a review snapshot and does not include upstream source trees or grant a project license.
 

@@ -1,5 +1,31 @@
 # Use a real wrapper with a deliberately incomplete dependency set.
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/native-symbols.ps1"
+$tables = @{
+    app = ConvertFrom-AndroidSymbols @'
+  1: 00000000  0 FUNC GLOBAL DEFAULT UND read@LIBC
+  2: 00000000  0 FUNC GLOBAL DEFAULT UND read
+  3: 00000000  0 FUNC WEAK   DEFAULT UND optional
+  4: 00001234  8 FUNC GLOBAL DEFAULT 12  entry
+'@ 'app'
+    libc = ConvertFrom-AndroidSymbols '1: 00001234 8 FUNC GLOBAL DEFAULT 12 read@@LIBC' 'libc'
+    unrelated = ConvertFrom-AndroidSymbols '1: 00001234 8 FUNC GLOBAL DEFAULT 12 unrelated' 'unrelated'
+}
+if ($tables.app.Weak -ne 1 -or $tables.app.Imports.Count -ne 2) { throw 'Import count mismatch' }
+$edges = @{ app='unrelated'; unrelated='libc' }
+Test-AndroidImports $tables $edges 'app'
+foreach ($invalid in 'read@LIBC_NEW','Read','unreachable') {
+    if ($invalid -eq 'unreachable') { $edges.Remove('unrelated') }
+    else { $null = $tables.app.Imports.Add($invalid) }
+    try {
+        Test-AndroidImports $tables $edges 'app'
+        throw "Accepted invalid symbol fixture: $invalid"
+    } catch {
+        if (!$_.Exception.Message.StartsWith('Unresolved imports in app')) { throw }
+        "Rejected symbol fixture: $invalid"
+    }
+    $null = $tables.app.Imports.Remove($invalid)
+}
 $build = "$PSScriptRoot/../app/build"
 $row = Import-Csv "$build/reports/native-inventory.tsv" -Delimiter "`t" |
     Where-Object path -CEQ 'base/lib/arm64-v8a/libzim_wrapper.so'

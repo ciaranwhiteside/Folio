@@ -14,6 +14,14 @@ $exe = if ($env:OS -eq 'Windows_NT') { 'llvm-readelf.exe' } else { 'llvm-readelf
 $tools = @(Get-Item "$Sdk/ndk/$ndk/toolchains/llvm/prebuilt/*/bin/$exe")
 if ($tools.Count -ne 1) { throw "Expected one $exe in Android NDK $ndk" }
 $elf = $tools[0].FullName
+. "$PSScriptRoot/native-symbols.ps1"
+$sysroot = Join-Path (Split-Path (Split-Path $elf)) 'sysroot/usr/lib'
+$triples = @{
+    'arm64-v8a'='aarch64-linux-android'; 'armeabi-v7a'='arm-linux-androideabi'
+    'x86'='i686-linux-android'; 'x86_64'='x86_64-linux-android'
+}
+$symbols = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+$dependencies = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
 $folder = "$Build/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib"
 $system = 'libc.so','libdl.so','liblog.so','libm.so'
 $files = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
@@ -61,9 +69,19 @@ $report = foreach ($row in $rows) {
     $revision = [Text.Encoding]::ASCII.GetString($note,4,64).Split([char]0)[0]
     $buildId = [Text.Encoding]::ASCII.GetString($note,68,64).Split([char]0)[0]
     if ($revision -notmatch '^[\w.-]+$' -or $buildId -notmatch '^[\w.-]+$') { throw "Invalid NDK note in $key" }
-    @($key,$row.component,$row.bundleEntrySha256,$api,$revision,$buildId,($needed -join ',')) -join "`t"
+    $symbols[$key] = Read-AndroidSymbols $elf $path
+    $dependencies[$key] = foreach ($dep in $needed) {
+        $provider = "$abi/$dep"
+        if ($dep -cin $system -and !$symbols.ContainsKey($provider)) {
+            $symbols[$provider] = Read-AndroidSymbols $elf "$sysroot/$($triples[$abi])/$minSdk/$dep"
+        }
+        $provider
+    }
+    @($key,$row.component,$row.bundleEntrySha256,$api,$revision,$buildId,($needed -join ','),
+        $symbols[$key].Imports.Count,$symbols[$key].Weak) -join "`t"
 }
+foreach ($key in $files.Keys) { Test-AndroidImports $symbols $dependencies $key }
 $suffix = if ($Arm64Only) { '-arm64' } else { '' }
-$header = "library`tcomponent`tsha256`tapi`tndk`tndkBuild`tneeded"
+$header = "library`tcomponent`tsha256`tapi`tndk`tndkBuild`tneeded`trequiredImports`tweakImports"
 @($header) + $report | Set-Content "$Build/reports/linkage$suffix-inventory.tsv" -Encoding UTF8
 "Verified Android linkage and build notes for $($files.Count) libraries"
