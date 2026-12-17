@@ -1,4 +1,4 @@
-# Run on a dedicated offline FolioQA emulator with a fresh English preview.
+# Run on a dedicated FolioQA emulator with a fresh English preview. Works offline.
 param([Parameter(Mandatory)][ValidatePattern('^emulator-\d+$')][string]$Serial)
 $ErrorActionPreference = 'Stop'
 if ((adb -s $Serial emu avd name | Select-Object -First 1) -notmatch '^FolioQA\d+$' -or
@@ -16,3 +16,13 @@ Enter-FolioText 'radio'
 Find-FolioControl 'Clear source' -Tap
 Find-FolioControl 'All sources'
 Find-FolioControl 'radio'
+Find-FolioControl 'Categories' -Tap
+Find-FolioControl 'Travel' -Tap
+Find-FolioControl 'Wikivoyage'
+Find-FolioControl 'radio'
+Find-FolioControl 'With images' -Tap
+Find-FolioControl 'Categories' -Tap
+Find-FolioControl 'All categories' -Tap
+Find-FolioControl 'All sources'
+Find-FolioControl 'radio'
+Find-FolioControl 'Clear filters' -Tap
