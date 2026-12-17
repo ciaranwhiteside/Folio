@@ -165,6 +165,30 @@ class PdfInteractionTest {
         }
     }
 
+    @Test fun resumeAndFilterLargeOutline() {
+        var opened = -1
+        val sections = List(10_000) { folio.PdfSection("Chapter $it", it * 5, it % 4) }
+        val scene = ImageComposeScene(width = 340, height = 560, density = Density(1f, 1.5f)) {
+            MaterialTheme {
+                folio.PdfNavigator(45003, 50000, {}, { opened = it }, { sections }) { null }
+            }
+        }
+        try {
+            with(ReaderControls(scene)) {
+                click("Contents · 10000")
+                val chapter = await("Chapter 9000")
+                assertTrue(chapter.boundsInRoot.height > 0)
+                assertTrue(generateSequence(chapter) { it.parent }
+                    .any { it.config.getOrNull(SemanticsProperties.Selected) == true })
+                await("input").config[SemanticsActions.SetText].action!!(AnnotatedString("Chapter 12"))
+                await("Chapter 12")
+                click("Clear")
+                click("Chapter 9000")
+                assertEquals(45000, opened)
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun jumpAcrossLargePdf() {
         var opened = -1
         val scene = ImageComposeScene(width = 380, height = 780, density = Density(1f)) {

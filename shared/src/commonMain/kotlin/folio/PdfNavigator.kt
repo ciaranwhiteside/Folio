@@ -31,6 +31,13 @@ fun PdfNavigator(
         if (outline != null) value = try { outline() } catch (e: CancellationException) { throw e }
             catch (_: Exception) { emptyList() }
     }
+    val active = remember(sections, current) {
+        var best = -1
+        sections.forEachIndexed { index, section ->
+            if (section.page <= current && (best < 0 || section.page > sections[best].page)) best = index
+        }
+        best
+    }
     val strip = rememberLazyListState((current - 1).coerceAtLeast(0))
     val target = number.toIntOrNull()?.takeIf { it in 1..count }?.minus(1)
     val chosen = target ?: current
@@ -47,21 +54,44 @@ fun PdfNavigator(
         title = { Text(if (contents) "PDF contents" else "Go to page") },
         text = {
             if (contents) Column {
+                val query = search.trim()
+                val matches = remember(sections, query) {
+                    if (query.isEmpty()) sections else sections.filter { it.title.contains(query, true) }
+                }
+                val list = rememberLazyListState()
+                LaunchedEffect(query, active) {
+                    list.scrollToItem(if (query.isEmpty()) active.coerceAtLeast(0) else 0)
+                }
                 OutlinedTextField(search, { search = it.take(120) }, singleLine = true,
-                    label = { Text("Find a section") })
-                val matches = remember(sections, search) { sections.filter { it.title.contains(search.trim(), true) } }
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Find a section") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { matches.firstOrNull()?.let { select(it.page) } }),
+                    trailingIcon = if (search.isEmpty()) null else {
+                        { TextButton({ search = "" }) { Text("Clear") } }
+                    })
                 if (matches.isEmpty()) Text("No matching sections", Modifier.padding(vertical = 12.dp))
-                LazyColumn {
+                LazyColumn(state = list, modifier = Modifier.padding(top = 8.dp)) {
                     items(matches) { section ->
-                        Row(Modifier.fillMaxWidth().clickable { select(section.page) }
-                            .heightIn(min = 48.dp).padding(start = (section.depth.coerceAtMost(3) * 12).dp),
+                        val here = section === sections.getOrNull(active)
+                        val colors = MaterialTheme.colorScheme
+                        Row(Modifier.fillMaxWidth()
+                            .background(if (here) colors.secondaryContainer else colors.surface.copy(alpha = 0f),
+                                MaterialTheme.shapes.medium)
+                            .semantics { selected = here }
+                            .clickable(onClickLabel = "Go to page ${section.page + 1}") { select(section.page) }
+                            .heightIn(min = 48.dp).padding(start = (8 + section.depth.coerceIn(0, 3) * 12).dp,
+                                end = 8.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text(section.title, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            Text("${section.page + 1}", color = MaterialTheme.colorScheme.primary)
+                            Text(section.title, Modifier.weight(1f).padding(end = 8.dp), maxLines = 3,
+                                color = if (here) colors.onSecondaryContainer else colors.onSurface,
+                                overflow = TextOverflow.Ellipsis)
+                            Text("${section.page + 1}", color = if (here) colors.onSecondaryContainer else colors.primary)
                         }
                     }
                 }
             } else Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (sections.isNotEmpty()) TextButton({ contents = true }) { Text("Contents · ${sections.size}") }
                 LazyRow(state = strip, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(count) { i ->
                         val bitmap by produceState<ImageBitmap?>(null, i) {
@@ -91,7 +121,6 @@ fun PdfNavigator(
                     label = { Text("Page 1–$count") }, isError = number.isNotBlank() && target == null,
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { target?.let(::select) }))
-                if (sections.isNotEmpty()) TextButton({ contents = true }) { Text("Contents · ${sections.size}") }
             }
         },
         confirmButton = {
