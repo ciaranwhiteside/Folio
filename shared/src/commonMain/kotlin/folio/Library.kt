@@ -51,8 +51,10 @@ data class Transfer(
     val total: Long = 0,
     val catalogUrl: String? = null,
     val removing: Boolean = false,
-    val canRestart: Boolean = false,
-)
+    val restartStamp: String? = null,
+) {
+    val canRestart get() = restartStamp != null
+}
 
 interface Transfers {
     @Composable fun NotificationControl() {}

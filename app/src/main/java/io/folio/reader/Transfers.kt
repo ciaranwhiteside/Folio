@@ -27,6 +27,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
+private const val CHANGED_PREFIX = "Saved bytes changed. Retry to check the download again."
+
 internal data class Ticket(
     val id: String,
     val label: String,
@@ -38,7 +40,11 @@ internal data class Ticket(
     val bytes: Long = 0,
     val removing: Boolean = false,
     val retryAt: Long = 0,
+    val conflictStamp: String? = null,
 ) {
+    val changedEdition get() = remote && !removing &&
+        (reason == EditionChanged.MESSAGE || reason == EditionChanged.LEGACY)
+
     val remote
         get() = source.startsWith("https://")
 
@@ -53,6 +59,7 @@ internal data class Ticket(
             .put("bytes", bytes)
             .put("removing", removing)
             .put("retryAt", retryAt)
+            .put("conflictStamp", conflictStamp)
             .toString()
 
     companion object {
@@ -69,6 +76,7 @@ internal data class Ticket(
                     optLong("bytes"),
                     optBoolean("removing"),
                     optLong("retryAt"),
+                    optString("conflictStamp").takeIf { it.isNotEmpty() },
                 )
             }
     }
@@ -214,7 +222,16 @@ class TransferQueue(private val app: Application, private val library: Library) 
         refresh()
         io.launch {
             synchronized(this@TransferQueue) {
-                entries.keys.forEach { partial[it] = stage(it).part.length() }
+                for ((id, ticket) in entries.toMap()) {
+                    val staging = stage(id)
+                    partial[id] = staging.part.length()
+                    if (!ticket.changedEdition) continue
+                    val stamp = staging.prefixStamp()
+                    val restored = if (stamp == null || ticket.conflictStamp != null && ticket.conflictStamp != stamp)
+                        ticket.copy(reason = CHANGED_PREFIX, conflictStamp = null)
+                    else ticket.copy(conflictStamp = stamp)
+                    if (ticket != restored && persist(id, restored)) entries[id] = restored
+                }
                 refresh()
                 directory
                     .listFiles()
@@ -241,8 +258,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
                         },
                         removing = t.removing,
                         paused = t.reason.isNotEmpty() && t.id !in cleaning,
-                        canRestart = t.remote && !t.removing && (partial[t.id] ?: 0) > 0 &&
-                            (t.reason == EditionChanged.MESSAGE || t.reason == EditionChanged.LEGACY),
+                        restartStamp = t.conflictStamp?.takeIf { t.changedEdition && (partial[t.id] ?: 0) > 0 },
                         canChangeNetwork = !t.removing && t.remote && t.reason.isNotEmpty(),
                         unmetered = t.wifi || t.id in pendingRestrictions,
                         networkSavePending = !t.wifi && t.id in pendingRestrictions,
@@ -354,7 +370,11 @@ class TransferQueue(private val app: Application, private val library: Library) 
 
     @Synchronized
     internal fun fail(t: Ticket, reason: String) {
-        if (entries[t.id] == t) save(t.copy(reason = reason, generation = t.generation + 1))
+        if (entries[t.id] != t) return
+        val next = t.copy(reason = reason, generation = t.generation + 1, conflictStamp = null)
+        if (!next.changedEdition) return save(next)
+        val stamp = stage(t.id).prefixStamp()
+        save(if (stamp == null) next.copy(reason = CHANGED_PREFIX) else next.copy(conflictStamp = stamp))
     }
 
     override suspend fun enqueue(item: Listing, unmetered: Boolean) =
@@ -456,15 +476,19 @@ class TransferQueue(private val app: Application, private val library: Library) 
                 if (!t.remote || t.removing || t.reason.isEmpty() || confirmed !in tasks.value) return@synchronized
                 val stage = stage(id)
                 try {
-                    stage.discardConfirmedPrefix(confirmed.retained)
+                    stage.discardConfirmedPrefix(confirmed.retained, confirmed.restartStamp)
                 } catch (_: IOException) {
                     partial[id] = stage.part.length()
+                    if (stage.prefixStamp() != confirmed.restartStamp) {
+                        save(t.copy(reason = CHANGED_PREFIX, conflictStamp = null))
+                        return@synchronized
+                    }
                     refresh()
                     library.notice.value = "Couldn’t clear saved bytes. Check storage and try again."
                     return@synchronized
                 }
                 partial[id] = 0
-                save(t.copy(reason = "", retryAt = 0, generation = t.generation + 1,
+                save(t.copy(reason = "", retryAt = 0, conflictStamp = null, generation = t.generation + 1,
                     wifi = t.wifi || id in pendingRestrictions))
                 if (entries[id]?.reason == "") pendingRestrictions.remove(id)
                 refresh()
@@ -477,7 +501,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
             synchronized(this@TransferQueue) {
                 val t = entries[id] ?: return@synchronized
                 if (!t.removing && t.reason.isNotEmpty()) {
-                    save(t.copy(reason = "", retryAt = 0, wifi = t.wifi || id in pendingRestrictions))
+                    save(t.copy(reason = "", retryAt = 0, conflictStamp = null, wifi = t.wifi || id in pendingRestrictions))
                     if (entries[id]?.reason == "") pendingRestrictions.remove(id)
                 }
             }

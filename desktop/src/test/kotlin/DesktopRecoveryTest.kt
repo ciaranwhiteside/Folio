@@ -85,7 +85,7 @@ class DesktopRecoveryTest {
             val timestamp = part.lastModified()
             val updated = ByteArray(4096) { 42 }
             part.writeBytes(updated)
-            assertTrue(part.setLastModified(timestamp + 10000))
+            assertTrue(part.setLastModified(timestamp))
             restored.restart(pending)
             val result = withTimeout(5000) {
                 restored.tasks.first { it.single().paused && !it.single().canRestart }.single()
@@ -394,10 +394,7 @@ class DesktopRecoveryTest {
                     File(dir, it.nameWithoutExtension)
                 }
                 part.writeText("stale")
-                java.io.DataOutputStream(File(part.path + ".conflict").outputStream()).use {
-                    it.writeLong(part.length())
-                    it.writeLong(part.lastModified())
-                }
+                File(part.path + ".conflict").writeText(requireNotNull(io.folio.reader.Staging(part).prefixStamp()))
                 val installed = CompletableDeferred<Pair<File, String>>()
                 val restarted =
                     DesktopTransfers(dir, { file, name -> installed.complete(file to name) }) {

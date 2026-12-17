@@ -275,15 +275,31 @@ class StagingTest {
 
     private fun stage() = Staging(temp.newFile())
 
+    @Test fun middleSampleChangesInvalidateRestartEvenWhenLengthAndTimestampMatch() {
+        val file = stage()
+        file.part.writeBytes(content)
+        val modified = file.part.lastModified()
+        val stamp = requireNotNull(file.prefixStamp())
+        RandomAccessFile(file.part, "rw").use {
+            it.seek(content.size / 2L)
+            it.write(42)
+        }
+        assertTrue(file.part.setLastModified(modified))
+        assertThrows(IOException::class.java) { file.discardConfirmedPrefix(file.part.length(), stamp) }
+        assertTrue(file.part.exists())
+    }
+
     @Test fun changedCheckpointInvalidatesRestartConfirmation() {
         val file = stage()
         file.part.writeBytes(content.copyOf(1024))
         val validator = File(file.part.path + ".validator")
         validator.writeText("existing")
-        assertThrows(IOException::class.java) { file.discardConfirmedPrefix(512) }
+        val stamp = requireNotNull(file.prefixStamp())
+        assertThrows(IOException::class.java) { file.discardConfirmedPrefix(512, stamp) }
+        assertThrows(IOException::class.java) { file.discardConfirmedPrefix(1024, null) }
         assertArrayEquals(content.copyOf(1024), file.part.readBytes())
         assertEquals("existing", validator.readText())
-        file.discardConfirmedPrefix(1024)
+        file.discardConfirmedPrefix(1024, stamp)
         assertFalse(file.part.exists())
         assertFalse(validator.exists())
     }

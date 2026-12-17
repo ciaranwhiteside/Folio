@@ -96,8 +96,29 @@ internal class Staging(
 
     private val validator = File(part.path + ".validator")
 
-    fun discardConfirmedPrefix(bytes: Long) {
-        if (bytes <= 0 || !part.isFile || part.length() != bytes)
+    // A bounded guard for a destructive confirmation, separate from full ZIM verification.
+    fun prefixStamp(): String? = try {
+        val info = java.nio.file.Files.readAttributes(part.toPath(),
+            java.nio.file.attribute.BasicFileAttributes::class.java, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        val length = info.size()
+        if (!info.isRegularFile || length <= 0) null else {
+            val digest = MessageDigest.getInstance("SHA-256")
+            digest.update("$length:${info.lastModifiedTime()}:${info.fileKey()}".encodeToByteArray())
+            RandomAccessFile(part, "r").use { file ->
+                val buffer = ByteArray(minOf(length, 4096L).toInt())
+                val end = length - buffer.size
+                for (offset in longArrayOf(0, end / 2, end).distinct()) {
+                    file.seek(offset)
+                    file.readFully(buffer)
+                    digest.update(buffer)
+                }
+            }
+            java.util.Base64.getEncoder().encodeToString(digest.digest())
+        }
+    } catch (_: IOException) { null }
+
+    fun discardConfirmedPrefix(bytes: Long, stamp: String?) {
+        if (bytes <= 0 || stamp == null || part.length() != bytes || prefixStamp() != stamp)
             throw IOException("Saved bytes changed. Review the download again.")
         java.nio.file.Files.deleteIfExists(validator.toPath())
         java.nio.file.Files.delete(part.toPath())

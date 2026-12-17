@@ -84,6 +84,10 @@ Use a fresh disposable emulator with the debug app and instrumentation APKs. Run
 
 On a fresh offline FolioQA emulator with an empty queue, run `adb shell am instrument -w -e changedEdition yes -e class io.folio.reader.TransferRestartTest#changedEdition io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner`. The test seeds the prior version’s mismatch reason, cancels the first confirmation, then confirms a restart while another transfer holds the disk gate. It checks removal of the partial file and validator, retention of the URL, queue identifier and unmetered restriction, then cancels the offline job. This test uses a simulated failed ticket. The staging and desktop recovery tests separately exercise changed prefixes and replacement with a real climate archive.
 
+For stale confirmations run that test with `-e checkpoint` set to each of `stale`, `change`, `restore`, `seed`, `unchanged`, `normal` in order. Force-stop Folio between runs. The change and restore pair replaces the partial file with different bytes of the same size and modification time. The seed and unchanged pair checks that the restart option survives a process restart when the file stays intact.
+
+Android tickets and desktop conflict markers bind the restart action to file metadata and a SHA-256 digest sampling up to three 4 KiB regions. This is a stale-confirmation check. It can miss edits outside those regions when metadata is preserved. Full archive verification still runs before installation.
+
 ## Linked ZIM and paused import
 
 Use a fresh English API 36 emulator with the debug app and instrumentation APKs installed and notification permission granted. Push a valid ZIM with random articles to /sdcard/Download/FolioGrantFixture.zim and have Android scan it. The tested Climate change by Wikipedia fixture had SHA-256 dbcc313b4dd30cf7abbb1e6481c493d82937262158ea97624ca879a0bcf98b67.

@@ -25,8 +25,20 @@ class TransferRestartTest {
         val library = (context.applicationContext as FolioApp).store
         library.ready.await()
         val queue = library.transfers
-        check(queue.tasks.value.isEmpty())
+        val mode = InstrumentationRegistry.getArguments().getString("checkpoint")
         val url = "https://example.invalid/replaced.zim"
+        if (mode == "restore" || mode == "unchanged") {
+            val restored = withTimeout(5000) { queue.tasks.first { it.singleOrNull()?.retained == 4096L }.single() }
+            val part = queue.stage(restored.id).part
+            assertEquals(mode == "unchanged", restored.canRestart)
+            assertTrue(restored.paused && restored.unmetered)
+            val expected = if (mode == "unchanged") 0 else 42
+            assertTrue(part.readBytes().all { it.toInt() == expected })
+            queue.cancel(restored.id)
+            withTimeout(5000) { queue.tasks.first { it.isEmpty() } }
+            return@runBlocking
+        }
+        check(queue.tasks.value.isEmpty())
         queue.enqueue(Listing("Polar skies", url, 50000000, ""), true)
         val id = queue.tasks.value.single().id
         val ticket = Ticket.decode(id, context.getSharedPreferences("queue", 0).getString(id, null)!!)
@@ -38,6 +50,21 @@ class TransferRestartTest {
         queue.fail(ticket, EditionChanged.LEGACY)
         val failed = queue.tasks.value.single()
         assertTrue(failed.canRestart)
+        if (mode == "seed") return@runBlocking
+        if (mode == "change" || mode == "stale") {
+            val modified = file.lastModified()
+            file.writeBytes(ByteArray(4096) { 42 })
+            assertTrue(file.setLastModified(modified))
+            if (mode == "change") return@runBlocking
+            queue.restart(failed)
+            val current = withTimeout(5000) { queue.tasks.first { !it.single().canRestart }.single() }
+            assertTrue(current.paused && current.unmetered)
+            assertTrue(file.readBytes().all { it == 42.toByte() })
+            assertEquals("old", validator.readText())
+            queue.cancel(id)
+            withTimeout(5000) { queue.tasks.first { it.isEmpty() } }
+            return@runBlocking
+        }
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         fun tap(label: String) {
             requireNotNull(device.wait(Until.findObject(By.text(label)), 7000)) { label }.click()

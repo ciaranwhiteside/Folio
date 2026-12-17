@@ -28,23 +28,21 @@ internal class DesktopTransfers(
     // specific partial file, never to a completed archive or the URL alone.
     private fun conflict(part: File) = File(part.path + ".conflict")
 
-    private fun hasConflict(part: File): Boolean {
+    private fun conflictStamp(part: File): String? {
         val marker = conflict(part)
-        if (!marker.isFile || marker.length() != 16L || !part.isFile || part.length() == 0L) return false
+        if (!marker.isFile || marker.length() != 44L) return null
         return try {
-            DataInputStream(marker.inputStream()).use {
-                it.readLong() == part.length() && it.readLong() == part.lastModified()
-            }
-        } catch (_: java.io.IOException) { false }
+            val current = Staging(part).prefixStamp()
+            current?.takeIf { marker.inputStream().use { it.readNBytes(44) }.decodeToString() == it }
+        } catch (_: java.io.IOException) { null }
     }
 
     private fun markConflict(part: File) {
+        val stamp = Staging(part).prefixStamp() ?: throw java.io.IOException("Cannot identify saved bytes")
         val temp = File.createTempFile("folio-", ".tmp", dir)
         try {
             temp.outputStream().use { stream ->
-                val out = DataOutputStream(stream)
-                out.writeLong(part.length())
-                out.writeLong(part.lastModified())
+                stream.write(stamp.encodeToByteArray())
                 stream.fd.sync()
             }
             Files.move(temp.toPath(), conflict(part).toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
@@ -87,17 +85,17 @@ internal class DesktopTransfers(
                 }
             val completed = expected?.takeIf { it.isFile }
             val part = stage(url).part
-            val changed = !removing && expected == null && hasConflict(part)
+            val changed = if (!removing && expected == null) conflictStamp(part) else null
             Transfer(
                 url,
                 label,
                 when {
                     removing -> "Removal interrupted"
                     completed != null -> "Downloaded · Ready to add"
-                    changed -> EditionChanged.MESSAGE
+                    changed != null -> EditionChanged.MESSAGE
                     else -> "Paused"
                 },
-                canRestart = changed,
+                restartStamp = changed,
                 removing = removing,
                 paused = true,
                 total = size,
@@ -211,7 +209,7 @@ internal class DesktopTransfers(
         if (confirmed != null && (row != confirmed || !row.paused || !row.canRestart)) return
         val old = jobs[id]
         if (row.removing || id in cancelling || old?.isActive == true) return
-        change(id) { it.copy(paused = false, status = "Queued", canRestart = false) }
+        change(id) { it.copy(paused = false, status = "Queued", restartStamp = null) }
         track(id) {
             old?.join()
             val staging = stage(id)
@@ -242,9 +240,9 @@ internal class DesktopTransfers(
                 partialOnly = expected == null
                 if (confirmed != null) {
                     check(partialOnly) { "This download is already complete. Retry adding it." }
-                    check(stored.canRestart) { "Saved bytes changed. Retry to check the download again." }
+                    check(stored.restartStamp == confirmed.restartStamp) { "Saved bytes changed. Retry to check the download again." }
                     ensureActive()
-                    staging.discardConfirmedPrefix(confirmed.retained)
+                    staging.discardConfirmedPrefix(confirmed.retained, confirmed.restartStamp)
                     Files.deleteIfExists(conflict(staging.part).toPath())
                     change(id) { it.copy(retained = 0, progress = null) }
                 }
@@ -323,7 +321,7 @@ internal class DesktopTransfers(
                         false
                     } catch (_: java.io.IOException) { true }
                 } else false
-                val restartable = partialOnly && completed == null && hasConflict(staging.part)
+                val restartable = if (partialOnly && completed == null) conflictStamp(staging.part) else null
                 change(id) {
                     it.copy(
                         status = when {
@@ -331,7 +329,7 @@ internal class DesktopTransfers(
                             e is EditionChanged && !partialOnly -> EditionChanged.LEGACY
                             else -> e.message ?: "Download interrupted"
                         },
-                        canRestart = restartable,
+                        restartStamp = restartable,
                         paused = true,
                         progress = null,
                         retained = (completed ?: staging.part).length(),
