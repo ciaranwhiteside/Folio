@@ -1,6 +1,7 @@
 package folio
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,16 +37,28 @@ fun referenceNavigation(
 
 @Composable
 fun ReferenceDialog(text: String, close: () -> Unit) {
+    val notes = LocalPassageNotes.current
+    val draft = remember(text, notes?.existing) { notes?.draft(text) }
     AlertDialog(
         onDismissRequest = close,
         title = { Text("Reference", fontFamily = LocalDisplay.current) },
         text = {
-            SelectionContainer {
-                Text(text, Modifier.verticalScroll(rememberScrollState()),
-                    fontFamily = if (LocalUseSerif.current) FontFamily.Serif else LocalInterface.current,
-                    fontSize = 17.sp, lineHeight = (17 * LocalReadingDesign.current.leading).sp)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                SelectionContainer {
+                    Text(text, fontFamily = if (LocalUseSerif.current) FontFamily.Serif else LocalInterface.current,
+                        fontSize = 17.sp, lineHeight = (17 * LocalReadingDesign.current.leading).sp)
+                }
+                if (notes != null && draft == null)
+                    Text("This reference won’t fit in the note. Select a shorter passage to copy.",
+                        color = MaterialTheme.colorScheme.error)
             }
         },
         confirmButton = { TextButton(close) { Text("Back to reading") } },
+        dismissButton = {
+            if (notes != null && draft != null) TextButton({
+                close()
+                notes.review(draft)
+            }) { Text(if (draft == notes.existing) "View in note" else "Add to note") }
+        },
     )
 }

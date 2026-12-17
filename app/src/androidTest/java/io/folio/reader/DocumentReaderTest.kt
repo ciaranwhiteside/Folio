@@ -480,6 +480,67 @@ class DocumentReaderTest {
     fun deepPdf() = deepSearch("pdf")
 
     @Test
+    fun chapterNotes() {
+        val prefs = context.getSharedPreferences("linked-zim", 0)
+        val id = "link-doc-test-" + java.util.UUID.randomUUID()
+        val file = File.createTempFile("citations", ".epub", context.cacheDir)
+        try {
+            java.util.zip.ZipOutputStream(file.outputStream()).use { zip ->
+                fun entry(path: String, text: String) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(path))
+                    zip.write(text.encodeToByteArray())
+                    zip.closeEntry()
+                }
+                entry("META-INF/container.xml", """<container><rootfile full-path="book.opf"/></container>""")
+                entry("book.opf", """<package><manifest>
+                    <item id="one" href="text/start.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="two" href="text/end.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="notes" href="notes.xhtml" media-type="application/xhtml+xml"/>
+                    </manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>""")
+                entry("text/start.xhtml", """<html><body><h1>Tides</h1>
+                    <p><a href="../notes.xhtml#lunar" epub:type="noteref">Source note</a></p>
+                    <p><a href="end.xhtml#spring">Continue reading</a></p></body></html>""")
+                val filler = "<p>Ocean currents and coastal winds</p>".repeat(50)
+                entry("text/end.xhtml", """<html><body><h1>Ocean currents</h1>$filler
+                    <h2 id="spring">Spring tides</h2>$filler</body></html>""")
+                entry("notes.xhtml", """<html><body><aside id="lunar" epub:type="endnote">
+                    Lunar observations <a role="doc-backlink" href="text/start.xhtml">Return</a>
+                    </aside></body></html>""")
+            }
+            val row = JSONObject().put("uri", android.net.Uri.fromFile(file).toString())
+                .put("format", "epub").put("info", "Linked · EPUB").put("title", "Tides")
+            prefs.edit().putString(id, row.toString()).commit()
+            open(Page(id, "text/start.xhtml", "Tides"))
+            see("Source note")
+            device.waitForIdle()
+            val before = see("Source note").visibleBounds
+            see("Source note").click()
+            see("Back to reading")
+            Assert.assertTrue(device.hasObject(By.text("Lunar observations")))
+            device.pressBack()
+            Assert.assertTrue(device.wait(Until.gone(By.text("Back to reading")), 4000))
+            Assert.assertEquals(before, see("Source note").visibleBounds)
+            see("Source note").click()
+            see("Add to note").click()
+            see("Save note")
+            Assert.assertTrue(device.wait(Until.hasObject(
+                By.clazz("android.widget.EditText").text("“Lunar observations”")), 5000))
+            see("Cancel").click()
+            see("Discard changes?")
+            requireNotNull(device.wait(Until.findObject(By.text("Discard")), 5000)).click()
+            see("Continue reading").click()
+            see("2/2")
+            val heading = see("Spring tides")
+            device.waitForIdle()
+            val bounds = device.findObject(By.clazz("android.webkit.WebView")).visibleBounds
+            Assert.assertTrue(heading.visibleBounds.centerY() in bounds.top..(bounds.top + bounds.height() / 3))
+        } finally {
+            prefs.edit().remove(id).commit()
+            file.delete()
+        }
+    }
+
+    @Test
     fun deepEpub() = deepSearch("epub")
 
     private fun deepSearch(format: String) {
