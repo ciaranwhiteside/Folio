@@ -1,10 +1,11 @@
-function Find-FolioControl([string]$Label, [switch]$Tap) {
+function Find-FolioControl([string]$Label, [switch]$Tap, [string]$Package = 'io.folio.reader') {
     for ($attempt = 0; $attempt -lt 5; $attempt++) {
         Start-Sleep -Milliseconds 350
         $dump = adb -s $Serial shell uiautomator dump /data/local/tmp/folio-upgrade.xml
         if ($dump -notmatch 'dumped to') { continue }
         $xml = [xml](adb -s $Serial exec-out cat /data/local/tmp/folio-upgrade.xml)
-        foreach ($node in $xml.SelectNodes('//node[@package="io.folio.reader"]')) {
+        foreach ($node in $xml.SelectNodes('//node[@package]')) {
+            if ($node.package -ne $Package) { continue }
             if ($node.text -ne $Label -and $node.'content-desc' -ne $Label) { continue }
             if ($Tap) {
                 if ($node.bounds -notmatch '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$') { throw 'Invalid bounds' }

@@ -1,6 +1,6 @@
 # Folio
 
-[Product roadmap and release status](ROADMAP.md) · [Android release checks](ANDROID_RELEASE.md) · [Scale and timing checks](ANDROID_SCALE.md)
+[Android 0.37 preview](FOLIO_037.md) · [Product roadmap and release status](ROADMAP.md) · [Android release checks](ANDROID_RELEASE.md) · [Scale and timing checks](ANDROID_SCALE.md)
 
 Folio is an offline library and reader. Prioritize opening downloaded content reliably, finding information across sources and making long reading sessions comfortable.
 

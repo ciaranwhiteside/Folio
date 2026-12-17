@@ -2,8 +2,8 @@
 param(
     [Parameter(Mandatory)][string]$Serial,
     [Parameter(Mandatory)][ValidateSet('seed','verify')][string]$Phase,
-    [ValidateRange(1,2100000000)][int]$FromCode = 35,
-    [ValidateRange(1,2100000000)][int]$ToCode = 36
+    [ValidateRange(1,2100000000)][int]$FromCode = 36,
+    [ValidateRange(1,2100000000)][int]$ToCode = 37
 )
 $ErrorActionPreference = 'Stop'
 if ($Serial -notmatch '^emulator-\d+$' -or
@@ -28,15 +28,15 @@ if ($Phase -eq 'seed') {
     Find-FolioControl 'Meteor showers' -Tap
     Find-FolioControl 'Article note' -Tap
     Find-FolioControl 'Save note'
-    Enter-FolioText 'Perseids at dawn #upgrade'
-    Find-FolioControl 'Perseids at dawn #upgrade'
+    Enter-FolioText 'Stars at dawn #upgrade'
+    Find-FolioControl 'Stars at dawn #upgrade'
     Find-FolioControl 'Save note' -Tap
     Start-Sleep -Seconds 1
     adb -s $Serial shell am start -S -W -n io.folio.reader/.MainActivity | Out-Null
 }
 Find-FolioControl 'Saved' -Tap
 Find-FolioControl '#upgrade' -Tap
-Find-FolioControl 'Perseids at dawn #upgrade'
+Find-FolioControl 'Stars at dawn #upgrade'
 if ($Phase -eq 'verify') {
     if ($ToCode -ge 23) {
         Find-FolioControl 'Search notes, titles or #tags' -Tap
@@ -47,7 +47,7 @@ if ($Phase -eq 'verify') {
         Find-FolioControl 'meteor night dawn #upgrade'
         adb -s $Serial shell input keyevent KEYCODE_BACK
         Find-FolioControl 'Meteor showers'
-        Find-FolioControl 'Perseids at dawn #upgrade'
+        Find-FolioControl 'Stars at dawn #upgrade'
     }
     if ($ToCode -ge 25) {
         Find-FolioControl 'Export' -Tap
@@ -65,5 +65,5 @@ if ($Phase -eq 'verify') {
     Find-FolioControl 'Cancel' -Tap
     Find-FolioControl 'Meteor showers' -Tap
     Find-FolioControl 'Article note' -Tap
-    Find-FolioControl 'Perseids at dawn #upgrade'
+    Find-FolioControl 'Stars at dawn #upgrade'
 }

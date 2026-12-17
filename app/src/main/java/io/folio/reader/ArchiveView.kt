@@ -122,9 +122,9 @@ private class ArticleWebView(context: android.content.Context) : WebView(context
         })
     }
 
-    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) resizeTarget = null
-        return super.onTouchEvent(event)
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
