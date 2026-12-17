@@ -14,6 +14,33 @@ class NotebookFlowTest {
     private fun get(by: BySelector) =
         requireNotNull(device.wait(Until.findObject(by), 12000)) { "Missing $by" }
 
+    @Test fun exportEpubGuide() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("exportGuide") == "yes")
+        check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+        val context = instrumentation.targetContext
+        val library = (context.applicationContext as FolioApp).store
+        val pages = listOf(Page("qa", "private/1", "Ocean & ice"), Page("qa", "private/2", "Omitted page"))
+        val notes = listOf(pages.first().copy(title = "Confidential #private\n\n“Sea ice reflects sunlight.”"))
+        for ((key, text) in NotebookSnapshot(pages, notes, mapOf("qa" to "Climate atlas")).entries) {
+            val prior = library.read(key).orEmpty()
+            check(prior.isEmpty() || prior == text)
+        }
+        library.commitNotebook(NotebookSnapshot(pages, notes, mapOf("qa" to "Climate atlas")))
+        context.startActivity(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        get(By.text("Saved")).click()
+        get(By.text("Export")).click()
+        get(By.text("Reading guide (EPUB)")).click()
+        get(By.text("Review guide")).click()
+        get(By.text("Titles, collections and standalone quotes"))
+        get(By.desc("Include page 2 in guide")).click()
+        get(By.text("1 of 2 selected"))
+        get(By.text("Choose file")).click()
+        get(By.clazz("android.widget.EditText").textContains("Folio-guide"))
+        get(By.text(java.util.regex.Pattern.compile("(?i)save"))).click()
+        get(By.text("EPUB saved"))
+    }
+
     @Test
     fun offlineNotebook() {
         val context = instrumentation.targetContext

@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     kotlin("jvm")
     id("org.jetbrains.compose")
@@ -34,6 +36,29 @@ val checkGuides = listOf("unicode", "large", "reviewed").map { sample ->
         args(guideFixtures.get().file("$sample.epub").asFile.absolutePath, "--failonwarnings")
     }
 }
+// The Android picker test writes this synthetic notebook through DocumentsUI.
+tasks.register<JavaExec>("validateAndroidGuide") {
+    group = "verification"
+    val guide = rootProject.layout.buildDirectory.file("android-guide.epub")
+    inputs.file(guide)
+    classpath = epubValidator
+    mainClass.set("com.adobe.epubcheck.tool.Checker")
+    args(guide.get().asFile.absolutePath, "--failonwarnings")
+    doFirst {
+        ZipFile(guide.get().asFile).use { zip ->
+            val xml = zip.entries().asSequence().joinToString("\n") { entry ->
+                zip.getInputStream(entry).bufferedReader().use { it.readText() }
+            }
+            for (expected in listOf("Ocean &amp; ice", "Climate atlas", "Sea ice reflects sunlight.")) {
+                check(expected in xml) { "Missing selected content: $expected" }
+            }
+            for (privateText in listOf("Confidential", "#private", "private/", "Omitted page")) {
+                check(privateText !in xml) { "Unselected or private content in EPUB" }
+            }
+        }
+    }
+}
+
 tasks.register("validateEpub") {
     group = "verification"
     description = "Validate Folio notebook exports with EPUBCheck"

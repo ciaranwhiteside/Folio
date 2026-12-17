@@ -224,6 +224,8 @@ Use trusted archives. Folio verifies the embedded ZIM checksum of downloaded or 
 
 ## Verification
 
+On a fresh disposable Android emulator with both debug APKs installed, run `./tools/verify-android-guide.ps1 -Serial $Serial` to save an EPUB through DocumentsUI and verify the resulting file for privacy and conformance.
+
 Run `./gradlew :desktop:validateEpub` to generate and check three EPUB fixtures with EPUBCheck 5.4.0. The task fails on warnings or errors. It covers Unicode and escaped markup, a 20,000-entry book and a filtered export from the review screen. The validator runs separately from the shipped application.
 
 Run `./tools/check-android.ps1 -Serial emulator-5582` on a dedicated test emulator, replacing the serial as needed. This installs debug and optimized test builds, runs an Android UI test, checks preview signing and ZIP alignment, then collects five startup timings and a memory snapshot. The script assumes Android build tools 37.0.0. It changes app history on the selected emulator. No physical device is targeted.
