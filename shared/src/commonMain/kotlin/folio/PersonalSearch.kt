@@ -11,24 +11,14 @@ internal fun personalMatches(
     source: String?,
     query: String,
 ): List<PersonalHit> {
-    val q = query.trim()
-    if (q.isBlank()) return emptyList()
+    val q = NotebookQuery(query)
+    if (q.empty) return emptyList()
     return saved
         .mapNotNull { p ->
             if (p.book !in available || (source != null && p.book != source)) return@mapNotNull null
             val note = notes[p.book to p.path]?.title
-            val hit = note?.indexOf(q, ignoreCase = true) ?: -1
-            if (hit < 0 && !p.title.contains(q, true)) return@mapNotNull null
-            val snippet =
-                if (note == null || hit < 0) null
-                else {
-                    val start = maxOf(0, hit - 36)
-                    val end = minOf(note.length, hit + q.length + 96)
-                    (if (start > 0) "…" else "") +
-                        note.substring(start, end).replace('\n', ' ') +
-                        (if (end < note.length) "…" else "")
-                }
-            PersonalHit(p, snippet)
+            if (!q.matches(p.title, "", note.orEmpty())) return@mapNotNull null
+            PersonalHit(p, note?.let(q::excerpt))
         }
         .sortedByDescending { it.excerpt != null }
 }

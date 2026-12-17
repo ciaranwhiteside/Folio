@@ -26,11 +26,7 @@ fun highlight(value: String, query: String) = buildAnnotatedString {
         if (i < 0) break
         from = i + term.length
         addStyle(
-            SpanStyle(
-                background = Color(0xffffdf9f),
-                color = Color(0xff103c33),
-                fontWeight = FontWeight.SemiBold,
-            ),
+            searchMarker,
             i,
             from,
         )

@@ -86,14 +86,13 @@ internal data class Clip(
 ) {
     val tags = tagsIn(note)
 
-    fun matches(query: String, filter: String): Boolean {
+    fun matches(query: String, filter: String) = matches(NotebookQuery(query), filter)
+
+    fun matches(query: NotebookQuery, filter: String): Boolean {
         if (filter == "missing" && available) return false
         if (filter == "notes" && note.isBlank() || filter.startsWith("#") && filter !in tags)
             return false
-        return query.isEmpty() ||
-            page.title.contains(query, true) ||
-            source.contains(query, true) ||
-            note.contains(query, true)
+        return query.matches(page.title, source, note, tags)
     }
 }
 
@@ -129,8 +128,8 @@ internal fun Notebook(
         }
     val selected = filter.takeIf { it in labels }.orEmpty()
     LaunchedEffect(selected) { if (selected != filter) choose(selected) }
-    val rows =
-        remember(entries, query, selected) { entries.filter { it.matches(query.trim(), selected) } }
+    val search = remember(query) { NotebookQuery(query) }
+    val rows = remember(entries, search, selected) { entries.filter { it.matches(search, selected) } }
     val save = if (history) null else platform.rememberMarkdownSaver()
     var selection by remember { mutableStateOf<List<Clip>?>(null) }
     val snapshot = selection
@@ -198,7 +197,7 @@ internal fun Notebook(
                     query,
                     change,
                     Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    hint = if (history) "Search history" else "Search articles and notes",
+                    hint = if (history) "Search history" else "Search notes, titles or #tags",
                 )
             }
             if (labels.size > 1)
@@ -241,7 +240,7 @@ internal fun Notebook(
             if (rows.isEmpty())
                 item {
                     Text(
-                        if (selected.isEmpty()) "No matches. Try a shorter search."
+                        if (selected.isEmpty()) "No matches. Try fewer words or use quotes for a phrase."
                         else "No matches with this filter.",
                         Modifier.padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite },
                         color = c.onSurfaceVariant,
@@ -279,14 +278,14 @@ internal fun Notebook(
                             )
                             Column(Modifier.padding(start = 14.dp)) {
                                 Text(
-                                    entry.source,
+                                    search.marked(entry.source),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = c.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    p.title,
+                                    search.marked(p.title),
                                     style = MaterialTheme.typography.titleLarge,
                                     lineHeight = 26.sp,
                                     maxLines = 3,
@@ -324,7 +323,7 @@ internal fun Notebook(
                             verticalAlignment = Alignment.Top,
                         ) {
                             Text(
-                                entry.note,
+                                search.marked(search.excerpt(entry.note) ?: entry.note, note = true),
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyLarge,
                                 maxLines = 4,

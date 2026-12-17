@@ -1877,6 +1877,7 @@ private fun Results(
     val sources = scoped?.let { listOf(it) } ?: books
     var picking by remember { mutableStateOf(false) }
     val browse = books.size > 1 && onlyCollections
+    val notebookQuery = remember(query) { NotebookQuery(query) }
     val notebook =
         remember(saved, annotations, titles, scoped, query, browse) {
             if (browse) emptyList()
@@ -2117,14 +2118,14 @@ private fun Results(
                             .padding(horizontal = 20.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            highlight(hit.page.title, query),
+                            notebookQuery.marked(hit.page.title),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (hit.excerpt != null)
                             Text(
-                                highlight(hit.excerpt, query),
+                                notebookQuery.marked(hit.excerpt, note = true),
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
