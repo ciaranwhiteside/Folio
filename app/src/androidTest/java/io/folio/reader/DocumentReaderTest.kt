@@ -137,6 +137,91 @@ class DocumentReaderTest {
     }
 
     @Test
+    fun deepPdf() = deepSearch("pdf")
+
+    @Test
+    fun deepEpub() = deepSearch("epub")
+
+    private fun deepSearch(format: String) {
+        val pdf = format == "pdf"
+        Assume.assumeTrue(!pdf || android.os.Build.VERSION.SDK_INT >= 35)
+        val library = (context.applicationContext as FolioApp).store
+        runBlocking { library.ready.await() }
+        val previous = library.archives.value
+        val prefs = context.getSharedPreferences("linked-zim", 0)
+        val id = "link-doc-test-" + java.util.UUID.randomUUID()
+        val file = File.createTempFile("deep", ".$format", context.cacheDir)
+        try {
+            if (pdf) {
+                val doc = PdfDocument()
+                try {
+                    for (i in 1..35) {
+                        val page = doc.startPage(PdfDocument.PageInfo.Builder(400, 560, i).create())
+                        page.canvas.drawText("Aurora passage $i", 30f, 100f, Paint().apply { textSize = 20f })
+                        doc.finishPage(page)
+                    }
+                    file.outputStream().use { doc.writeTo(it) }
+                } finally { doc.close() }
+            } else {
+                java.util.zip.ZipOutputStream(file.outputStream()).use { zip ->
+                    fun entry(path: String, text: String) {
+                        zip.putNextEntry(java.util.zip.ZipEntry(path))
+                        zip.write(text.toByteArray(Charsets.UTF_16))
+                        zip.closeEntry()
+                    }
+                    entry("META-INF/container.xml", """<container><rootfile full-path="book.opf"/></container>""")
+                    val items = (1..35).joinToString("") {
+                        """<item id="c$it" href="$it.xhtml" media-type="application/xhtml+xml"/>"""
+                    }
+                    val spine = (1..35).joinToString("") { """<itemref idref="c$it"/>""" }
+                    entry("book.opf", "<package><manifest>$items</manifest><spine>$spine</spine></package>")
+                    for (i in 1..35) entry("$i.xhtml", "<html><body><p>Aurora passage $i</p></body></html>")
+                }
+            }
+            val row = JSONObject().put("uri", android.net.Uri.fromFile(file).toString())
+                .put("format", format).put("info", "Linked · " + format.uppercase())
+                .put("title", "Polar skies")
+            prefs.edit().putString(id, row.toString()).commit()
+            val book = library.linked.books().single { it.id == id }
+            library.archives.value = listOf(book)
+            runBlocking {
+                val preview = searchProgressively(listOf(book), "Aurora", 120, library::searchInStages).last()
+                Assert.assertEquals(30, preview.pages.size)
+                val full = searchProgressively(listOf(book), "Aurora", 120, library::searchSingleDocument).last()
+                Assert.assertEquals(35, full.pages.size)
+                Assert.assertEquals("Aurora passage 35", full.pages.last().matchText.trim())
+            }
+            context.startActivity(Intent(context, WorkspaceActivity::class.java)
+                .putExtra("search", true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10000))
+                .text = "Aurora"
+            see("Search linked documents").click()
+            if (device.hasObject(By.pkg("com.google.android.inputmethod.latin"))) device.pressBack()
+            see("First 30 per document").click()
+            see("Polar skies").click()
+            see("Search linked documents").click()
+            see("Up to 960 matching")
+            see("35 matches")
+            val label = if (pdf) "Page 35" else "Chapter 35"
+            for (i in 1..16) {
+                if (device.hasObject(By.text(label))) break
+                val x = device.displayWidth / 2
+                device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 12)
+                device.waitForIdle()
+            }
+            see(label).click()
+            if (pdf) see("Page 35 of 35") else see("35/35")
+            see("Aurora passage 35")
+            shot("deep-$format")
+        } finally {
+            library.archives.value = previous
+            prefs.edit().remove(id).commit()
+            file.delete()
+        }
+    }
+
+    @Test
     fun pdfPaging() {
         val f = File(context.cacheDir, "pages.pdf")
         val pdf = PdfDocument()
