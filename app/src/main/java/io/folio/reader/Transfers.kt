@@ -37,6 +37,7 @@ internal data class Ticket(
     val generation: Int = 0,
     val bytes: Long = 0,
     val removing: Boolean = false,
+    val retryAt: Long = 0,
 ) {
     val remote
         get() = source.startsWith("https://")
@@ -51,6 +52,7 @@ internal data class Ticket(
             .put("generation", generation)
             .put("bytes", bytes)
             .put("removing", removing)
+            .put("retryAt", retryAt)
             .toString()
 
     companion object {
@@ -66,17 +68,24 @@ internal data class Ticket(
                     getInt("generation"),
                     optLong("bytes"),
                     optBoolean("removing"),
+                    optLong("retryAt"),
                 )
             }
     }
 }
 
 // WorkManager can start any eligible lane. The disk gate still serializes file work.
-internal fun Collection<Ticket>.eligibleHeads() =
-    asSequence()
-        .filter { it.reason.isEmpty() }
-        .distinctBy { if (it.remote) it.wifi else null }
-        .toList()
+// A retry already owns a WorkManager request with independent backoff. Restore it
+// once after restart, without letting it block fresh work on the same network.
+internal fun Collection<Ticket>.eligibleHeads(restoreRetries: Boolean = false): List<Ticket> {
+    val lanes = mutableSetOf<Boolean?>()
+    return filter {
+        it.reason.isEmpty() && when {
+            it.retryAt > 0 -> restoreRetries
+            else -> lanes.add(if (it.remote) it.wifi else null)
+        }
+    }
+}
 
 internal enum class Connection { Unknown, Offline, Unvalidated, UnvalidatedMetered, Metered, Unmetered }
 
@@ -91,6 +100,13 @@ internal fun Ticket.waitStatus(connection: Connection, deferred: String? = null)
             Connection.Metered -> if (wifi) return "Waiting for an unmetered connection"
             else -> Unit
         }
+    }
+    if (retryAt > 0) {
+        val label = deferred ?: "Interrupted"
+        if (retryAt <= System.currentTimeMillis()) return "$label · Waiting to retry"
+        val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.MEDIUM)
+            .format(java.util.Date(retryAt))
+        return "$label · Retry after $time"
     }
     return deferred ?: if (wifi && remote) "Queued · Unmetered only" else "Queued"
 }
@@ -192,7 +208,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
                     .listFiles()
                     ?.filter { it.name.substringBefore('.') !in entries }
                     ?.forEach { it.delete() }
-                schedule()
+                schedule(restoreRetries = true)
             }
         }
     }
@@ -219,13 +235,17 @@ class TransferQueue(private val app: Application, private val library: Library) 
             }
     }
 
-    private fun schedule() {
+    private fun schedule(restoreRetries: Boolean = false) {
         observeNetwork.value = entries.values.any { it.remote && it.reason.isEmpty() }
         if (!observeNetwork.value) connection = Connection.Unknown
-        entries.values.eligibleHeads().forEach { t ->
+        entries.values.eligibleHeads(restoreRetries).forEach { t ->
             val request =
                 OneTimeWorkRequestBuilder<TransferWorker>()
                     .setInputData(workDataOf("key" to t.id, "generation" to t.generation))
+                    .setInitialDelay(
+                        (t.retryAt - System.currentTimeMillis()).coerceAtLeast(0),
+                        java.util.concurrent.TimeUnit.MILLISECONDS,
+                    )
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30L, java.util.concurrent.TimeUnit.SECONDS)
                     .setConstraints(
                         Constraints.Builder()
@@ -274,6 +294,15 @@ class TransferQueue(private val app: Application, private val library: Library) 
         running.remove(t.id)
         deferred[t.id] = message
         refresh()
+    }
+
+    @Synchronized
+    internal fun retry(t: Ticket, message: String, saved: Long, seconds: Long) {
+        if (entries[t.id] != t) return
+        val next = t.copy(retryAt = System.currentTimeMillis() + seconds * 1000)
+        if (persist(t.id, next)) entries[t.id] = next
+        waiting(entries.getValue(t.id), message, saved)
+        schedule()
     }
 
     @Synchronized
@@ -387,7 +416,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
             synchronized(this@TransferQueue) {
                 val t = entries[id] ?: return@synchronized
                 if (!t.removing && t.reason.isNotEmpty()) {
-                    save(t.copy(reason = "", wifi = t.wifi || id in pendingRestrictions))
+                    save(t.copy(reason = "", retryAt = 0, wifi = t.wifi || id in pendingRestrictions))
                     if (entries[id]?.reason == "") pendingRestrictions.remove(id)
                 }
             }
@@ -565,8 +594,8 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                         e is IOException && e !is InvalidArchive && t.remote && runAttemptCount < 5 &&
                             (e !is MirrorBusy || e.waitSeconds <= (30L shl runAttemptCount))
                     ) {
-                        val status = if (e is MirrorBusy) "Server busy · Retrying" else "Connection interrupted · Retrying"
-                        queue.waiting(t, status, stage.part.length())
+                        val status = if (e is MirrorBusy) "Server busy" else "Connection interrupted"
+                        queue.retry(t, status, stage.part.length(), 30L shl runAttemptCount)
                         Result.retry()
                     } else {
                         val reason =

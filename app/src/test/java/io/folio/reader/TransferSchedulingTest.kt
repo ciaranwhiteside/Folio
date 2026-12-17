@@ -19,6 +19,30 @@ class TransferSchedulingTest {
     }
 
     @Test
+    fun legacyTicketsRemainEligibleAfterUpgrade() {
+        val row = Ticket("id", "Title", "https://example.org/file", true)
+        val legacy = org.json.JSONObject(row.encode()).apply { remove("retryAt") }
+        assertEquals(row, Ticket.decode(row.id, legacy.toString()))
+    }
+
+    @Test
+    fun independentRetriesSurviveRestartWithoutBlockingFreshWork() {
+        val retry = Ticket("a", "One", "https://example.org/a", true, retryAt = 1)
+        val later = retry.copy(id = "b", retryAt = System.currentTimeMillis() + 300000)
+        val paused = later.copy(id = "paused", reason = "Paused")
+        val fresh = retry.copy(id = "c", retryAt = 0)
+        val queue = listOf(retry, later, paused, fresh, fresh.copy(id = "d"))
+            .map { Ticket.decode(it.id, it.encode()) }
+        assertEquals(listOf(fresh), queue.eligibleHeads())
+        assertEquals(listOf(retry, later, fresh), queue.eligibleHeads(restoreRetries = true))
+        assertEquals("Interrupted · Waiting to retry", retry.waitStatus(Connection.Unmetered))
+        org.junit.Assert.assertTrue(later.waitStatus(Connection.Unmetered, "Server busy")
+            .startsWith("Server busy · Retry after "))
+        assertEquals("Waiting for an unmetered connection", later.waitStatus(Connection.Metered))
+        assertEquals("Paused", paused.waitStatus(Connection.Offline))
+    }
+
+    @Test
     fun waitingForWifiDoesNotBlockMeteredOrLocalWork() {
         fun ticket(id: String, wifi: Boolean = false) =
             Ticket(id, id, "https://example.org/$id.zim", wifi)
