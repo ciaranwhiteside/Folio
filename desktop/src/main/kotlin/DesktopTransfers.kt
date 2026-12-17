@@ -22,6 +22,8 @@ internal class DesktopTransfers(
 
     private fun ticket(id: String) = File(stage(id).part.path + ".queue")
 
+    private fun removal(id: String) = File(stage(id).part.path + ".removing")
+
     // Legacy queue records end after the size. New records can also identify
     // an archive moved into place before the library registration completed.
     private fun record(row: Transfer, hash: String? = null) {
@@ -45,7 +47,8 @@ internal class DesktopTransfers(
     private fun restore(file: File): Pair<Transfer, File?> =
         DataInputStream(file.inputStream().buffered()).use { input ->
             val url = input.readUTF()
-            require(url.startsWith("https://") && ticket(url) == file)
+            val removing = file.extension == "removing"
+            require(url.startsWith("https://") && (if (removing) removal(url) else ticket(url)) == file)
             val label = input.readUTF()
             val size = input.readLong()
             val expected =
@@ -59,11 +62,12 @@ internal class DesktopTransfers(
             Transfer(
                 url,
                 label,
-                if (completed == null) "Paused" else "Downloaded · Ready to add",
+                if (removing) "Removal interrupted" else if (completed == null) "Paused" else "Downloaded · Ready to add",
+                removing = removing,
                 paused = true,
                 total = size,
                 catalogUrl = url,
-                retained = (completed ?: stage(url).part).length(),
+                retained = if (removing) stage(url).part.length() else (completed ?: stage(url).part).length(),
             ) to expected
         }
 
@@ -71,7 +75,7 @@ internal class DesktopTransfers(
         tasks.value =
             dir.listFiles()
                 .orEmpty()
-                .filter { it.extension == "queue" && it.length() <= 32768 }
+                .filter { (it.extension == "queue" || it.extension == "removing") && it.isFile && it.length() <= 32768 }
                 .mapNotNull { file -> runCatching { restore(file).first }.getOrNull() }
     }
 
@@ -89,7 +93,7 @@ internal class DesktopTransfers(
         val row = Transfer(id, item.title, "Queued", total = item.bytes, catalogUrl = item.url)
         withContext(Dispatchers.IO) {
             synchronized(this@DesktopTransfers) {
-                if (tasks.value.any { it.id == id }) return@synchronized
+                if (id in cancelling || tasks.value.any { it.id == id }) return@synchronized
                 dir.mkdirs()
                 try {
                     record(row)
@@ -118,7 +122,7 @@ internal class DesktopTransfers(
 
     @Synchronized
     override fun pause(id: String) {
-        if (id in cancelling) return
+        if (id in cancelling || tasks.value.any { it.id == id && it.removing }) return
         jobs[id]?.cancel()
         change(id) { it.copy(paused = true, status = "Paused") }
     }
@@ -128,14 +132,35 @@ internal class DesktopTransfers(
         if (tasks.value.none { it.id == id } || !cancelling.add(id)) return
         val job = jobs[id]
         job?.cancel()
-        change(id) { it.copy(status = "Removing…") }
+        change(id) { it.copy(status = "Removing…", removing = true, paused = false, progress = null, speed = 0) }
         track(id) {
             job?.join()
-            stage(id).clear()
-            ticket(id).delete()
-            synchronized(this@DesktopTransfers) {
-                tasks.update { it.filterNot { row -> row.id == id } }
-                cancelling.remove(id)
+            val part = stage(id).part
+            val marker = removal(id)
+            var removed = false
+            try {
+                // Persist the cancellation before deleting any resumable state. Never touch a
+                // published ZIM, which may also belong to a different library entry.
+                val record = ticket(id)
+                if (!Files.notExists(record.toPath())) {
+                    if (!record.isFile) throw java.io.IOException("Cannot access queue record")
+                    Files.move(record.toPath(), marker.toPath(), ATOMIC_MOVE)
+                }
+                Files.deleteIfExists(part.toPath())
+                Files.deleteIfExists(File(part.path + ".validator").toPath())
+                Files.deleteIfExists(marker.toPath())
+                removed = true
+            } catch (_: java.io.IOException) {
+                // A locked file can be retried after the other process releases it.
+            } finally {
+                synchronized(this@DesktopTransfers) {
+                    cancelling.remove(id)
+                    if (removed) tasks.update { it.filterNot { row -> row.id == id } }
+                    else change(id) {
+                        it.copy(status = "Couldn’t remove download. Check file access.",
+                            paused = true, removing = true, progress = null, retained = part.length())
+                    }
+                }
             }
         }
     }
@@ -144,7 +169,7 @@ internal class DesktopTransfers(
     override fun resume(id: String) {
         val row = tasks.value.firstOrNull { it.id == id } ?: return
         val old = jobs[id]
-        if (id in cancelling || old?.isActive == true) return
+        if (row.removing || id in cancelling || old?.isActive == true) return
         change(id) { it.copy(paused = false, status = "Queued") }
         track(id) {
             old?.join()

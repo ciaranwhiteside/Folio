@@ -12,6 +12,87 @@ class DesktopRecoveryTest {
         Listing("Climate", "https://example.invalid/climate.zim", source.length(), "")
 
     @Test
+    fun windowsLockedPartialRemainsRecoverableAboveTwoGiB() = runBlocking<Unit> {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"))
+        val dir = java.nio.file.Files.createTempDirectory("folio-lock").toFile()
+        try {
+            val length = Int.MAX_VALUE.toLong() + 8192
+            val queue = DesktopTransfers(dir, { _, _ -> false }) { stage, _, _ ->
+                java.nio.channels.FileChannel.open(stage.part.toPath(),
+                    java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE,
+                    java.nio.file.StandardOpenOption.SPARSE).use { channel ->
+                    channel.position(length - 1)
+                    channel.write(java.nio.ByteBuffer.wrap(byteArrayOf(42)))
+                }
+                File(stage.part.path + ".validator").writeText("etag")
+                error("Paused for lock test")
+            }
+            queue.enqueue(item.copy(bytes = length + 1), false)
+            withTimeout(5000) { queue.tasks.first { it.singleOrNull()?.paused == true } }
+            val part = dir.listFiles()!!.single { it.extension == "part" }
+            val validator = File(part.path + ".validator")
+            java.nio.file.Files.newByteChannel(part.toPath(), java.nio.file.StandardOpenOption.READ,
+                com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE).use {
+                queue.cancel(item.url)
+                val failed = withTimeout(5000) {
+                    queue.tasks.first { it.singleOrNull()?.let { t -> t.paused && t.removing } == true }.single()
+                }
+                assertEquals(length, failed.retained)
+                assertEquals(length, part.length())
+                assertEquals("etag", validator.readText())
+            }
+            val restarted = DesktopTransfers(dir, { _, _ -> false }) { _, _, _ -> error("Unexpected download") }
+            val pending = restarted.tasks.value.single()
+            assertTrue(pending.removing)
+            assertEquals(length, pending.retained)
+            restarted.cancel(item.url)
+            withTimeout(5000) { restarted.tasks.first { it.isEmpty() } }
+            assertTrue(dir.listFiles()!!.isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun interruptedCancellationDoesNotRedownloadOrLoseTrackOfFiles() = runBlocking<Unit> {
+        val dir = java.nio.file.Files.createTempDirectory("folio-remove").toFile()
+        try {
+            val queue = DesktopTransfers(dir, { _, _ -> error("Unexpected registration") }) { staging, _, _ ->
+                staging.part.writeText("prefix")
+                error("Paused for test")
+            }
+            queue.enqueue(item, false)
+            withTimeout(5000) { queue.tasks.first { it.singleOrNull()?.paused == true } }
+            val part = dir.listFiles()!!.single { it.extension == "part" }
+            // A non-empty directory at the validator path makes cleanup fail on every host.
+            val blocker = File(part.path + ".validator").apply { mkdir() }
+            val sentinel = blocker.resolve("keep").apply { writeText("untouched") }
+            queue.cancel(item.url)
+            val failed = withTimeout(5000) {
+                queue.tasks.first { it.singleOrNull()?.let { t -> t.paused && t.removing } == true }.single()
+            }
+            assertEquals(0L, failed.retained)
+            assertEquals("untouched", sentinel.readText())
+            assertTrue(File(part.path + ".removing").isFile)
+            val downloads = AtomicInteger()
+            val restarted = DesktopTransfers(dir, { _, _ -> false }) { _, _, _ -> downloads.incrementAndGet() }
+            val pending = restarted.tasks.value.single()
+            assertTrue(pending.removing && pending.paused)
+            assertEquals(item.url, pending.catalogUrl)
+            restarted.resume(item.url)
+            restarted.enqueue(item, false)
+            assertEquals(listOf(pending), restarted.tasks.value)
+            assertTrue(sentinel.delete() && blocker.delete())
+            restarted.cancel(item.url)
+            withTimeout(5000) { restarted.tasks.first { it.isEmpty() } }
+            assertEquals(0, downloads.get())
+            assertTrue(dir.listFiles()!!.isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun storagePauseSurvivesRestartAndFinishesWithoutLosingPrefix() = runBlocking<Unit> {
         assumeTrue(source.isFile)
         val dir = java.nio.file.Files.createTempDirectory("folio-pressure").toFile()

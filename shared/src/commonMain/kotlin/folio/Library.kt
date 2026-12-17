@@ -50,6 +50,7 @@ data class Transfer(
     val networkSavePending: Boolean = false,
     val total: Long = 0,
     val catalogUrl: String? = null,
+    val removing: Boolean = false,
 )
 
 interface Transfers {

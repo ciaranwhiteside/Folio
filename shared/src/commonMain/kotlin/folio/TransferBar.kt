@@ -344,7 +344,9 @@ internal fun TransferCard(t: Transfer, queue: Transfers, remove: (() -> Unit)? =
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
             }
-            FlowRow(
+            if (t.removing) {
+                if (t.paused) Button({ queue.cancel(t.id) }) { Text("Retry removal") }
+            } else FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 itemVerticalAlignment = Alignment.CenterVertically,

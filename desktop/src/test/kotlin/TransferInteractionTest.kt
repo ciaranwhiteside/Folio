@@ -11,6 +11,31 @@ import kotlin.test.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class TransferInteractionTest {
+    @Test fun retryRemovalDoesNotResume() {
+        val queue = object : Transfers {
+            override val tasks = MutableStateFlow(listOf(
+                Transfer("ticket", "Atlas", "Removal interrupted", paused = true, removing = true)
+            ))
+            override fun available() = 5000000000L
+            override fun resume(id: String) = error("Unexpected resume")
+            override fun pause(id: String) = error("Unexpected pause")
+            override fun cancel(id: String) {
+                assertEquals("ticket", id)
+                tasks.value = emptyList()
+            }
+            override suspend fun enqueue(item: Listing, unmetered: Boolean) = error("Unexpected download")
+        }
+        val scene = ImageComposeScene(width = 360, height = 720, density = Density(1f)) {
+            MaterialTheme { Surface { DownloadCenter(queue, emptyList(), {}, {}) } }
+        }
+        try {
+            ReaderControls(scene).click("Retry removal")
+            assertTrue(queue.tasks.value.isEmpty())
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test fun filterAndRetryWhileProgressChanges() {
         val rows = List(10000) { Transfer("$it", "Atlas $it", "Queued") } +
             Transfer("old", "Ocean · eng · maxi", "Paused", paused = true) +

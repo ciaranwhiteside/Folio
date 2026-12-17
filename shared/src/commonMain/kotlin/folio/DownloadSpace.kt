@@ -26,6 +26,7 @@ internal fun downloadSpace(free: Long, tasks: List<Transfer>): DownloadSpace {
     var unknown = 0
     val extraByUrl = mutableMapOf<String, Long>()
     for (task in tasks) {
+        if (task.removing) continue
         if (task.total <= 0) {
             unknown++
             continue
