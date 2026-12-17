@@ -41,3 +41,4 @@ try {
     if ($expected.Count) { throw "Missing libraries $($expected.Keys)" }
     "Verified $count native libraries in $Package"
 } finally { $zip.Dispose() }
+& "$PSScriptRoot/native-linkage.ps1" -Build $build -Arm64Only:$Arm64Only

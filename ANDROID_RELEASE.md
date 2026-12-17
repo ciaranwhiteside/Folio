@@ -217,6 +217,18 @@ Android generates **Privacy & licenses → Library versions** from the resolved 
 
 These checks establish packaging integrity. Review the actual terms, attribution, transitive native components and corresponding source separately before distribution.
 
+Set `ANDROID_HOME` to the SDK containing the NDK pinned in `app/build.gradle.kts`. After package verification, `verify-inventory.ps1` runs the NDK's `llvm-readelf` against the hash-matched stripped files. CI archives `app/build/reports/linkage-inventory.tsv`. The phone-only check writes `linkage-arm64-inventory.tsv`. Each row records the ABI, binary hash, contributing artifact, Android API and NDK build from the binary, and direct ELF dependencies. Review additions to the system library list against the minimum supported Android API. Run `./tools/test-native-linkage.ps1` to verify rejection of missing dependencies and changed files.
+
+The local 0.36 rebuild contained five NDK revisions across 28 binaries. In particular, `org.kiwix:libkiwix:2.7.0` supplied the following components on each of four ABIs.
+
+| Component | Embedded NDK | Build | API |
+| --- | --- | --- | --- |
+| libkiwix.so and libzim.so | r23c | 8568313 | 24 |
+| Both JNI wrappers | r27d | 13750724 | 24 |
+| libc++_shared.so | r27-beta1 | 11883388 | 21 |
+
+Retain the inventories alongside the exact candidate. Obtain matching source revisions, patches, static dependency lists and build instructions for these components from the artifact producer before publication. The AAR version alone cannot identify those revisions. The ELF check covers declared dynamic libraries. Runtime loading, symbol availability and actual minimum-device behavior still need device tests.
+
 The standalone `:app:releaseInventory` task produces app/build/reports/release-inventory.tsv with coordinates and hashes of external runtime artifacts. The `:app:nativeInventory` task builds the release bundle and both inventories. It records the component and SHA-256 of each packaged native library before and after packaging in app/build/reports/native-inventory.tsv. Run `./tools/verify-inventory.ps1` before cleaning build outputs. It checks the dependency against the merged library and the package against the symbol-stripping output. Pass `-Package` to check a preview APK and add `-Arm64Only` for the phone build. Android Gradle plugin changes may require updating intermediate paths. CI and packaging compare all external Android runtime artifacts against `gradle/android-runtime.tsv`. For an intentional dependency upgrade, inspect the coordinate and hash changes, check the source and notices, and commit the reviewed baseline alongside the upgrade. The baseline detects changes after resolution. It does not cover Gradle plugins or build-time dependencies. These checks do not establish upstream build flags or distribution rights. Review the source and notices of each bundled native dependency, especially libkiwix. The project source ZIP excludes credentials and caches. It is a review snapshot and does not include upstream source trees or grant a project license.
 
 For device regression, use the dedicated emulator script in README.md. Repeat at the minimum API, at large text with night mode, and on physical ARM64 devices with representative storage. For upgrades, save an article with a note in the previous build, install the new APK with the same signing certificate using adb install -r, then confirm Saved, the note and the resume card. Repeat on the actual distribution track with its signing identity before rollout. Device tests and real archive fixtures are separate from the production signing gate.
