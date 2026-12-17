@@ -83,6 +83,30 @@ class DocumentsTest {
     }
 
     @Test
+    fun unindexedMultiwordSearch() {
+        val archive = File.createTempFile("folio-phrases", ".zim")
+        try {
+            for ((path, query) in listOf(
+                "New_York_City" to "new  york city",
+                "Isle of Man" to "ISLE_OF_MAN",
+                "Grande_Barrière" to "grande barrie\u0300re",
+                "São Paulo" to "são\u00a0paulo",
+                "Climate_change" to "CLIMATE CHANGE",
+                "eBay_US" to "eBay US",
+            )) {
+                zim(archive, "<p>Read</p>".encodeToByteArray(), "text/html", path)
+                LocalZim(archive).use { source ->
+                    assertEquals(path, source.search(query, 1).single().path)
+                    assertTrue(source.search("  ").isEmpty())
+                    assertTrue(source.search("not present").isEmpty())
+                }
+            }
+        } finally {
+            archive.delete()
+        }
+    }
+
+    @Test
     fun nearbyTitleWindow() {
         val archive = File.createTempFile("folio-window", ".zim")
         try {

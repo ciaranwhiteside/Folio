@@ -8,6 +8,8 @@ import java.nio.ByteOrder.LITTLE_ENDIAN
 import java.nio.channels.Channels
 import org.jsoup.Jsoup
 
+private val smallWords = setOf("a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to", "with")
+
 /**
  * Reads a seekable file descriptor without needing its filesystem path. Each instance owns one
  * cursor.
@@ -302,17 +304,31 @@ class LocalZim(
 
     fun search(query: String, limit: Int = 30, checkActive: () -> Unit = {}): List<Page> {
         require(limit in 1..LIBRARY_LIMIT + 1)
-        val name = query.trim().replace(' ', '_')
-        val keys =
-            listOf(
-                name,
-                name.lowercase(),
-                name.lowercase().replaceFirstChar { it.uppercase() },
-                query.trim(),
-                query.trim().replaceFirstChar { it.uppercase() },
-            )
+        val original = query.trim()
+        if (original.isEmpty()) return emptyList()
+        val spaced = java.text.Normalizer.normalize(original, java.text.Normalizer.Form.NFC)
+            .split(Regex("[\\s_\\p{Zs}]+")).joinToString(" ")
+        val lowerCase = spaced.lowercase()
+        val keys = linkedSetOf(original.replace(' ', '_'), original)
+        // Archives use both literal spaces and underscores. Probe common title forms
+        // with binary searches, without scanning or building an index at startup.
+        fun addForm(text: String) {
+            keys.add(text.replace(' ', '_'))
+            keys.add(text)
+        }
+        addForm(spaced)
+        addForm(lowerCase)
+        addForm(lowerCase.replaceFirstChar { it.titlecase() })
+        if (' ' in lowerCase) {
+            val words = lowerCase.split(' ')
+            addForm(words.joinToString(" ") { word -> word.replaceFirstChar { it.titlecase() } })
+            addForm(words.mapIndexed { index, word ->
+                if (index > 0 && word in smallWords) word else word.replaceFirstChar { it.titlecase() }
+            }.joinToString(" "))
+        }
         val result = linkedMapOf<String, Page>()
-        for (prefix in keys.distinct()) {
+        for (prefix in keys) {
+            checkActive()
             val key = "C$prefix"
             val start = lower(key)
             for (i in start until start + minOf(count - start, maxOf(50, limit * 2))) {
