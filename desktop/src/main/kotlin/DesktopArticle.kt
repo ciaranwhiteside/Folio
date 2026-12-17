@@ -114,6 +114,7 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
     LaunchedEffect(page.anchor, blocks) { jump(page.anchor) }
     var find by remember(blocks, page.findPassage) { mutableStateOf(page.findPassage) }
     val primary = MaterialTheme.colorScheme.primary
+    val phrase = remember(find) { DesktopPhrase(find) }
     val scrolls = remember(blocks) { mutableMapOf<Int, ScrollState>() }
     Column(
         Modifier.fillMaxSize(),
@@ -195,12 +196,9 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
                                 }
                         }
                         if (search.isNotBlank()) {
-                            val marked = highlight(spans.joinToString("") { it.text }, search)
-                            for (range in marked.spanStyles) addStyle(
-                                range.item,
-                                range.start,
-                                range.end,
-                            )
+                            for (range in phrase.ranges(spans.joinToString("") { it.text })) {
+                                addStyle(searchMarker, range.first, range.last + 1)
+                            }
                         }
                     }
                     val row = block.row

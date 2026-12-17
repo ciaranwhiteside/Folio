@@ -28,10 +28,50 @@ internal fun List<Int>.sectionAt(index: Int): Int {
     return if (pos >= 0) pos else pos.inv() - 1
 }
 
+// Index snippets collapse whitespace, while links and preformatted blocks retain it.
+// Match the normalized phrase and translate highlights back to original UTF-16 offsets.
+internal class DesktopPhrase(query: String) {
+    private val term = query.trim().replace(spaces, " ")
+    private val flexible = ' ' in term
+    private companion object {
+        val spaces = Regex("""[\s\p{Z}]+""")
+    }
+
+    fun ranges(text: String): Sequence<IntRange> = sequence {
+        if (term.isEmpty()) return@sequence
+        val offsets = if (flexible && text.indices.any { i ->
+                text[i].isWhitespace() && (text[i] != ' ' || (i > 0 && text[i - 1] == ' '))
+            }) IntArray(text.length + 1) else null
+        val body = if (offsets == null) text else buildString {
+            for (i in text.indices) {
+                val c = text[i]
+                if (c.isWhitespace() && lastOrNull() == ' ') continue
+                offsets[length] = i
+                append(if (c.isWhitespace()) ' ' else c)
+            }
+            offsets[length] = text.length
+        }
+        var from = 0
+        while (from < body.length) {
+            val at = body.indexOf(term, from, ignoreCase = true)
+            if (at < 0) break
+            from = at + term.length
+            yield((offsets?.get(at) ?: at) until (offsets?.get(from) ?: from))
+        }
+    }
+
+    fun marked(text: String) = androidx.compose.ui.text.buildAnnotatedString {
+        append(text)
+        for (range in ranges(text)) addStyle(searchMarker, range.first, range.last + 1)
+    }
+}
+
 internal fun passagePreview(text: String, query: String): String {
-    val start =
-        if (query.isBlank()) 0 else (text.indexOf(query, ignoreCase = true) - 32).coerceAtLeast(0)
-    val end = minOf(text.length, start + 240)
+    val hit = if (query.isBlank()) null else DesktopPhrase(query).ranges(text).firstOrNull()
+    var start = ((hit?.first ?: 0) - 32).coerceAtLeast(0)
+    if (start > 0 && text[start].isLowSurrogate()) start--
+    var end = minOf(text.length, maxOf(start + 240, (hit?.last ?: 0) + 1))
+    if (end < text.length && text[end].isLowSurrogate()) end++
     return (if (start > 0) "…" else "") +
         text.substring(start, end) +
         (if (end < text.length) "…" else "")
@@ -41,12 +81,14 @@ internal fun passageMatches(
     blocks: List<ArticleBlock>,
     query: String,
     contents: Boolean,
-): List<Int> =
-    blocks.indices.filter { i ->
+): List<Int> {
+    if (query.isBlank()) return if (contents) blocks.indices.filter { blocks[it].level() > 0 } else emptyList()
+    val phrase = DesktopPhrase(query)
+    return blocks.indices.filter { i ->
         val block = blocks[i]
-        (!contents || block.level() > 0) &&
-            (if (query.isBlank()) contents else block.text.contains(query, true))
+        (!contents || block.level() > 0) && phrase.ranges(block.text).any()
     }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -285,7 +327,7 @@ internal fun DesktopOutline(
                                             sectionSearch.marked(
                                                 if (context.isEmpty()) block.text else "$context › ${block.text}"
                                             )
-                                        } else highlight(passagePreview(block.text, term), term),
+                                        } else DesktopPhrase(term).marked(passagePreview(block.text, term)),
                                         Modifier.fillMaxWidth()
                                             .clickable {
                                                 if (!contents) {

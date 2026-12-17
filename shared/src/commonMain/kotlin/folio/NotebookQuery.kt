@@ -6,7 +6,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 
 private val tokens = Regex("\"([^\"]*)\"?|[^\\s\"]+")
-internal val searchMarker = SpanStyle(
+val searchMarker = SpanStyle(
     background = Color(0xffffdf9f),
     color = Color(0xff103c33),
     fontWeight = FontWeight.SemiBold,

@@ -300,6 +300,21 @@ class OutlineTest {
         }
     }
 
+    @Test fun formattedPhrasesKeepOriginalOffsets() {
+        val html = "<p>🌍 Sea <a href='ice'> ice</a> and sea&nbsp;ice.</p><pre>SEA\n\tICE</pre>"
+        val article = readingBlocks("A", html.encodeToByteArray())
+        val phrase = DesktopPhrase("sea ice")
+        assertEquals(listOf(0, 1), passageMatches(article, "sea ice", false))
+        val raw = "🌍 Sea  ice and sea\u00a0ice."
+        val marked = phrase.marked(raw)
+        assertEquals(raw, marked.text)
+        assertEquals(listOf("Sea  ice", "sea\u00a0ice"), marked.spanStyles.map { raw.substring(it.start, it.end) })
+        val long = "a".repeat(500) + "🌍" + "x".repeat(31) + "Sea\tice"
+        val preview = passagePreview(long, "sea ice")
+        assertTrue(preview.startsWith("…🌍"))
+        assertEquals(1, phrase.marked(preview).spanStyles.size)
+    }
+
     @Test
     fun contentsAndPassages() {
         val headings = passageMatches(blocks, "", true)
