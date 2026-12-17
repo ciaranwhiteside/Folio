@@ -52,11 +52,18 @@ class LocalZim(
         seek(0)
         ByteBuffer.wrap(bytes(80)).order(LITTLE_ENDIAN).also {
             require(
-                it.getInt(0) == 0x044d495a && it.getShort(4).toInt() == 6 && it.getShort(6) >= 1
+                it.getInt(0) == 0x044d495a && it.getShort(4).toInt() == 6 && it.getShort(6) >= 0
             )
             require(it.getLong(72) + 16 == channel.size())
         }
     }
+    private val legacy by lazy { header.getShort(6).toInt() == 0 }
+    private val articleNamespace get() = if (legacy) 'A' else 'C'
+
+    // Keep the namespace in legacy reader URLs so ../I/image and ../-/style resolve.
+    private fun Entry.readerPath(): String =
+        if (legacy) key.first() + "/" + key.drop(1) else key.drop(1)
+
     private val types by lazy {
         seek(header.getLong(56))
         buildList {
@@ -268,7 +275,7 @@ class LocalZim(
         val pos = directory.at(offset, 4)
         val buf = directory.buffer
         val mime = buf.getShort(pos).toInt() and 65535
-        if (mime == 65535 || buf.get(pos + 3) != 'C'.code.toByte() ||
+        if (mime == 65535 || buf.get(pos + 3) != articleNamespace.code.toByte() ||
             articleTypes.getOrNull(mime) != true) return null
         input = DataInputStream(ByteArrayInputStream(buf.array(), pos, buf.limit() - pos))
         val row = try {
@@ -277,7 +284,7 @@ class LocalZim(
             // A path or title straddles the window. The normal reader handles long strings.
             entry(index)
         }
-        return Triple(row.key.drop(1), row.title, blob(row, limit = 6000000))
+        return Triple(row.readerPath(), row.title, blob(row, limit = 6000000))
     }
 
     internal fun mapPlaces(query: String): List<String> = buildList {
@@ -307,11 +314,11 @@ class LocalZim(
             listOf(q, q.replaceFirstChar { it.uppercase() })
                 .flatMap { listOf(it, it.replace(' ', '_')) }
                 .distinct()) {
-            val center = lower("C$key")
+            val center = lower("$articleNamespace$key")
             for (i in maxOf(0, center - 20) until minOf(count, center + 20)) {
                 val e = entry(i)
-                if (e.key.startsWith('C') && (e.mime == 65535 || e.isArticle())) {
-                    val path = e.key.drop(1)
+                if (e.key.startsWith(articleNamespace) && (e.mime == 65535 || e.isArticle())) {
+                    val path = e.readerPath()
                     found[path] = Page(book, path, e.title)
                 }
             }
@@ -348,14 +355,14 @@ class LocalZim(
         val probes = HashMap<Int, Entry>()
         for (prefix in keys) {
             checkActive()
-            val key = "C$prefix"
+            val key = "$articleNamespace$prefix"
             val start = lower(key, probes)
             for (i in start until start + minOf(count - start, maxOf(50, limit * 2))) {
                 if ((i - start) % 32 == 0) checkActive()
                 val e = probes[i] ?: entry(i)
                 if (!e.key.startsWith(key)) break
                 if (e.mime == 65535 || e.isArticle())
-                    result[e.key] = Page(id, e.key.drop(1), e.title)
+                    result[e.key] = Page(id, e.readerPath(), e.title)
                 if (result.size >= limit) return result.values.toList()
             }
         }
@@ -364,8 +371,13 @@ class LocalZim(
 
     private fun target(path: String): Entry {
         if (path.isEmpty()) return resolve(header.getInt(64))
-        val i = lower("C$path")
-        require(i < count && entry(i).key == "C$path")
+        val key = when {
+            !legacy -> "C$path"
+            path.getOrNull(1) == '/' && path.first() in "AIJ-" -> path.first() + path.drop(2)
+            else -> "A$path"
+        }
+        val i = lower(key)
+        require(i < count && entry(i).key == key)
         return resolve(i)
     }
 
@@ -387,8 +399,8 @@ class LocalZim(
                         Integer.reverseBytes(input.readInt())
                     }
                 val e = entry(id)
-                if (e.key.startsWith('C') && (range != null || e.isArticle()))
-                    add(e.key.drop(1) to e.title)
+                if (e.key.startsWith(articleNamespace) && (range != null || e.isArticle()))
+                    add(e.readerPath() to e.title)
             }
         }
         return total to rows
@@ -455,7 +467,7 @@ class LocalZim(
         }
     }
 
-    fun canonical(path: String) = target(path).key.drop(1)
+    fun canonical(path: String) = target(path).readerPath()
 
     fun resource(path: String): Pair<String, ByteArray> {
         val e = target(path)
@@ -465,7 +477,7 @@ class LocalZim(
     fun random(): Page? {
         repeat(100) {
             val e = entry(kotlin.random.Random.nextInt(count))
-            if (e.key.startsWith("C") && e.isArticle()) return Page(id, e.key.drop(1), e.title)
+            if (e.key.startsWith(articleNamespace) && e.isArticle()) return Page(id, e.readerPath(), e.title)
         }
         return null
     }

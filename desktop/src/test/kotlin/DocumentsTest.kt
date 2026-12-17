@@ -56,35 +56,78 @@ class DocumentsTest {
         mime: String = "application/pdf",
         path: String = "Book.pdf",
         paths: List<String> = listOf(path),
+        legacy: Boolean = false,
+        compressed: Boolean = false,
     ) {
         val cluster = 128 + paths.size * 136
         val header = ByteBuffer.allocate(cluster).order(ByteOrder.LITTLE_ENDIAN)
-        header.putInt(0x044d495a).putShort(6).putShort(1)
+        header.putInt(0x044d495a).putShort(6).putShort(if (legacy) 0 else 1)
         header.position(24)
         header.putInt(paths.size).putInt(1).putLong(104).putLong(-1).putLong(104L + paths.size * 8).putLong(80)
-        header.putLong(72, cluster.toLong() + 9 + bytes.size)
+        val raw = ByteBuffer.allocate(8 + bytes.size).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(8).putInt(8 + bytes.size).put(bytes).array()
+        val payload = if (compressed) com.github.luben.zstd.Zstd.compress(raw) else raw
+        if (legacy) header.putInt(64, paths.indexOfFirst { it.startsWith("A/") })
+        header.putLong(72, cluster.toLong() + 1 + payload.size)
         header.position(80)
         header.put(mime.encodeToByteArray())
         header.putLong(104 + paths.size * 8, cluster.toLong())
         paths.forEachIndexed { i, name ->
             val offset = 128 + paths.size * 8 + i * 128
             header.putLong(104 + i * 8, offset.toLong())
-            header.put(offset + 3, 'C'.code.toByte())
+            header.put(offset + 3, (if (legacy) name.first() else 'C').code.toByte())
             header.position(offset + 16)
-            header.put(name.encodeToByteArray())
+            header.put((if (legacy) name.drop(2) else name).encodeToByteArray())
         }
         file.outputStream().use { out ->
             out.write(header.array())
-            out.write(
-                ByteBuffer.allocate(9)
-                    .order(ByteOrder.LITTLE_ENDIAN)
-                    .put(1)
-                    .putInt(8)
-                    .putInt(8 + bytes.size)
-                    .array()
-            )
-            out.write(bytes)
+            out.write(if (compressed) 5 else 1)
+            out.write(payload)
             out.write(ByteArray(16))
+        }
+    }
+
+    @Test
+    fun compressedLegacyMainPage() {
+        val file = File.createTempFile("folio-legacy", ".zim")
+        try {
+            zim(file, "<p>Home</p>".encodeToByteArray(), "text/html",
+                paths = listOf("-/style", "A/Home"), legacy = true, compressed = true)
+            LocalZim(file).use { archive ->
+                assertEquals("A/Home", archive.canonical(""))
+                assertEquals("Home", archive.article("").second)
+                val css = java.net.URI(archive.canonical("")).resolve("../-/style").path
+                assertEquals("-/style", archive.canonical(css))
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun legacyArticleAndResourceNamespaces() {
+        val file = File.createTempFile("folio-legacy", ".zim")
+        val content = "<p>Ice</p>".encodeToByteArray()
+        try {
+            val paths = listOf("-/style", "A/Glacier", "I/Glacier", "J/slide", "M/Secret")
+            zim(file, content, "text/html", paths = paths, legacy = true)
+            LocalZim(file).use { archive ->
+                val page = archive.search("glacier").single()
+                assertEquals("A/Glacier", page.path)
+                assertEquals("Ice", archive.article(page.path).second)
+                assertEquals(page.path, archive.canonical("Glacier"))
+                assertEquals(page.path, archive.indexEntry(1)?.first)
+                assertNull(archive.indexEntry(2))
+                assertEquals(page.path, archive.titles(0).second.single().first)
+                assertEquals(page.path, archive.nearbyTitles("legacy", "glaceir").single().path)
+                for (path in paths.take(4)) {
+                    assertEquals(path, archive.canonical(path))
+                    assertContentEquals(content, archive.resource(path).second)
+                }
+                assertFails { archive.resource("M/Secret") }
+            }
+        } finally {
+            file.delete()
         }
     }
 
