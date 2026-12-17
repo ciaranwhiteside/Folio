@@ -189,7 +189,20 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         budget?.extraByUrl.orEmpty(), if (fits) null else budget?.available)
     var selected by remember { mutableStateOf<List<Listing>?>(null) }
     var category by rememberSaveable { mutableStateOf(offlineStart) }
-    val source = if (offline) category else ""
+    // Check the complete snapshot once per saved start, independent of language,
+    // search and filters. A later refresh can bring the preferred source back.
+    val preferred = offlineStart
+    val snapshotItems = copy?.items
+    val missingStart = if (offline && preferred.isNotEmpty() && snapshotItems != null) {
+        catalogWork(snapshotItems.size, snapshotItems, preferred) { check ->
+            for ((index, item) in snapshotItems.withIndex()) {
+                if (index % 128 == 0) check()
+                if (item.sourceKey().matchesSource(preferred)) return@catalogWork false
+            }
+            true
+        } == true && category == preferred
+    } else false
+    val source = if (offline && !missingStart) category else ""
     val browse = text.isBlank()
     // Multi-source categories filter the unscoped catalog. Their IDs are never server queries.
     val grouped = browse && !offline && topic.term in categories
@@ -413,7 +426,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 }
         }
         if (offline) {
-            OfflineSources(copy, matches, lang, category, criteria, { category = it }, { managing = true })
+            OfflineSources(copy, matches, lang, source, criteria, { category = it }, { managing = true })
         } else if (showSources) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ pickingSource = true }, Modifier.weight(1f).heightIn(min = 48.dp)) {
@@ -437,6 +450,16 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 { pickingSource = false }, { chooseSource(it) })
         }
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 30.dp)) {
+            if (missingStart) item {
+                val name = ui.catalog(sourceName(preferred))
+                Text(ui.localized(
+                    "$name is missing from this catalog. Showing all sources.",
+                    "$name est absent de ce catalogue. Toutes les sources sont affichées.",
+                    "$name no está en este catálogo. Se muestran todas las fuentes.",
+                ), Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium, color = palette.onSurfaceVariant)
+            }
             if (browse && !offline)
                 item {
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -557,7 +580,10 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                             val pref = if (offline) "explore-offline-start" else "explore-online-start"
                             val local = offline
                             PreferenceAction(platform, pref, target, {
-                                if (local) offlineStart = target else onlineStart = target
+                                if (local) {
+                                    if (missingStart && category == preferred) category = ""
+                                    offlineStart = target
+                                } else onlineStart = target
                             }) {
                                 Icon(Icons.Outlined.PushPin, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))

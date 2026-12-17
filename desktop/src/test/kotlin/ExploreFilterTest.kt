@@ -407,6 +407,33 @@ class ExploreFilterTest {
         }
     }
 
+    @Test fun absentStartCategoryFallsBackUntilTheCatalogRestoresIt() {
+        val prefs = mutableMapOf("explore-offline-start" to "@books")
+        val items = List(500) { i ->
+            Listing("Talk $i", "https://example.org/zim/ted/$i.zim", 100, "", language = "eng")
+        }
+        val withoutBooks = CatalogCopy(items, "Yesterday")
+        withOfflineCatalog(withoutBooks, prefs) {
+            await("Books & literature is missing from this catalog. Showing all sources.")
+            await("500 editions loaded")
+            await("All sources")
+        }
+        val book = Listing("Novel", "https://example.org/zim/wikisource/novel.zim", 100, "", language = "fra")
+        withOfflineCatalog(CatalogCopy(items + book, "Today"), prefs) {
+            await("Clear category")
+            click("Français · 1")
+            await("1 edition loaded")
+            await("Clear category")
+        }
+        withOfflineCatalog(withoutBooks, prefs) {
+            await("500 editions loaded")
+            click("Reset start category")
+            await("500 editions loaded")
+            await("All sources")
+        }
+        assertEquals("", prefs["explore-offline-start"])
+    }
+
     @Test fun startCategorySurvivesReopeningAndCanBeReset() {
         val prefs = mutableMapOf("explore-online-start" to "wikivoyage")
         val saved = CatalogCopy(listOf("ted", "gutenberg", "wikibooks").map { source ->
