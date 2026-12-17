@@ -181,13 +181,14 @@ internal object Desktop : Platform {
         }
     }
 
-    private val unavailable = MutableStateFlow(emptyList<String>())
+    private val unavailable = MutableStateFlow(emptyMap<String, String>())
     private val recovering = MutableStateFlow(false)
 
     private suspend fun recoverFiles(ids: List<String>) = withContext(Dispatchers.IO) {
         if (!recovering.compareAndSet(false, true)) return@withContext
         try {
             unavailable.value = restoreLibraryFiles(ids, { paths.get(it, null) }, { editions.get(it, "") }, archives)
+                .associateWith { File(paths.get(it, "")).name.ifBlank { "Unknown file" } }
         } finally {
             recovering.value = false
         }
@@ -198,29 +199,16 @@ internal object Desktop : Platform {
         val absent by unavailable.collectAsState()
         if (absent.isEmpty()) return
         val books by archives.collectAsState()
-        val remaining = remember(absent, books) { absent - books.map { it.id }.toSet() }
+        val remaining = remember(absent, books) {
+            val visible = books.mapTo(hashSetOf()) { it.id }
+            absent.filterKeys { it !in visible }
+        }
         if (remaining.isEmpty()) return
         val busy by recovering.collectAsState()
-        val count = remaining.size
-        Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            shape = MaterialTheme.shapes.large,
-            modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        ) {
-            Column(androidx.compose.ui.Modifier.padding(16.dp)) {
-                Text(if (count == 1) "1 collection unavailable" else "$count collections unavailable",
-                    style = MaterialTheme.typography.titleMedium)
-                Text("Reconnect the drive and try again. If a file moved, open it from its new location.",
-                    style = MaterialTheme.typography.bodyMedium)
-                Button(
-                    onClick = {
-                        scope.launch {
-                            recoverFiles(remaining)
-                            if (unavailable.value == remaining) notice.value = "Files still unavailable. Check the drive or file permissions."
-                        }
-                    },
-                    enabled = !busy,
-                ) { Text(if (busy) "Checking files…" else "Check again") }
+        RecoveryPanel(remember(remaining) { remaining.values.toList() }, busy) {
+            scope.launch {
+                recoverFiles(remaining.keys.toList())
+                if (unavailable.value == remaining) notice.value = "Files still unavailable. Check the drive or file permissions."
             }
         }
     }
