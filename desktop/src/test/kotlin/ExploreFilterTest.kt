@@ -13,8 +13,14 @@ class ExploreFilterTest {
         val queue = object : Transfers {
             override val tasks = jobs
             override fun available() = 120_000_000L
-            override fun pause(id: String) = error("Unexpected pause")
-            override fun resume(id: String) = error("Unexpected resume")
+            override fun pause(id: String) {
+                assertEquals("ticket", id)
+                jobs.value = jobs.value.map { if (it.id == id) it.copy(paused = true, status = "Paused") else it }
+            }
+            override fun resume(id: String) {
+                assertEquals("ticket", id)
+                jobs.value = jobs.value.map { if (it.id == id) it.copy(paused = false, status = "Queued") else it }
+            }
             override fun cancel(id: String) = error("Unexpected cancel")
             override suspend fun enqueue(item: Listing, unmetered: Boolean) = error("Unexpected download")
         }
@@ -68,6 +74,16 @@ class ExploreFilterTest {
                 click("60.0 MB")
                 await("40.0 MB smaller · Needs 26.1 MB more space")
                 await("Free 66.1 MB to keep a 16 MB reserve.")
+                val ticket = Transfer("ticket", "Stars", "Paused", paused = true, retained = 15_000_000,
+                    total = 60_000_000, catalogUrl = "two")
+                jobs.value = listOf(active, ticket)
+                await("15.0 MB saved · 60.0 MB total")
+                click("Resume")
+                click("Pause")
+                await("Resume")
+                assertEquals(listOf(active, ticket), jobs.value)
+                jobs.value = listOf(active)
+                await("Download")
                 click("Close details")
             }
         } finally {

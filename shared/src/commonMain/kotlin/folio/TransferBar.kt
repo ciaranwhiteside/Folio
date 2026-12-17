@@ -216,104 +216,7 @@ fun DownloadCenter(
             }
         }
         items(visible, key = { "transfer-" + it.id }) { t ->
-            Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceVariant) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            t.label.substringBefore(" · "),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        t.progress?.let {
-                            Text(
-                                "${(it*100).toInt()}%",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.primary,
-                            )
-                        }
-                    }
-                    val detail = editionDetails(t.label)
-                    val subtitle =
-                        listOf(
-                                detail,
-                                if (t.unmetered && !t.canChangeNetwork) "Unmetered only" else "",
-                            )
-                            .filter { it.isNotBlank() }
-                            .joinToString(" · ")
-                    if (subtitle.isNotEmpty())
-                        Text(subtitle, style = MaterialTheme.typography.bodySmall)
-                    val fraction =
-                        t.progress
-                            ?: if (t.total > 0) (t.retained.toFloat() / t.total).coerceIn(0f, 1f)
-                            else null
-                    if (fraction != null) TransferProgress(fraction, Modifier.fillMaxWidth().height(8.dp))
-                    Text(
-                        t.status.removeSuffix(" · Unmetered only"),
-                        color = if (t.group == QueueFilter.Review) colors.error else colors.onSurface,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    if (t.progress == null && (t.retained > 0 || t.total > 0))
-                        Text(
-                            listOfNotNull(
-                                    if (t.retained > 0) "${t.retained.sizeLabel()} saved" else null,
-                                    if (t.total > 0) "${t.total.sizeLabel()} total" else null,
-                                )
-                                .joinToString(" · ")
-                        )
-                    if (t.speed > 0)
-                        Text(
-                            "${t.speed.sizeLabel()}/s" +
-                                (t.seconds?.let { " · ${remaining(it)} left" } ?: ""),
-                            color = colors.primary,
-                        )
-                    if (t.canChangeNetwork && t.paused) {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .toggleable(t.unmetered, role = Role.Switch) {
-                                    queue.setUnmetered(t.id, it)
-                                }
-                                .heightIn(min = 52.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text("Unmetered only", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    if (t.unmetered) "Wait for an unmetered connection"
-                                    else "May use mobile data when resumed",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
-                                )
-                            }
-                            Switch(t.unmetered, null)
-                        }
-                        if (t.networkSavePending)
-                            Text(
-                                "Unmetered only couldn’t be saved. Resume will try again before downloading. Check this setting if you restart Folio.",
-                                color = colors.error,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            )
-                    }
-                    FlowRow(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Button({ if (t.paused) queue.resume(t.id) else queue.pause(t.id) }) {
-                            Icon(
-                                if (t.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
-                                null,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                if (!t.paused) "Pause"
-                                else if (t.status == "Paused") "Resume" else "Retry"
-                            )
-                        }
-                        TextButton({ remove = t }) { Text("Cancel") }
-                    }
-                }
-            }
+            TransferCard(t, queue) { remove = t }
         }
         if (!filtering && local.isNotEmpty())
             item {
@@ -357,5 +260,108 @@ fun DownloadCenter(
             },
             dismissButton = { TextButton({ remove = null }) { Text("Keep transfer") } },
         )
+    }
+}
+
+@Composable
+internal fun TransferCard(t: Transfer, queue: Transfers, remove: (() -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceVariant) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    t.label.substringBefore(" · "),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                t.progress?.let {
+                    Text(
+                        "${(it*100).toInt()}%",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.primary,
+                    )
+                }
+            }
+            val detail = editionDetails(t.label)
+            val subtitle =
+                listOf(
+                        detail,
+                        if (t.unmetered && !t.canChangeNetwork) "Unmetered only" else "",
+                    )
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+            if (subtitle.isNotEmpty())
+                Text(subtitle, style = MaterialTheme.typography.bodySmall)
+            val fraction =
+                t.progress
+                    ?: if (t.total > 0) (t.retained.toFloat() / t.total).coerceIn(0f, 1f)
+                    else null
+            if (fraction != null) TransferProgress(fraction, Modifier.fillMaxWidth().height(8.dp))
+            Text(
+                t.status.removeSuffix(" · Unmetered only"),
+                color = if (t.group == QueueFilter.Review) colors.error else colors.onSurface,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            if (t.progress == null && (t.retained > 0 || t.total > 0))
+                Text(
+                    listOfNotNull(
+                            if (t.retained > 0) "${t.retained.sizeLabel()} saved" else null,
+                            if (t.total > 0) "${t.total.sizeLabel()} total" else null,
+                        )
+                        .joinToString(" · ")
+                )
+            if (t.speed > 0)
+                Text(
+                    "${t.speed.sizeLabel()}/s" +
+                        (t.seconds?.let { " · ${remaining(it)} left" } ?: ""),
+                    color = colors.primary,
+                )
+            if (t.canChangeNetwork && t.paused) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .toggleable(t.unmetered, role = Role.Switch) {
+                            queue.setUnmetered(t.id, it)
+                        }
+                        .heightIn(min = 52.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Unmetered only", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (t.unmetered) "Wait for an unmetered connection"
+                            else "May use mobile data when resumed",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    Switch(t.unmetered, null)
+                }
+                if (t.networkSavePending)
+                    Text(
+                        "Unmetered only couldn’t be saved. Resume will try again before downloading. Check this setting if you restart Folio.",
+                        color = colors.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+            }
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button({ if (t.paused) queue.resume(t.id) else queue.pause(t.id) }) {
+                    Icon(
+                        if (t.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                        null,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (!t.paused) "Pause"
+                        else if (t.status == "Paused") "Resume" else "Retry"
+                    )
+                }
+                if (remove != null) TextButton(remove) { Text("Cancel") }
+            }
+        }
     }
 }

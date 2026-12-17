@@ -37,7 +37,8 @@ private val palette
 
 private const val downloadReserve = 16_000_000L
 
-internal fun Listing.fits(free: Long) = bytes > 0 && free > downloadReserve && bytes < free - downloadReserve
+internal fun Listing.fits(free: Long, required: Long = bytes) =
+    bytes > 0 && free > downloadReserve && required in 0 until (free - downloadReserve)
 
 // Round the shortfall up so freeing the displayed amount also covers the strict reserve.
 internal fun Listing.spaceNeeded(free: Long): String? {
@@ -148,7 +149,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var fits by rememberSaveable { mutableStateOf(false) }
     val budget = if (fits) platform.transfers?.let { rememberDownloadSpace(it) } else null
     val checkingSpace = fits && budget == null && platform.transfers != null
-    val filters = EditionFilters(small, images, indexed, if (fits) budget?.available ?: 0L else null)
+    val filters = EditionFilters(small, images, indexed, if (fits) budget?.available ?: 0L else null,
+        budget?.extraByUrl.orEmpty())
     var selected by remember { mutableStateOf<List<Listing>?>(null) }
     var category by rememberSaveable { mutableStateOf("") }
     val source = if (offline) category else ""
@@ -206,6 +208,12 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             error = true
         }
         loading = false
+    }
+    val queue = platform.transfers
+    val queued = if (queue == null) emptySet() else {
+        val tasks by queue.tasks.collectAsState()
+        val urls by remember(queue) { derivedStateOf { tasks.mapNotNullTo(hashSetOf()) { it.catalogUrl } } }
+        urls
     }
     val library by platform.archives.collectAsState()
     val installed = remember(library) { EditionIndex(library) }
@@ -463,7 +471,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         fadeOutSpec = null,
                     )
                 ) {
-                    CatalogRow(group, index == 0 && browse && !offline, topic.term, installed) {
+                    CatalogRow(group, index == 0 && browse && !offline, topic.term, installed, group.any { it.url in queued }) {
                         selected = group
                     }
                 }
@@ -500,11 +508,12 @@ private fun CatalogRow(
     hero: Boolean,
     cover: String,
     installed: EditionIndex,
+    queued: Boolean,
     choose: () -> Unit,
 ) {
     val b = group.first()
     val c = palette
-    val badge =
+    val badge = if (queued) "In downloads" else
         group.firstNotNullOfOrNull { if (installed.update(it)) installed.status(it) else null }
             ?: if (group.any { installed.installed(it) }) "In library" else installed.status(b)
     val size =
@@ -717,6 +726,9 @@ private fun EditionPicker(
     var allowMetered by remember(b) { mutableStateOf(false) }
     val wifi = queue.supportsMeteredControl &&
         (requireUnmetered || (b.bytes > 100_000_000 && !allowMetered))
+    val tasks by queue.tasks.collectAsState()
+    val pending = remember(tasks) { tasks.filter { it.catalogUrl != null }.associateBy { it.catalogUrl } }
+    val transfer = pending[b.url]
     val have = installed.installed(b)
     val fits = b.fits(space)
     ModalBottomSheet(
@@ -824,7 +836,7 @@ private fun EditionPicker(
                                     else v.editionName() + " · " + v.amount(),
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                installed.status(v)?.let {
+                                (if (v.url in pending) "In downloads" else installed.status(v))?.let {
                                     Text(
                                         it,
                                         style = MaterialTheme.typography.labelLarge,
@@ -839,7 +851,7 @@ private fun EditionPicker(
                                     Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                                 if (!chosen) {
                                     val difference = v.compareSize(b)
-                                    val shortage = if (budget != null && !installed.installed(v)) v.spaceNeeded(space) else null
+                                    val shortage = if (budget != null && v.url !in pending && !installed.installed(v)) v.spaceNeeded(space) else null
                                     val comparison = listOfNotNull(difference, shortage?.let { "Needs $it more space" })
                                     if (comparison.isNotEmpty()) Text(
                                         comparison.joinToString(" · "),
@@ -853,58 +865,62 @@ private fun EditionPicker(
                         }
                     }
                 }
-                if (!have && installed.status(b) != null)
+                if (transfer != null) {
+                    TransferCard(transfer, queue)
+                } else {
+                    if (!have && installed.status(b) != null)
+                        Text(
+                            "Downloads a separate copy. Your existing edition, notes and bookmarks stay in place.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    if (!have && budget != null && budget.summary.isNotEmpty())
+                        Text(budget.summary, style = MaterialTheme.typography.bodySmall,
+                            color = palette.onSurfaceVariant)
+                    if (!have && b.bytes > 0 && space > 0)
+                        LinearProgressIndicator(
+                            { (b.bytes.toFloat() / space).coerceIn(0f, 1f) },
+                            Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp),
+                            color = if (fits) palette.primary else palette.error,
+                        )
                     Text(
-                        "Downloads a separate copy. Your existing edition, notes and bookmarks stay in place.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        when {
+                            have -> "This edition is already saved on this device."
+                            b.bytes <= 0 -> "Download size unavailable"
+                            budget == null -> "Checking storage…"
+                            !fits && budget.active > 0 -> "Not enough storage · ${space.sizeLabel()} available after active downloads"
+                            !fits -> "Not enough storage · " + space.sizeLabel() + " free"
+                            else -> "About " + (space - b.bytes).sizeLabel() + " free after download"
+                        },
+                        color = if (have || fits || budget == null) palette.onSurfaceVariant else palette.error,
                     )
-                if (!have && budget != null && budget.summary.isNotEmpty())
-                    Text(budget.summary, style = MaterialTheme.typography.bodySmall,
-                        color = palette.onSurfaceVariant)
-                if (!have && b.bytes > 0 && space > 0)
-                    LinearProgressIndicator(
-                        { (b.bytes.toFloat() / space).coerceIn(0f, 1f) },
-                        Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp),
-                        color = if (fits) palette.primary else palette.error,
-                    )
-                Text(
-                    when {
-                        have -> "This edition is already saved on this device."
-                        b.bytes <= 0 -> "Download size unavailable"
-                        budget == null -> "Checking storage…"
-                        !fits && budget.active > 0 -> "Not enough storage · ${space.sizeLabel()} available after active downloads"
-                        !fits -> "Not enough storage · " + space.sizeLabel() + " free"
-                        else -> "About " + (space - b.bytes).sizeLabel() + " free after download"
-                    },
-                    color = if (have || fits || budget == null) palette.onSurfaceVariant else palette.error,
-                )
-                if (!have && !fits && budget != null && !submitting) {
-                    b.spaceNeeded(space)?.let { needed ->
-                        Text("Free $needed to keep a 16 MB reserve.", style = MaterialTheme.typography.bodyMedium)
+                    if (!have && !fits && budget != null && !submitting) {
+                        b.spaceNeeded(space)?.let { needed ->
+                            Text("Free $needed to keep a 16 MB reserve.", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        val smaller = b.fittingAlternative(variants.filterNot { it.url in pending }, space, installed)
+                        if (smaller != null)
+                            OutlinedButton({
+                                requireUnmetered = wifi
+                                b = smaller
+                            }, Modifier.fillMaxWidth()) {
+                                Text("Select smaller edition · ${smaller.editionName()} · ${smaller.amount()}")
+                            }
                     }
-                    val smaller = b.fittingAlternative(variants, space, installed)
-                    if (smaller != null)
-                        OutlinedButton({
-                            requireUnmetered = wifi
-                            b = smaller
-                        }, Modifier.fillMaxWidth()) {
-                            Text("Select smaller edition · ${smaller.editionName()} · ${smaller.amount()}")
+                    if (!have && queue.supportsMeteredControl)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Unmetered network only", Modifier.weight(1f))
+                            Switch(
+                                wifi,
+                                {
+                                    requireUnmetered = it
+                                    allowMetered = !it
+                                },
+                                Modifier.semantics { contentDescription = "Unmetered network only" },
+                            )
                         }
                 }
-                if (!have && queue.supportsMeteredControl)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Unmetered network only", Modifier.weight(1f))
-                        Switch(
-                            wifi,
-                            {
-                                requireUnmetered = it
-                                allowMetered = !it
-                            },
-                            Modifier.semantics { contentDescription = "Unmetered network only" },
-                        )
-                    }
             }
-            Button(
+            if (transfer == null) Button(
                 {
                     if (!submitting) {
                         submitting = true

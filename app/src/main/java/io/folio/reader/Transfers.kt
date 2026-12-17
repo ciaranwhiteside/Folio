@@ -207,6 +207,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
                         networkSavePending = !t.wifi && t.id in pendingRestrictions,
                         retained = partial[t.id] ?: 0,
                         total = t.bytes,
+                        catalogUrl = t.source.takeIf { t.remote },
                     )
             }
     }
@@ -290,6 +291,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
                 seconds = eta,
                 unmetered = t.wifi,
                 total = t.bytes,
+                catalogUrl = t.source.takeIf { t.remote },
                 retained = partial[t.id] ?: 0,
             )
         refresh()

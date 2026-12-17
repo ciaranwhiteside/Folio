@@ -3,6 +3,21 @@ package folio
 import kotlin.test.*
 
 class CatalogTest {
+    @Test fun queuedEditionsOnlyNeedUnreservedBytes() {
+        val item = Listing("Atlas", "atlas.zim", 100_000_000, "")
+        val task = Transfer("ticket", "Atlas", "Downloading", retained = 60_000_000,
+            total = item.bytes, catalogUrl = item.url)
+        for (paused in listOf(false, true)) {
+            fun filters(free: Long): EditionFilters {
+                val budget = downloadSpace(free, listOf(task.copy(paused = paused)))
+                return EditionFilters(available = budget.available, extraByUrl = budget.extraByUrl)
+            }
+            assertTrue(filters(56_000_001).matches(item))
+            assertFalse(filters(56_000_000).matches(item))
+            assertFalse(filters(56_000_001).matches(item.copy(url = "other.zim")))
+        }
+    }
+
     @Test fun smallerDownloadRetainsKnownFeaturesAndSkipsInstalledCopies() {
         val full = Listing("Stars", "full.zim", 200_000_000, "", pictures = true, indexed = true)
         val mini = full.copy(url = "mini.zim", bytes = 20_000_000, pictures = false, indexed = false)

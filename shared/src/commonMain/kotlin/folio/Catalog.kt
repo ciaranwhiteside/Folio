@@ -131,6 +131,7 @@ internal data class EditionFilters(
     val images: Boolean = false,
     val indexed: Boolean = false,
     val available: Long? = null,
+    val extraByUrl: Map<String, Long> = emptyMap(),
 ) {
     val active get() = small || images || indexed || available != null
 
@@ -138,7 +139,7 @@ internal data class EditionFilters(
         (!images || item.pictures == true) &&
             (!small || item.bytes in 1..999_999_999) &&
             (!indexed || item.indexed == true && !item.isMapDownload) &&
-            (available == null || item.fits(available))
+            (available == null || item.fits(available, extraByUrl[item.url] ?: item.bytes))
 }
 
 internal fun editions(items: List<Listing>, small: Boolean, images: Boolean = false) =

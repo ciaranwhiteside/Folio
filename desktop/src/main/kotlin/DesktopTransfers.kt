@@ -62,6 +62,7 @@ internal class DesktopTransfers(
                 if (completed == null) "Paused" else "Downloaded · Ready to add",
                 paused = true,
                 total = size,
+                catalogUrl = url,
                 retained = (completed ?: stage(url).part).length(),
             ) to expected
         }
@@ -85,7 +86,7 @@ internal class DesktopTransfers(
 
     override suspend fun enqueue(item: Listing, unmetered: Boolean) {
         val id = item.url
-        val row = Transfer(id, item.title, "Queued", total = item.bytes)
+        val row = Transfer(id, item.title, "Queued", total = item.bytes, catalogUrl = item.url)
         withContext(Dispatchers.IO) {
             synchronized(this@DesktopTransfers) {
                 if (tasks.value.any { it.id == id }) return@synchronized

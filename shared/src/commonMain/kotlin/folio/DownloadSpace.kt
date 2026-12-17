@@ -8,6 +8,7 @@ internal data class DownloadSpace(
     val active: Long,
     val paused: Long,
     val unknown: Int,
+    val extraByUrl: Map<String, Long> = emptyMap(),
 ) {
     val available = (free - active).coerceAtLeast(0)
     val overBudget = active > 0 && available <= 16_000_000L
@@ -23,16 +24,19 @@ internal fun downloadSpace(free: Long, tasks: List<Transfer>): DownloadSpace {
     var active = 0L
     var paused = 0L
     var unknown = 0
+    val extraByUrl = mutableMapOf<String, Long>()
     for (task in tasks) {
         if (task.total <= 0) {
             unknown++
             continue
         }
         val remaining = task.total - task.retained.coerceIn(0L, task.total)
+        // Active bytes are already reserved. A paused job only needs its unsaved portion.
+        task.catalogUrl?.let { extraByUrl[it] = if (task.paused) remaining else 0L }
         if (task.paused) paused += remaining.coerceAtMost(Long.MAX_VALUE - paused)
         else active += remaining.coerceAtMost(Long.MAX_VALUE - active)
     }
-    return DownloadSpace(free.coerceAtLeast(0), active, paused, unknown)
+    return DownloadSpace(free.coerceAtLeast(0), active, paused, unknown, extraByUrl)
 }
 
 // Sample retained bytes alongside free space. Mixing a stale disk reading with fresh
