@@ -7,14 +7,39 @@ internal class ReadingPositions(
     private val prefs: SharedPreferences,
     private val positions: SharedPreferences,
 ) {
-    val enabled
-        get() = prefs.getString("track", null) != "false"
+    // Keep revocation in memory. No callback can survive a process restart.
+    companion object {
+        private val generations = java.util.WeakHashMap<SharedPreferences, Any>()
 
-    fun restore(key: String) = if (enabled) positions.getInt(key, 0) else 0
+        fun setTracking(prefs: SharedPreferences, value: String) = synchronized(generations) {
+            if (prefs.getString("track", null) != value) generations.remove(prefs)
+            prefs.edit { putString("track", value) }
+        }
+    }
 
-    // Check at the point of use, including delayed WebView checkpoints.
-    fun save(key: String, y: Int, range: Int = 0) {
-        if (enabled)
+    private val session = synchronized(generations) {
+        if (prefs.getString("track", null) == "false") null
+        else generations.getOrPut(prefs) { Any() }
+    }
+
+    private fun active() = session != null && generations[prefs] === session &&
+        prefs.getString("track", null) != "false"
+
+    fun restore(key: String) = synchronized(generations) {
+        if (active()) positions.getInt(key, 0) else 0
+    }
+
+    fun guideSaver(key: String): ((String) -> Unit)? {
+        if (session == null) return null
+        return { value ->
+            synchronized(generations) {
+                if (active()) prefs.edit { putString(key, value) }
+            }
+        }
+    }
+
+    fun save(key: String, y: Int, range: Int = 0) = synchronized(generations) {
+        if (active())
             positions.edit {
                 putInt(key, y)
                 if (range > 0)
@@ -22,7 +47,8 @@ internal class ReadingPositions(
             }
     }
 
-    fun clear() {
+    fun clear() = synchronized(generations) {
+        generations.remove(prefs)
         positions.edit { clear() }
         prefs.edit { prefs.all.keys.filter { it.startsWith("offset-") }.forEach { remove(it) } }
     }

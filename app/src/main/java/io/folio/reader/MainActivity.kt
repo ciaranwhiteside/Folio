@@ -154,8 +154,12 @@ class Library(private val app: Application, private val directory: String = "arc
 
     @Synchronized
     override fun write(key: String, value: String) {
-        prefs.edit { putString(key, value) }
+        if (key == "track") ReadingPositions.setTracking(prefs, value)
+        else prefs.edit { putString(key, value) }
     }
+
+    override fun positionSaver(key: String) =
+        ReadingPositions(prefs, app.getSharedPreferences("positions", 0)).guideSaver(key)
 
     override fun clearReadingPositions() {
         ReadingPositions(prefs, app.getSharedPreferences("positions", 0)).clear()

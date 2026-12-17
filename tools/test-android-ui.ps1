@@ -22,7 +22,7 @@ foreach ($apk in 'debug/app-debug.apk','androidTest/debug/app-debug-androidTest.
     $installed = Invoke-TestAdb install "app/build/outputs/apk/$apk"
     if ($installed -notcontains 'Success') { throw "Install failed for $apk ($installed)" }
 }
-foreach ($test in 'StoragePlanningTest#recoverCombinedFilters','DocumentReaderTest#formattedEpubMatch','DocumentReaderTest#pdfPaging','OfflinePlayerTest#pausedSpeedAndSeek','OfflinePlayerTest#playbackRecovery#save','OfflinePlayerTest#playbackRecovery#restore','NotebookFlowTest#exportSelectedCitations') {
+foreach ($test in 'StoragePlanningTest#recoverCombinedFilters','DocumentReaderTest#formattedEpubMatch','DocumentReaderTest#pdfPaging','PositionPrivacyTest#privateReadingAndClear','OfflinePlayerTest#pausedSpeedAndSeek','OfflinePlayerTest#playbackRecovery#save','OfflinePlayerTest#playbackRecovery#restore','NotebookFlowTest#exportSelectedCitations') {
     $class, $method, $phase = $test.Split('#')
     $scale = switch ($class) {
         'StoragePlanningTest' { '2.0' }

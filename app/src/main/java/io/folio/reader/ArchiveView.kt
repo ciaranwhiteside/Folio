@@ -175,7 +175,7 @@ internal fun ArchiveView(
     }
     val context = androidx.compose.ui.platform.LocalContext.current
     val positions =
-        remember(context) {
+        remember(context, page.book, originalPath) {
             ReadingPositions(
                 context.getSharedPreferences("folio", 0),
                 context.getSharedPreferences("positions", 0),
