@@ -22,6 +22,18 @@ class DocumentReaderTest {
             "Missing $label"
         }
 
+    private fun pdfPosition(number: Int): androidx.test.uiautomator.UiObject2 {
+        val label = "Page $number of 3"
+        // The compact control displays a fraction and announces the full page label.
+        val deadline = android.os.SystemClock.elapsedRealtime() + 10000
+        do {
+            device.findObject(By.text(label))?.let { return it }
+            device.findObject(By.desc("$label. Go to page"))?.let { return it }
+            android.os.SystemClock.sleep(100)
+        } while (android.os.SystemClock.elapsedRealtime() < deadline)
+        error("Missing $label")
+    }
+
     private fun press(label: String) =
         requireNotNull(device.wait(Until.findObject(By.desc(label)), 5000)) { "Missing $label" }
             .click()
@@ -918,19 +930,19 @@ class DocumentReaderTest {
             .commit()
         try {
             open(Page(id, "", "Field notes"))
-            see("Page 1 of 3")
+            pdfPosition(1)
             press("Next page")
-            see("Page 2 of 3")
+            pdfPosition(2)
             shot("pdf14")
             press("Zoom in")
             see("150%")
-            see("Page 2 of 3").click()
+            pdfPosition(2).click()
             requireNotNull(device.wait(Until.findObject(By.desc("Preview page 2")), 5000))
             shot("pages14")
             requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000))
                 .text = "3"
             device.findObject(By.text("Go")).click()
-            see("Page 3 of 3")
+            pdfPosition(3)
             if (android.os.Build.VERSION.SDK_INT >= 35) {
                 press("Search document")
                 requireNotNull(
@@ -940,7 +952,12 @@ class DocumentReaderTest {
                 val match = see("The highlands")
                 shot("pdfSearch20")
                 match.click()
-                see("Page 2 of 3")
+                pdfPosition(2)
+                see("1 of 2").click()
+                see("Matches on page 2")
+                see("Match 2").click()
+                see("2 of 2")
+                press("Previous match on page")
                 see("1 of 2")
                 press("Next match on page")
                 see("2 of 2")
@@ -971,9 +988,9 @@ class DocumentReaderTest {
                 shot("pdfEmpty37")
                 see("Show original page").click()
                 see("Text view")
-                see("Page 3 of 3")
+                pdfPosition(3)
                 libraryMatch(id, "highlands")
-                see("Page 2 of 3")
+                pdfPosition(2)
                 see("1 of 2")
                 shot("libraryPdf43")
             }
