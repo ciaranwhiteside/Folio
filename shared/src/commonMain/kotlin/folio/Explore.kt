@@ -631,11 +631,13 @@ private fun CatalogRow(
                 .clickable(onClickLabel = "View editions", onClick = choose)
         ) {
             Landscape(cover, Modifier.matchParentSize(), true)
+            val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.4f
             Column(
                 Modifier.fillMaxWidth()
                     .background(
                         Brush.horizontalGradient(
-                            listOf(Color(0x99061c1b), Color(0x560a2020), Color.Transparent)
+                            if (largeText) listOf(Color(0xd9061c1b), Color(0x99061c1b))
+                            else listOf(Color(0x99061c1b), Color(0x560a2020), Color.Transparent)
                         )
                     )
                     .padding(20.dp)
@@ -647,7 +649,7 @@ private fun CatalogRow(
                 )
                 Text(
                     b.subject(),
-                    Modifier.padding(top = 7.dp).fillMaxWidth(.63f),
+                    Modifier.padding(top = 7.dp).fillMaxWidth(if (largeText) 1f else .63f),
                     style =
                         if (b.subject().length > 14) MaterialTheme.typography.headlineSmall
                         else MaterialTheme.typography.headlineMedium,

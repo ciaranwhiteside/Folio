@@ -20,8 +20,13 @@ class StoragePlanningTest {
         }
 
     @Test
-    fun smallerEditionAndFinalSpaceCheck() {
-        val small = Listing("Polar Atlas", "https://example.invalid/polar_mini.zim",
+    fun smallerEditionAndFinalSpaceCheck() = explore(false)
+
+    @Test
+    fun recoverCombinedFilters() = explore(true)
+
+    private fun explore(filters: Boolean) {
+        val small = Listing(if (filters) "Polar Atlas and Field Guide" else "Polar Atlas", "https://example.invalid/polar_mini.zim",
             40000000, "An illustrated field guide", "mini", "eng")
         val large = small.copy(url = "https://example.invalid/polar_maxi.zim",
             bytes = 200000000, flavour = "maxi")
@@ -58,12 +63,43 @@ class StoragePlanningTest {
                                 androidx.compose.ui.res.painterResource(
                                     if (wide) R.drawable.topic_wikipedia_wide else R.drawable.topic_wikipedia
                                 ), null, modifier,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                alignment = androidx.compose.ui.Alignment.CenterEnd,
                             )
                         }
                     ) {
                         Folio(platform, initial = Destination(tab = 1))
                     }
                 }
+            }
+            if (filters) {
+                fun reveal(label: String, down: Boolean = true): UiObject2 {
+                    val x = device.displayWidth / 2
+                    val top = device.displayHeight * 2 / 5
+                    val bottom = device.displayHeight * 3 / 4
+                    repeat(6) {
+                        device.waitForIdle()
+                        val node = device.findObject(By.text(label))
+                        if (node != null && node.visibleBounds.height() >= 40 && node.visibleCenter.y < device.displayHeight * 9 / 10) return node
+                        if (down) device.swipe(x, bottom, x, top, 24)
+                        else device.swipe(x, top, x, bottom, 24)
+                    }
+                    return text(label)
+                }
+                text("With images").click()
+                reveal("Full-text index").click()
+                val choice = reveal("Images optional + Index optional · 2")
+                device.takeScreenshot(context.cacheDir.resolve("choice.png"))
+                choice.click()
+                device.waitForIdle()
+                device.takeScreenshot(context.cacheDir.resolve("chosen.png"))
+                reveal("2 editions loaded", down = false)
+                val card = reveal("Polar Atlas and Field Guide")
+                device.takeScreenshot(context.cacheDir.resolve("card.png"))
+                card.click()
+                text("Choose an edition")
+                Assert.assertTrue(added.isEmpty())
+                return
             }
             text("Polar Atlas").click()
             text("Choose an edition")
