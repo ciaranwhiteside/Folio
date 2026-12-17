@@ -68,7 +68,7 @@ adb -s $Serial shell am instrument -w -e indexSpace yes -e class io.folio.reader
 
 ## Preview upgrade
 
-On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.43 to 0.44 upgrade, saved notes, filters and export chooser. The script verifies both APK hashes first. The staged universal 0.34 and 0.35 previews passed this upgrade on 17 December 2026 on API 36 x86_64 with no pre-existing Folio installation. The note remained accessible after upgrading and reopening the article. Export was checked through the reference review screen and its Choose file action. No file was written.
+On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Serial $Serial` to check the universal 0.45 to 0.46 upgrade, saved notes, Explore defaults, category selection and export chooser. The script verifies both APK hashes first. The staged universal 0.34 and 0.35 previews passed this upgrade on 17 December 2026 on API 36 x86_64 with no pre-existing Folio installation. The note remained accessible after upgrading and reopening the article. Export was checked through the reference review screen and its Choose file action. No file was written.
 
 ## Large notebook restart
 
@@ -82,7 +82,7 @@ Use a fresh disposable emulator with the debug app and instrumentation APKs. Run
 
 ## Paused transfer upgrade
 
-Use a fresh offline English API 36 x86_64 emulator named FolioQA followed by digits. Set $Serial to its adb serial. Use the staged 0.43 and 0.44 previews with SHA256SUMS.txt. Both APKs must share the probe signer.
+Use a fresh offline English API 36 x86_64 emulator named FolioQA followed by digits. Set $Serial to its adb serial. Use the staged 0.45 and 0.46 previews with SHA256SUMS.txt. Both APKs must share the probe signer.
 
 ```powershell
 .\gradlew.bat -PpreviewProbe=true -PqaAbi=x86_64 :app:assembleDebugAndroidTest

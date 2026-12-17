@@ -2,8 +2,8 @@
 param(
     [Parameter(Mandatory)][string]$Serial,
     [Parameter(Mandatory)][ValidateSet('seed','verify')][string]$Phase,
-    [ValidateRange(1,2100000000)][int]$FromCode = 44,
-    [ValidateRange(1,2100000000)][int]$ToCode = 45
+    [ValidateRange(1,2100000000)][int]$FromCode = 45,
+    [ValidateRange(1,2100000000)][int]$ToCode = 46
 )
 $ErrorActionPreference = 'Stop'
 if ($Serial -notmatch '^emulator-\d+$' -or
@@ -66,4 +66,26 @@ if ($Phase -eq 'verify') {
     Find-FolioControl 'Meteor showers' -Tap
     Find-FolioControl 'Article note' -Tap
     Find-FolioControl 'Stars at dawn #upgrade'
+}
+if ($FromCode -ge 45) {
+    adb -s $Serial shell am start -S -W -n io.folio.reader/.MainActivity | Out-Null
+    Find-FolioControl 'Explore' -Tap
+    if ($Phase -eq 'seed') {
+        Find-FolioControl 'With images' -Tap
+        Find-FolioControl 'Set as default' -Tap
+    }
+    Find-FolioControl 'Forget defaults'
+    Find-FolioControl 'With images' -Checked
+    if ($Phase -eq 'verify') {
+        Find-FolioControl 'Browse topics' -Tap
+        Find-FolioControl 'Category or source' -Tap
+        Enter-FolioText 'literature'
+        Find-FolioControl 'Books & literature' -Tap
+        Find-FolioControl 'Search Books & literature'
+        Find-FolioControl 'Browse topics' -Tap
+        Find-FolioControl 'All categories' -Tap
+        Find-FolioControl 'All sources'
+        Find-FolioControl 'Forget defaults'
+        Find-FolioControl 'With images' -Checked
+    }
 }

@@ -1,4 +1,4 @@
-function Find-FolioControl([string]$Label, [switch]$Tap, [string]$Package = 'io.folio.reader') {
+function Find-FolioControl([string]$Label, [switch]$Tap, [string]$Package = 'io.folio.reader', [switch]$Checked) {
     for ($attempt = 0; $attempt -lt 5; $attempt++) {
         Start-Sleep -Milliseconds 350
         $dump = adb -s $Serial shell uiautomator dump /data/local/tmp/folio-upgrade.xml
@@ -7,6 +7,7 @@ function Find-FolioControl([string]$Label, [switch]$Tap, [string]$Package = 'io.
         foreach ($node in $xml.SelectNodes('//node[@package]')) {
             if ($node.package -ne $Package) { continue }
             if ($node.text -ne $Label -and $node.'content-desc' -ne $Label) { continue }
+            if ($Checked -and !$node.SelectSingleNode("ancestor-or-self::node[@checked='true']")) { continue }
             if ($Tap) {
                 if ($node.bounds -notmatch '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$') { throw 'Invalid bounds' }
                 $x = [int](([int]$Matches[1] + [int]$Matches[3]) / 2)
