@@ -1,6 +1,6 @@
 # Folio for Android · privacy draft
 
-This draft covers version 0.30, including the offline catalog. The publisher must supply a public contact, effective date and hosting location before release.
+This draft covers version 0.31, including the offline catalog. The publisher must supply a public contact, effective date and hosting location before release.
 
 ## Removing a collection
 
@@ -39,6 +39,8 @@ When reading history is enabled, Folio saves a bounded list of tab and page refe
 On macOS and Linux, Read aloud sends short passages to the local system voice via standard input. Folio stores one temporary WAV file per phrase in its reader cache and deletes it after decoding. If Folio stops unexpectedly, a later startup attempts to remove abandoned files.
 
 Windows Read aloud passes short passages over a local pipe to a fixed Windows PowerShell program using System.Speech. Folio plays the generated audio from memory. The installed speech engine receives the text.
+
+On Android and desktop, passage comparisons stay in memory. Saving selected passages stores article bookmarks, collection titles and quoted excerpts in your notebook. Copy with sources sends selected text and titles to the system clipboard. Clipboard managers or clipboard sync may retain it.
 
 The desktop reader copies extracted text to the system clipboard or writes it to a file only on request. Clipboard managers and devices with clipboard sync may retain copied text.
 

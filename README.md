@@ -4,6 +4,8 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
+**[0.31 preview](FOLIO_031.md)** Compare offline passages, save quotations with their sources and keep the download queue moving while a server is busy.
+
 **[0.30 preview](FOLIO_030.md)** Open older ZIM collections, find nearby words in a passage and create a portable reading guide from Saved.
 
 **[0.29 preview](FOLIO_029.md)** Find saved quotes in their original pages, export excerpts and manage downloads directly from Explore.
