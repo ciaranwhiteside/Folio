@@ -1,5 +1,5 @@
 # Compare the locally packaged preview to the app image before starting its test mode.
-param([string]$Version = '0.36.2')
+param([string]$Version = '0.36.3')
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT' -or $Version -notmatch '^\d+\.\d+(\.\d+)?$') { throw 'Expected a Windows preview version' }
 $root = Split-Path $PSScriptRoot -Parent

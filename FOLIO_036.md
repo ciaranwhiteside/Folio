@@ -1,5 +1,13 @@
 # Folio 0.36 preview
 
+## Windows x64 package update 0.36.3
+
+The desktop article reader saves the first visible line’s character offset after scrolling settles. Reopening a paragraph at another width or type size keeps that character visible. Images and tables retain pixel offsets. The update also covers EPUB chapter fallbacks, incomplete search results and restoration by chapter path.
+
+The build at `f154314` passed 185 desktop tests with the optional library restore benchmark skipped. A real Wikipedia archive exercised migration from a pixel offset and reopening at a different scale. A separate layout test covered rapid resizing, closing before the next frame and overriding a queued scroll. All 320 files in the extracted ZIP matched the build image and the packaged runtime checks passed. The launcher remains 1.0.36. Signing, native redistribution review and clean-machine checks remain open.
+
+Folio-Windows-0.36.3-x64.zip is 185,918,282 bytes. SHA-256 is `96A300D295ADD9B4895240D0AF1493C5D34DADEEB85AA4712DA03FED6F1BA095`. Run `./tools/verify-windows-preview.ps1 -Version 0.36.3` with the corresponding build image.
+
 ## Windows x64 package update 0.36.2
 
 The ZIP is 185,894,217 bytes, down from 203,449,930 bytes in 0.36.1. The Windows x64 build removes SQLite and Zstandard native binaries intended for other architectures and systems. Gradle compares the contents of each retained entry with its upstream JAR. The launcher version remains 1.0.36.
@@ -8,7 +16,7 @@ The Notices folder includes WindowsLibraries.csv for the original and filtered h
 
 All 320 packaged files matched the build image. The extracted application passed runtime checks including SQLite FTS5, Zstandard, XZ, WebM, PDF rendering and search, narration and the interactive engine. Native dependency redistribution review remains open.
 
-SHA-256 for Folio-Windows-0.36.2-x64.zip is `15E06EE998ECE476E7B2B977EE74B10CE55EB006C86A2A38A3BDE9D858FCB1C6`. Run `./tools/verify-windows-preview.ps1` with the corresponding build image.
+SHA-256 for Folio-Windows-0.36.2-x64.zip is `15E06EE998ECE476E7B2B977EE74B10CE55EB006C86A2A38A3BDE9D858FCB1C6`. Run `./tools/verify-windows-preview.ps1 -Version 0.36.2` with the corresponding build image.
 
 ## Windows notice update 0.36.1
 
