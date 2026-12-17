@@ -72,6 +72,9 @@ tasks.register("validateEpub") {
 }
 
 tasks.test {
+    val restoreBench = providers.environmentVariable("FOLIO_RESTORE_BENCH").orElse("0")
+    inputs.property("restoreBenchmark", restoreBench)
+    outputs.upToDateWhen { restoreBench.get() != "1" }
     systemProperty("user.home", temporaryDir.resolve("home").absolutePath)
     val fixtures = listOf("climate.zim","nopic15.zim","top.zim","catalog15.xml","gutenberg17.zim","map18.zim",
         "legacy-small.zim", "legacy-wikibooks_be_all_nopic_2017-02.zim",

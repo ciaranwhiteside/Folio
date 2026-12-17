@@ -16,7 +16,8 @@ internal suspend fun restoreLibraryFiles(
 ): List<String> {
     val missing = mutableListOf<String>()
     val pending = mutableListOf<Pair<String, Book>>()
-    var batch = 32
+    var batch = 1
+    var lastPublished = System.nanoTime()
     suspend fun publish() {
         currentCoroutineContext().ensureActive()
         if (pending.isEmpty()) return
@@ -27,7 +28,8 @@ internal suspend fun restoreLibraryFiles(
             (existing + found).distinctBy { it.id }
         }
         pending.clear()
-        batch = (batch * 2).coerceAtMost(2048)
+        lastPublished = System.nanoTime()
+        batch = (batch * 2).coerceIn(32, 2048)
     }
     for (id in ids) {
         currentCoroutineContext().ensureActive()
@@ -43,8 +45,10 @@ internal suspend fun restoreLibraryFiles(
             missing.add(id)
         } else {
             pending.add(source to book.copy(editionFile = edition(id)))
-            if (pending.size == batch) publish()
         }
+        // A slow document or disconnected drive must not hide earlier verified rows.
+        if (pending.size >= batch || (pending.isNotEmpty() &&
+                System.nanoTime() - lastPublished >= 150_000_000L)) publish()
     }
     publish()
     val visible = archives.value.mapTo(hashSetOf()) { it.id }

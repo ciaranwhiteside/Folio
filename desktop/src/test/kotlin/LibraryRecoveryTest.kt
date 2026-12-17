@@ -38,6 +38,17 @@ class LibraryRecoveryTest {
         assertEquals(listOf(fresh), books.value)
     }
 
+    @Test fun firstAvailableBookIsVisibleBeforeNextFileOpens() = runBlocking {
+        val books = MutableStateFlow(emptyList<Book>())
+        val missing = restoreLibraryFiles(listOf("offline", "ready", "large"), { it }, { "" }, books) { _, id ->
+            if (id == "offline") throw java.io.IOException()
+            if (id == "large") assertEquals("ready", books.value.single().id)
+            Book(id, id, "")
+        }
+        assertEquals(listOf("offline"), missing)
+        assertEquals(listOf("ready", "large"), books.value.map { it.id })
+    }
+
     @Test fun largeRestorePublishesBeforeLastFileAndRetriesOnlyMissingRows() = runBlocking {
         val books = MutableStateFlow(emptyList<Book>())
         val ids = (1..20000).map { it.toString() }
