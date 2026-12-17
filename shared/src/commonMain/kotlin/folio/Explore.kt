@@ -491,7 +491,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 val active = CatalogDefaults(order, small, images, indexed, fits)
                 if (!expandedFilters) {
                     val summary = listOfNotNull(
-                        catalogLanguages[lang] ?: lang, ui.catalog(order.label),
+                        ui.catalog(catalogLanguages[lang] ?: lang), ui.catalog(order.label),
                         ui.catalog("Under 1 GB").takeIf { small }, ui.catalog("With images").takeIf { images },
                         ui.catalog("Fits storage").takeIf { fits }, ui.catalog("Full-text index").takeIf { indexed },
                     ).joinToString(" · ")
@@ -697,8 +697,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         }
     }
     if (languages)
-        LanguagePicker(lang, { languages = false }) {
-            if (lang != it) category = ""
+        LanguagePicker(lang, copy?.items.orEmpty(), { languages = false }) {
             lang = it
             platform.write("catalog-language", it)
             languages = false
@@ -952,39 +951,45 @@ private fun CompactTopics(index: Int, searching: Boolean = false, choose: (Int) 
 }
 
 @Composable
-private fun LanguagePicker(lang: String, close: () -> Unit, pick: (String) -> Unit) {
+private fun LanguagePicker(lang: String, saved: List<Listing>, close: () -> Unit, pick: (String) -> Unit) {
+    val ui = LocalCatalogLanguage.current
+    val counts = catalogWork(saved.size, saved) { check -> saved.languageCounts(check) }
     var term by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         close,
-        title = { Text("Collection language") },
+        title = { Text(ui.catalog("Collection language")) },
         text = {
             Column {
-                SearchBox(term, { term = it }, Modifier.fillMaxWidth(), hint = "Find language")
+                SearchBox(term, { term = it }, Modifier.fillMaxWidth(), hint = ui.catalog("Find language"))
+                if (saved.isNotEmpty()) Text(ui.catalog("Editions in saved catalog"), style = MaterialTheme.typography.labelSmall)
+                val available = remember(term, counts, lang, ui) {
+                    matchingLanguages(term, counts.orEmpty().keys + lang, ui)
+                }
                 val list = rememberLazyListState()
                 LaunchedEffect(term) { list.scrollToItem(0) }
                 LazyColumn(state = list, modifier = Modifier.selectableGroup()) {
-                    val available = matchingLanguages(term)
                     if (available.isEmpty())
-                        item { Text("No matching language", Modifier.padding(16.dp)) }
-                    items(available.entries.toList()) { entry ->
+                        item { Text(ui.catalog("No matching language"), Modifier.padding(16.dp)) }
+                    items(available.entries.toList(), key = { it.key }) { entry ->
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(
-                                entry.key == lang
+                                entry.key == lang, role = Role.RadioButton
                             ) {
                                 pick(entry.key)
                             },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(entry.value)
-                                val alias = languageAliases[entry.key]
-                                if (alias != null)
+                                Text(ui.catalog(entry.value))
+                                if (entry.key.isNotEmpty())
                                     Text(
-                                        alias,
+                                        listOfNotNull(languageAliases[entry.key], entry.key).joinToString(" · "),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = palette.onSurfaceVariant,
                                     )
                             }
+                            if (saved.isNotEmpty() && counts != null)
+                                Text((counts[entry.key] ?: 0).toString(), Modifier.padding(horizontal = 8.dp))
                             if (entry.key == lang)
                                 Icon(Icons.Outlined.Check, null, tint = palette.primary)
                         }
@@ -992,7 +997,7 @@ private fun LanguagePicker(lang: String, close: () -> Unit, pick: (String) -> Un
                 }
             }
         },
-        confirmButton = { TextButton(close) { Text("Close") } },
+        confirmButton = { TextButton(close) { Text(ui.catalog("Close")) } },
     )
 }
 

@@ -59,61 +59,134 @@ internal fun List<List<Listing>>.ordered(order: CatalogOrder) =
             .sortedBy { it.first }.map { it.second }
     }
 
-internal val languageAliases =
-    mapOf(
-        "ara" to "Arabic",
-        "ben" to "Bengali",
-        "zho" to "Chinese",
-        "nld" to "Dutch",
-        "fra" to "French",
-        "deu" to "German",
-        "hin" to "Hindi",
-        "ind" to "Indonesian",
-        "ita" to "Italian",
-        "jpn" to "Japanese",
-        "kor" to "Korean",
-        "pol" to "Polish",
-        "por" to "Portuguese",
-        "rus" to "Russian",
-        "spa" to "Spanish",
-        "swa" to "Swahili",
-        "tur" to "Turkish",
-        "ukr" to "Ukrainian",
-        "vie" to "Vietnamese",
-    )
+private data class Language(val code: String, val short: String, val native: String, val english: String)
 
-internal fun matchingLanguages(query: String) =
-    catalogLanguages.filter { (code, name) ->
-        val term = query.trim()
-        code.contains(term, true) ||
-            name.contains(term, true) ||
-            languageAliases[code]?.contains(term, true) == true
+private val languages = listOf(
+    Language("eng", "en", "English", "English"),
+    Language("ara", "ar", "العربية", "Arabic"),
+    Language("ben", "bn", "বাংলা", "Bengali"),
+    Language("zho", "zh", "中文", "Chinese"),
+    Language("nld", "nl", "Nederlands", "Dutch"),
+    Language("fra", "fr", "Français", "French"),
+    Language("deu", "de", "Deutsch", "German"),
+    Language("hin", "hi", "हिन्दी", "Hindi"),
+    Language("ind", "id", "Bahasa Indonesia", "Indonesian"),
+    Language("ita", "it", "Italiano", "Italian"),
+    Language("jpn", "ja", "日本語", "Japanese"),
+    Language("kor", "ko", "한국어", "Korean"),
+    Language("pol", "pl", "Polski", "Polish"),
+    Language("por", "pt", "Português", "Portuguese"),
+    Language("rus", "ru", "Русский", "Russian"),
+    Language("spa", "es", "Español", "Spanish"),
+    Language("swa", "sw", "Kiswahili", "Swahili"),
+    Language("tur", "tr", "Türkçe", "Turkish"),
+    Language("ukr", "uk", "Українська", "Ukrainian"),
+    Language("vie", "vi", "Tiếng Việt", "Vietnamese"),
+    Language("ron", "ro", "Română", "Romanian"),
+    Language("fas", "fa", "فارسی", "Persian"),
+    Language("heb", "he", "עברית", "Hebrew"),
+    Language("ell", "el", "Ελληνικά", "Greek"),
+    Language("fin", "fi", "Suomi", "Finnish"),
+    Language("ces", "cs", "Čeština", "Czech"),
+    Language("swe", "sv", "Svenska", "Swedish"),
+    Language("slv", "sl", "Slovenščina", "Slovenian"),
+    Language("cat", "ca", "Català", "Catalan"),
+    Language("dan", "da", "Dansk", "Danish"),
+    Language("bel", "be", "Беларуская", "Belarusian"),
+    Language("eus", "eu", "Euskara", "Basque"),
+    Language("bul", "bg", "Български", "Bulgarian"),
+    Language("tam", "ta", "தமிழ்", "Tamil"),
+    Language("hun", "hu", "Magyar", "Hungarian"),
+    Language("lat", "la", "Latina", "Latin"),
+    Language("aze", "az", "Azərbaycanca", "Azerbaijani"),
+    Language("est", "et", "Eesti", "Estonian"),
+    Language("cym", "cy", "Cymraeg", "Welsh"),
+    Language("glg", "gl", "Galego", "Galician"),
+    Language("srp", "sr", "Српски", "Serbian"),
+    Language("tha", "th", "ไทย", "Thai"),
+    Language("hye", "hy", "Հայերեն", "Armenian"),
+    Language("hrv", "hr", "Hrvatski", "Croatian"),
+    Language("nob", "nb", "Norsk bokmål", "Norwegian Bokmål"),
+    Language("slk", "sk", "Slovenčina", "Slovak"),
+    Language("epo", "eo", "Esperanto", "Esperanto"),
+    Language("mar", "mr", "मराठी", "Marathi"),
+    Language("urd", "ur", "اردو", "Urdu"),
+    Language("lit", "lt", "Lietuvių", "Lithuanian"),
+    Language("tel", "te", "తెలుగు", "Telugu"),
+    Language("mkd", "mk", "Македонски", "Macedonian"),
+    Language("kat", "ka", "ქართული", "Georgian"),
+    Language("mal", "ml", "മലയാളം", "Malayalam"),
+    Language("uzb", "uz", "Oʻzbekcha", "Uzbek"),
+    Language("isl", "is", "Íslenska", "Icelandic"),
+    Language("gle", "ga", "Gaeilge", "Irish"),
+    Language("gla", "gd", "Gàidhlig", "Scottish Gaelic"),
+    Language("nor", "no", "Norsk", "Norwegian"),
+    Language("nno", "nn", "Nynorsk", "Norwegian Nynorsk"),
+    Language("lav", "lv", "Latviešu", "Latvian"),
+    Language("afr", "af", "Afrikaans", "Afrikaans"),
+    Language("nep", "ne", "नेपाली", "Nepali"),
+    Language("pan", "pa", "ਪੰਜਾਬੀ", "Punjabi"),
+    Language("guj", "gu", "ગુજરાતી", "Gujarati"),
+    Language("kan", "kn", "ಕನ್ನಡ", "Kannada"),
+    Language("msa", "ms", "Bahasa Melayu", "Malay"),
+    Language("tgl", "tl", "Tagalog", "Tagalog"),
+    Language("sqi", "sq", "Shqip", "Albanian"),
+    Language("bos", "bs", "Bosanski", "Bosnian"),
+    Language("kur", "ku", "Kurdî", "Kurdish"),
+    Language("amh", "am", "አማርኛ", "Amharic"),
+    Language("mya", "my", "မြန်မာ", "Burmese"),
+    Language("khm", "km", "ខ្មែរ", "Khmer"),
+    Language("sin", "si", "සිංහල", "Sinhala"),
+    Language("mon", "mn", "Монгол", "Mongolian"),
+    Language("kaz", "kk", "Қазақша", "Kazakh"),
+    Language("yor", "yo", "Yorùbá", "Yoruba"),
+    Language("zul", "zu", "isiZulu", "Zulu"),
+)
+
+internal val catalogLanguages = linkedMapOf("" to "All languages").apply {
+    languages.forEach { put(it.code, it.native) }
+}
+internal val languageAliases = languages.filter { it.native != it.english }.associate { it.code to it.english }
+private val shortCodes = languages.associate { it.short to it.code }
+
+private fun String.languageKey() = lowercase().map { c ->
+    when (c) {
+        in "áàâäăãå" -> 'a'
+        in "čç" -> 'c'
+        in "éèêëếệ" -> 'e'
+        in "íìîï" -> 'i'
+        'ñ' -> 'n'
+        in "óòôöõ" -> 'o'
+        in "šș" -> 's'
+        'ț' -> 't'
+        in "úùûü" -> 'u'
+        'ž' -> 'z'
+        else -> c
     }
+}.joinToString("")
 
-internal val catalogLanguages =
-    linkedMapOf(
-        "" to "All languages",
-        "eng" to "English",
-        "ara" to "العربية",
-        "ben" to "বাংলা",
-        "zho" to "中文",
-        "nld" to "Nederlands",
-        "fra" to "Français",
-        "deu" to "Deutsch",
-        "hin" to "हिन्दी",
-        "ind" to "Bahasa Indonesia",
-        "ita" to "Italiano",
-        "jpn" to "日本語",
-        "kor" to "한국어",
-        "pol" to "Polski",
-        "por" to "Português",
-        "rus" to "Русский",
-        "spa" to "Español",
-        "swa" to "Kiswahili",
-        "tur" to "Türkçe",
-        "ukr" to "Українська",
-        "vie" to "Tiếng Việt",
-    )
+internal fun matchingLanguages(query: String, extra: Set<String> = emptySet(), ui: Navigation = Navigation.English): Map<String, String> {
+    val term = query.trim().languageKey()
+    val choices = catalogLanguages + (extra - catalogLanguages.keys).sorted().associateWith { it.uppercase() }
+    if (term.isEmpty()) return choices
+    val exact = shortCodes[term] ?: term
+    choices[exact]?.let { return mapOf(exact to it) }
+    return choices.filter { (code, name) ->
+        code.contains(term) || ui.catalog(name).languageKey().contains(term) ||
+            languageAliases[code]?.languageKey()?.contains(term) == true
+    }
+}
+
+internal fun List<Listing>.languageCounts(check: () -> Unit = {}): Map<String, Int> {
+    val counts = mutableMapOf("" to size)
+    forEachIndexed { i, item ->
+        if (i % 128 == 0) check()
+        item.language.split(',').map { it.trim().lowercase() }.distinct().forEach { code ->
+            if (code.length == 3 && code.all { it in 'a'..'z' }) counts[code] = (counts[code] ?: 0) + 1
+        }
+    }
+    return counts
+}
 
 fun Listing.transferTitle() =
     listOf(subject(), languageLine(), editionName(), date)

@@ -140,7 +140,19 @@ class CatalogTest {
         assertEquals(setOf("spa"), matchingLanguages("Español").keys)
         assertEquals(setOf("spa"), matchingLanguages("spa").keys)
         assertEquals(setOf("deu"), matchingLanguages("german").keys)
+        assertEquals(setOf("deu"), matchingLanguages("DE").keys)
+        assertEquals(setOf("spa"), matchingLanguages("espanol").keys)
+        assertEquals(setOf("fra"), matchingLanguages("francais").keys)
+        assertEquals(setOf("gle"), matchingLanguages("Gaeilge").keys)
+        assertEquals(setOf("gle"), matchingLanguages("ga").keys)
+        assertEquals(setOf("yid"), matchingLanguages("YID", setOf("yid")).keys)
+        assertEquals(setOf(""), matchingLanguages("todos los idiomas", ui = Navigation.Spanish).keys)
         assertEquals(catalogLanguages, matchingLanguages(""))
+    }
+
+    @Test fun multilingualEntriesCountOncePerLanguage() {
+        val item = Listing("Dictionary", "one", 10, "", language = " ENG, fra, eng , yid, !")
+        assertEquals(mapOf("" to 1, "eng" to 1, "fra" to 1, "yid" to 1), listOf(item).languageCounts())
     }
 
     @Test

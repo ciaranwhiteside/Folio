@@ -232,6 +232,29 @@ class ExploreFilterTest {
         }
     }
 
+    @Test fun switchingCatalogLanguageKeepsTheOfflineCategory() {
+        val items = listOf("ted" to "eng", "ted" to "gle", "devdocs" to "gle").map { (source, lang) ->
+            Listing("$source $lang", "https://example.org/zim/$source/$lang.zim", 120, "", language = lang)
+        }
+        withOfflineCatalog(CatalogCopy(items, "Today")) {
+            await("1 edition loaded")
+            click("Categories")
+            click("Talks")
+            await("Clear category")
+            click("English")
+            val field = generateSequence(await("Find language")) { it.parent }
+                .first { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) }
+            assertTrue(field.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
+                androidx.compose.ui.text.AnnotatedString("ga")))
+            await("Irish · gle")
+            click("Gaeilge")
+            await("ted gle")
+            await("Clear category")
+            click("Clear category")
+            await("2 editions loaded")
+        }
+    }
+
     private fun withOfflineCatalog(saved: CatalogCopy, test: ReaderControls.() -> Unit) {
         val platform = object : Platform by Desktop {
             override val archives = MutableStateFlow(emptyList<Book>())
@@ -242,6 +265,7 @@ class ExploreFilterTest {
                 override suspend fun deleteCatalog() = error("Unexpected delete")
             }
             override fun read(key: String) = if (key == "offline-catalog") "yes" else null
+            override fun write(key: String, value: String) = Unit
             override suspend fun catalog(query: String, language: String, start: Int) = error("Unexpected network")
         }
         val dispatcher = FrameDispatcher()

@@ -99,7 +99,7 @@ internal fun CatalogControls(
                 Icon(Icons.Outlined.Language, null, Modifier.size(19.dp), tint = c.primary)
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    catalogLanguages[lang] ?: lang,
+                    ui.catalog(catalogLanguages[lang] ?: lang),
                     Modifier.weight(1f, false),
                     style = MaterialTheme.typography.labelLarge,
                     color = c.primary,
