@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 
-internal class GuideSelection {
+internal class ExportSelection {
     var default by mutableStateOf(true)
     val changed = mutableStateMapOf<Int, Boolean>()
 }
@@ -26,11 +26,12 @@ internal fun guideBook(title: String, includeNotes: Boolean, selected: () -> Lis
     }
 
 @Composable
-internal fun GuideReview(
-    selection: GuideSelection,
+internal fun ExportReview(
+    selection: ExportSelection,
     pages: List<Clip>,
     title: String,
     notes: Boolean,
+    references: Boolean,
     back: () -> Unit,
     save: (() -> List<Clip>) -> Unit,
 ) {
@@ -41,16 +42,11 @@ internal fun GuideReview(
     val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = back,
-        title = { Text("Review guide") },
+        title = { Text(if (references) "Review references" else "Review guide") },
         text = {
             Column {
-                Text(title.trim().ifBlank { "Reading guide" }, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (notes) "Private notes and tags included" else "Titles, collections and standalone quotes",
-                    color = if (notes) colors.error else colors.onSurfaceVariant,
-                )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("$count of ${pages.size} selected", Modifier.weight(1f))
+                    Text("$count of ${pages.size} selected", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
                     TextButton({
                         selection.default = count != pages.size
                         changed.clear()
@@ -58,6 +54,15 @@ internal fun GuideReview(
                 }
                 HorizontalDivider()
                 LazyColumn(Modifier.weight(1f, fill = false)) {
+                    item {
+                        Text(title.trim().ifBlank { "Reading guide" }, Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (references) "Check PDF viewer numbers against the printed pages."
+                            else if (notes) "Private notes and tags included" else "Titles, collections and standalone quotes",
+                            color = if (notes) colors.error else colors.onSurfaceVariant,
+                        )
+                    }
                     itemsIndexed(pages) { index, clip ->
                         val selected = changed[index] ?: default
                         Row(
@@ -67,14 +72,16 @@ internal fun GuideReview(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Checkbox(selected, null, Modifier.semantics {
-                                contentDescription = "Include page ${index + 1} in guide"
+                                contentDescription = if (references) "Include reference ${index + 1}"
+                                    else "Include page ${index + 1} in guide"
                             })
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(clip.source.ifBlank { "Saved page" },
+                                if (!references || clip.source.isNotBlank()) Text(clip.source.ifBlank { "Saved page" },
                                     style = MaterialTheme.typography.labelMedium, color = colors.primary)
                                 Text(clip.displayTitle.ifBlank { "Untitled" },
                                     style = MaterialTheme.typography.titleMedium)
-                                if (notes && clip.note.isNotBlank()) Text(clip.note)
+                                if (references) clip.pdfPage()?.let { Text("PDF page $it") }
+                                else if (notes && clip.note.isNotBlank()) Text(clip.note)
                                 else for (quote in clip.exportQuotes()) Text("“$quote”")
                             }
                         }

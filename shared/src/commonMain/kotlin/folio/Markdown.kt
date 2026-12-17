@@ -69,7 +69,7 @@ private fun Appendable.risField(tag: String, value: String) {
 }
 
 // A numeric ZIM path or EPUB chapter is not evidence of a PDF page.
-private fun Clip.pdfPage(): String? {
+internal fun Clip.pdfPage(): String? {
     val location = if (linkedPdf) page.path else
         DocumentRoute.parse(page.path)?.takeIf { it.format == "pdf" }?.location ?: return null
     return location.toIntOrNull()?.takeIf { it > 0 }?.toString()

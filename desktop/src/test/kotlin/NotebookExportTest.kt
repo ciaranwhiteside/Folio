@@ -91,6 +91,7 @@ class NotebookExportTest {
                 await("200 saved pages")
                 click("Export")
                 click("References (BibTeX)")
+                click("Review references")
                 click("Choose file")
                 scene.render().close()
             }
@@ -103,13 +104,23 @@ class NotebookExportTest {
             with(ReaderControls(scene)) {
                 click("Export")
                 click("References (CSL JSON)")
+                click("Review references")
+                click("Include reference 1")
+                await("199 of 200 selected")
+                click("Back")
+                click("References (RIS)")
+                click("Review references")
+                await("199 of 200 selected")
+                click("Back")
+                click("References (CSL JSON)")
+                click("Review references")
                 click("Choose file")
                 scene.render().close()
             }
             val records = org.json.JSONArray(output)
-            assertEquals(200, records.length())
-            assertEquals(bibKeys, List(200) { records.getJSONObject(it).getString("id") })
-            assertEquals("Article 19900", records.getJSONObject(199).getString("title"))
+            assertEquals(199, records.length())
+            assertEquals(bibKeys.drop(1), List(199) { records.getJSONObject(it).getString("id") })
+            assertEquals("Article 19900", records.getJSONObject(198).getString("title"))
             assertFalse("private/" in output || "confidential" in output || "#sky" in output)
             expected = NotebookFormat.Guide
             with(ReaderControls(scene)) {

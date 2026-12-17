@@ -333,11 +333,23 @@ internal fun Notebook(
         var guideTitle by remember { mutableStateOf("") }
         var includeNotes by remember { mutableStateOf(false) }
         var format by remember { mutableStateOf(NotebookFormat.Markdown) }
-        val guideSelection = remember { GuideSelection() }
+        val guideSelection = remember { ExportSelection() }
+        val citationSelection = remember { ExportSelection() }
         var reviewing by remember { mutableStateOf(false) }
         val guide = format == NotebookFormat.Guide || format == NotebookFormat.Epub
-        if (reviewing && guide) {
-            GuideReview(guideSelection, snapshot, guideTitle, includeNotes, { reviewing = false }) { selected ->
+        val citations = format == NotebookFormat.References || format == NotebookFormat.BibTeX || format == NotebookFormat.Csl
+        if (reviewing && citations) {
+            ExportReview(citationSelection, snapshot, format.label, false, true, { reviewing = false }) { selected ->
+                selection = null
+                when (format) {
+                    NotebookFormat.References -> references?.invoke { selected().writeReferences(it) }
+                    NotebookFormat.Csl -> csl?.invoke { selected().writeCsl(it) }
+                    NotebookFormat.BibTeX -> bib?.invoke { selected().writeBibTeX(it) }
+                    else -> error("Unexpected citation format")
+                }
+            }
+        } else if (reviewing && guide) {
+            ExportReview(guideSelection, snapshot, guideTitle, includeNotes, false, { reviewing = false }) { selected ->
                 val heading = guideTitle
                 val privateNotes = includeNotes
                 selection = null
@@ -427,17 +439,15 @@ internal fun Notebook(
             },
             confirmButton = {
                 TextButton({
-                    if (!guide) selection = null
+                    if (!guide && !citations) selection = null
                     when (format) {
                         NotebookFormat.Guide, NotebookFormat.Epub -> reviewing = true
                         NotebookFormat.Quotes -> quotesSaver?.invoke { out -> snapshot.writeQuotes(out) }
                         NotebookFormat.Markdown -> save { out -> snapshot.writeMarkdown(out) }
-                        NotebookFormat.References -> references?.invoke { out -> snapshot.writeReferences(out) }
-                        NotebookFormat.Csl -> csl?.invoke { out -> snapshot.writeCsl(out) }
-                        NotebookFormat.BibTeX -> bib?.invoke { out -> snapshot.writeBibTeX(out) }
+                        NotebookFormat.References, NotebookFormat.Csl, NotebookFormat.BibTeX -> reviewing = true
                     }
                 }) {
-                    Text(if (guide) "Review guide" else "Choose file")
+                    Text(if (guide) "Review guide" else if (citations) "Review references" else "Choose file")
                 }
             },
             dismissButton = { TextButton({ selection = null }) { Text("Cancel") } },

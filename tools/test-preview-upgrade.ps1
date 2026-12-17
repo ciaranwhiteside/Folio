@@ -83,7 +83,9 @@ if ($Phase -eq 'verify') {
         if ($ToCode -ge 30) { Find-FolioControl 'Reading guide (HTML)' }
         Find-FolioControl 'References (RIS)' -Tap
         if ($ToCode -ge 28) { Find-FolioControl 'References (BibTeX)' -Tap }
+        if ($ToCode -ge 34) { Find-FolioControl 'Review references' -Tap }
         Find-FolioControl 'Choose file'
+        if ($ToCode -ge 34) { Find-FolioControl 'Back' -Tap }
     } else {
         Find-FolioControl 'Export Markdown' -Tap
         Find-FolioControl 'Export to Markdown'

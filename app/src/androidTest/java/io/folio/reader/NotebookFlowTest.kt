@@ -153,6 +153,7 @@ class NotebookFlowTest {
         get(By.text("References (RIS)")).click()
         get(By.textContains("Private notes and tags stay in Folio"))
         if (InstrumentationRegistry.getArguments().getString("saveReferences") == "true") {
+            get(By.text("Review references")).click()
             get(By.text("Choose file")).click()
             get(By.clazz("android.widget.EditText").textContains("Folio-references"))
             get(By.text(java.util.regex.Pattern.compile("(?i)save"))).click()
@@ -161,6 +162,7 @@ class NotebookFlowTest {
         if (InstrumentationRegistry.getArguments().getString("saveBibTeX") == "true") {
             get(By.text("Export")).click()
             get(By.text("References (BibTeX)")).click()
+            get(By.text("Review references")).click()
             get(By.text("Choose file")).click()
             get(By.clazz("android.widget.EditText").textContains("Folio-references"))
             get(By.text(java.util.regex.Pattern.compile("(?i)save"))).click()
