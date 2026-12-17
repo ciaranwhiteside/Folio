@@ -355,31 +355,12 @@ internal fun PdfView(
         }
     }
     if (jump) {
-        var number by remember { mutableStateOf("") }
-        val target = number.toIntOrNull() ?: 0
-        AlertDialog(
-            { jump = false },
-            title = { Text("Go to page") },
-            text = {
-                OutlinedTextField(
-                    number,
-                    { number = it.filter(Char::isDigit).take(7) },
-                    singleLine = true,
-                    label = { Text("Page 1–$count") },
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    {
-                        index = target - 1
-                        jump = false
-                    },
-                    enabled = target in 1..count,
-                ) {
-                    Text("Go")
-                }
-            },
-            dismissButton = { TextButton({ jump = false }) { Text("Cancel") } },
-        )
+        val browser = remember(file) { PdfBrowser(file) }
+        LaunchedEffect(browser) {
+            try { awaitCancellation() } finally { browser.close() }
+        }
+        PdfNavigator(index, count, { jump = false }, { index = it }, browser::sections) { i ->
+            withContext(Dispatchers.Default) { browser.thumbnail(i).toComposeImageBitmap() }
+        }
     }
 }

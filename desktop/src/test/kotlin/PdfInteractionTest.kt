@@ -23,6 +23,65 @@ import java.io.File
 import kotlin.test.*
 
 class PdfInteractionTest {
+    @Test fun outlineAndThumbnailNavigation() {
+        val file = File.createTempFile("folio-outline", ".pdf")
+        val browser = PdfBrowser(file)
+        try {
+            org.apache.pdfbox.pdmodel.PDDocument().use { pdf ->
+                repeat(4) { pdf.addPage(org.apache.pdfbox.pdmodel.PDPage()) }
+                val root = org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline()
+                pdf.documentCatalog.documentOutline = root
+                fun section(name: String, i: Int) =
+                    org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem().apply {
+                        title = name
+                        setDestination(pdf.getPage(i))
+                    }
+                root.addLast(section("Climate", 0).apply { addLast(section("Seasonal ice", 3)) })
+                pdf.save(file)
+            }
+            var opened = -1
+            val scene = ImageComposeScene(width = 400, height = 840, density = Density(1f)) {
+                MaterialTheme {
+                    folio.PdfNavigator(0, 4, {}, { opened = it }, browser::sections) {
+                        val image = browser.thumbnail(it)
+                        assertTrue(image.width <= 320 && image.height <= 420)
+                        androidx.compose.ui.graphics.ImageBitmap(image.width, image.height)
+                    }
+                }
+            }
+            try {
+                with(ReaderControls(scene)) {
+                    click("Preview page 2")
+                    assertEquals(1, opened)
+                    click("Contents · 2")
+                    await("input").config[SemanticsActions.SetText].action!!(AnnotatedString("ice"))
+                    click("Seasonal ice")
+                    assertEquals(3, opened)
+                }
+            } finally { scene.close() }
+        } finally {
+            kotlinx.coroutines.runBlocking { browser.close() }
+            assertTrue(file.delete())
+        }
+    }
+
+    @Test fun jumpAcrossLargePdf() {
+        var opened = -1
+        val scene = ImageComposeScene(width = 380, height = 780, density = Density(1f)) {
+            MaterialTheme {
+                folio.PdfNavigator(0, 50000, {}, { opened = it }) { androidx.compose.ui.graphics.ImageBitmap(60, 80) }
+            }
+        }
+        try {
+            with(ReaderControls(scene)) {
+                await("input").config[SemanticsActions.SetText].action!!(AnnotatedString("50000"))
+                await("Preview page 50000")
+                click("Go")
+                assertEquals(49999, opened)
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun saveQuoteAfterChangingPage() {
         val file = File.createTempFile("quote-page", ".pdf")
         try {

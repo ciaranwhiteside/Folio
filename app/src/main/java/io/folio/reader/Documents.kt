@@ -245,87 +245,10 @@ private fun PageControls(
                 source.coverPath?.let { decodePhoto(source, ArchivePhoto(it, ""), preview = true) }
             }
         })
-    } else if (menu) {
-        var value by remember { mutableStateOf("") }
-        AlertDialog(
-            { menu = false },
-            title = { Text("Go to page") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                        if (pdf != null)
-                            LazyRow(
-                                state = rememberLazyListState((index - 1).coerceAtLeast(0)),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(bottom = 12.dp),
-                            ) {
-                                items(count) { i ->
-                                    val preview by
-                                        produceState<ImageBitmap?>(null, i) {
-                                            this.value =
-                                                withContext(Dispatchers.IO) {
-                                                    runCatching { pdf.render(i, 240) }.getOrNull()
-                                                }
-                                        }
-                                    val c = MaterialTheme.colorScheme
-                                    Column(
-                                        Modifier.width(84.dp).clickable {
-                                            menu = false
-                                            go(i)
-                                        },
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Box(
-                                            Modifier.fillMaxWidth()
-                                                .height(112.dp)
-                                                .background(c.surfaceVariant)
-                                                .border(
-                                                    if (i == index) 2.dp else 1.dp,
-                                                    if (i == index) c.primary else c.outlineVariant,
-                                                ),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            preview?.let {
-                                                Image(
-                                                    it,
-                                                    "Preview page ${i+1}",
-                                                    Modifier.fillMaxSize().padding(3.dp),
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            "${i+1}",
-                                            color =
-                                                if (i == index) c.primary else c.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        OutlinedTextField(
-                            value,
-                            { value = it.filter(Char::isDigit).take(8) },
-                            label = { Text("Page 1–$count") },
-                            singleLine = true,
-                            keyboardOptions =
-                                androidx.compose.foundation.text.KeyboardOptions(
-                                    keyboardType =
-                                        androidx.compose.ui.text.input.KeyboardType.Number
-                                ),
-                        )
-                    }
-            },
-            confirmButton = {
-                TextButton(
-                        {
-                            menu = false
-                            go(value.toInt() - 1)
-                        },
-                        enabled = (value.toIntOrNull() ?: 0) in 1..count,
-                    ) {
-                        Text("Go")
-                    }
-            },
-            dismissButton = { TextButton({ menu = false }) { Text("Close") } },
-        )
+    } else if (menu && pdf != null) {
+        PdfNavigator(index, count, { menu = false }, go) { i ->
+            withContext(Dispatchers.IO) { pdf.render(i, 240) }
+        }
     }
 }
 

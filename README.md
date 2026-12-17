@@ -180,6 +180,10 @@ On Android, use **Explore** to compare sizes, editions, dates and languages. Lar
 
 Windows opens local files in place. Leave them at the selected path. Windows supports version 5.0 and 6 single-file archives with uncompressed, XZ or Zstandard content, page path prefix lookup, headings, internal article links, compatible images, in-page search, Explore and verified downloads. Partial downloads reopen paused. If a verified archive was moved into place but registration was interrupted, Downloads shows Downloaded · Ready to add. Retry checks the stored file against its recorded SHA-256 and adds it without another download. Cancelling removes the queue entry and partial files, leaving completed archives intact. Completed files remain under .folio/downloads when removed from the library. Desktop does not run archive scripts.
 
+### Navigate a long PDF
+
+Select the page number to browse thumbnails. With more than four pages, drag the slider to preview a different part of the document or type a page number. Choose **Go** or select a thumbnail. On desktop, **Contents** also searches embedded bookmarks that point to pages in the same PDF. External actions are ignored.
+
 ### Make an EPUB reading guide
 
 In Saved, narrow the notebook with search or tags, then choose **Export → Reading guide (EPUB)**. Review the selected pages before saving. The book contains titles, source names and standalone quotations by default. Turn on private notes only when you intend to share those too. Full articles and archive files stay out of the export. Folio groups notebooks larger than 512 pages into chapters of up to 50 entries.
