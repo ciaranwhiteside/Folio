@@ -40,7 +40,7 @@ data class DocumentRoute(val format: String, val entry: String, val location: St
 private val labelSpaces = Regex("[\\s\\p{Cc}]+")
 
 // Derive a readable label for old and new saves without changing the navigation key.
-internal fun Page.notebookTitle(): String {
+fun Page.notebookTitle(): String {
     val route = DocumentRoute.parse(path) ?: return title
     val name = route.entry.substringBefore('?').substringBefore('#')
         .substringAfterLast('/').substringAfterLast('\\')

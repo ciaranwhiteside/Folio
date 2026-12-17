@@ -1261,7 +1261,15 @@ fun Folio(
                                 previousSources.map { Page(it.key, "", it.value) }.encode(),
                             )
                             saved = (saved + marks).distinctBy { it.book to it.path }
-                            notes = (notes + annotations).distinctBy { it.book to it.path }
+                            // The review can add notes or append to the reviewed local text.
+                            // Keep any edit made since the review opened.
+                            val current = notes.associateBy { it.book to it.path }
+                            val approved = annotations.filter { incoming ->
+                                val local = current[incoming.book to incoming.path]
+                                local == null || (incoming.title.length <= NOTE_LIMIT &&
+                                    incoming.title.startsWith(local.title + "\n\n"))
+                            }
+                            notes = (approved + notes).distinctBy { it.book to it.path }
                             platform.write("saved", saved.encode())
                             platform.write("notes", notes.encode())
                         }

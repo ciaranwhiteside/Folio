@@ -11,13 +11,7 @@ internal data class ImportResult(
     val notes: List<Page>,
     val skipped: Int = 0,
     val sources: Map<String, String> = emptyMap(),
-) {
-    val message
-        get() =
-            if (skipped > 0)
-                "Loaded ${saved.size} bookmarks. Skipped $skipped invalid entries. Existing notes kept."
-            else "Loaded ${saved.size} bookmarks. Existing notes kept."
-}
+)
 
 private val safeId = Regex("[a-zA-Z0-9_-]{1,128}")
 private val zimId = Regex("zim-[a-f0-9]{32}")

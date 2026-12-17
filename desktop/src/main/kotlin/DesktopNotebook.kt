@@ -15,6 +15,13 @@ internal fun DesktopNotebook(
 ) {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }
+    var pending by remember { mutableStateOf<ImportResult?>(null) }
+    pending?.let { file ->
+        ImportReview(file, saved, notes, sources, merge) {
+            message = it
+            pending = null
+        }
+    }
     fun choose(export: Boolean) {
         val dialog =
             FileDialog(
@@ -49,9 +56,8 @@ internal fun DesktopNotebook(
                                         file.inputStream().use { it.limitedBytes(4000000) }
                                     )
                                 }
-                            if (result.saved.isNotEmpty())
-                                merge(result.saved, result.notes, result.sources)
-                            result.message
+                            pending = result
+                            ""
                         }
                     }
                     .getOrDefault(
