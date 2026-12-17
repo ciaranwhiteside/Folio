@@ -167,6 +167,11 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
 
     var lang by rememberSaveable { mutableStateOf(platform.read("catalog-language") ?: "eng") }
     var languages by remember { mutableStateOf(false) }
+    fun selectLanguage(code: String) {
+        lang = code
+        platform.write("catalog-language", code)
+        languages = false
+    }
     var small by rememberSaveable { mutableStateOf(defaults.small) }
     var images by rememberSaveable { mutableStateOf(defaults.images) }
     var indexed by rememberSaveable { mutableStateOf(defaults.indexed) }
@@ -338,6 +343,16 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val filtering = selection == null || snapshot == null
     val groups = selection?.groups.orEmpty()
     val alternatives = selection?.alternatives.orEmpty()
+    val emptyResults = !loading && !scanning && !filtering && !error && !checkingSpace && groups.isEmpty()
+    val saved = copy?.items.orEmpty()
+    val otherLanguages = if (emptyResults && offline && lang.isNotEmpty()) {
+        catalogWork(saved.size, saved, source, criteria, lang) { check ->
+            saved.languageCounts(source, criteria, check).entries
+                .filter { it.key.isNotEmpty() && it.key != lang && it.value > 0 }
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                .take(3)
+        }.orEmpty()
+    } else emptyList()
     Column {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -628,7 +643,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                 Text(if (offline) ui.catalog("Manage") else ui.catalog("Retry"))
                             }
                     }
-                if (!loading && !scanning && !filtering && !error && !checkingSpace && groups.isEmpty())
+                if (emptyResults)
                     Column(Modifier.padding(20.dp)) {
                         Text(
                             if (scopeSource.isNotEmpty() && scoped.isEmpty() && more)
@@ -639,7 +654,19 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                             else if (more) ui.catalog("No matches in loaded editions") else ui.catalog("No editions match these filters"),
                             style = MaterialTheme.typography.titleLarge,
                         )
-                        Text(
+                        if (otherLanguages.isNotEmpty()) {
+                            Text(ui.localized("Keep filters and switch language", "Garder les filtres et changer de langue",
+                                "Mantener filtros y cambiar de idioma"), style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 8.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for ((code, count) in otherLanguages) {
+                                    FilledTonalButton({ selectLanguage(code) }, Modifier.heightIn(min = 48.dp)) {
+                                        Text("${catalogLanguages[code] ?: code.uppercase()} · $count")
+                                    }
+                                }
+                            }
+                        }
+                        if (otherLanguages.isEmpty() || alternatives.isNotEmpty()) Text(
                             when {
                                 alternatives.isNotEmpty() -> ui.catalog("Choose which filters to relax. Counts show matching editions.")
                                 more && books.isEmpty() -> "Choose Show more to check the next catalog page."
@@ -697,11 +724,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         }
     }
     if (languages)
-        LanguagePicker(lang, copy?.items.orEmpty(), source, criteria.takeIf { offline }, { languages = false }) {
-            lang = it
-            platform.write("catalog-language", it)
-            languages = false
-        }
+        LanguagePicker(lang, saved, source, criteria.takeIf { offline }, { languages = false }, ::selectLanguage)
     selected?.let { choices ->
         platform.transfers?.let { queue ->
             EditionPicker(

@@ -232,6 +232,28 @@ class ExploreFilterTest {
         }
     }
 
+    @Test fun emptyCategoryOffersOnlyLanguagesMatchingTheCurrentFilters() {
+        val items = listOf("eng", "gle", "gle", "fra", "gle").mapIndexed { index, language ->
+            val source = if (index == 4) "devdocs" else "ted"
+            Listing("Talk $index", "https://example.org/zim/$source/$index.zim", 120, "",
+                language = language, pictures = language == "gle")
+        }
+        withOfflineCatalog(CatalogCopy(items, "Today")) {
+            await("1 edition loaded")
+            click("Categories")
+            click("Talks")
+            await("Clear category")
+            click("With images")
+            await("Keep filters and switch language")
+            click("Gaeilge · 2")
+            await("2 of 2 editions match")
+            await("Clear category")
+            await("Clear filters")
+            click("Clear category")
+            await("3 of 3 editions match")
+        }
+    }
+
     @Test fun switchingCatalogLanguageKeepsTheOfflineCategory() {
         val items = listOf("ted" to "eng", "ted" to "gle", "devdocs" to "gle").map { (source, lang) ->
             Listing("$source $lang", "https://example.org/zim/$source/$lang.zim", 120, "", language = lang)
