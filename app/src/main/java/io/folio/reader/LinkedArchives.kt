@@ -73,7 +73,7 @@ internal class LinkedArchives(private val context: Context) {
                     .put("format", format)
                     .put("title", b.title)
                     .put("info", b.info)
-            links.edit { putString(id, record.toString()) }
+            save(id, record)
             b
         }
     }
@@ -108,18 +108,52 @@ internal class LinkedArchives(private val context: Context) {
                         id = "link-" + info.id,
                         info = "Linked · " + info.info.removeSuffix(" · ZIM"),
                     )
-                val existing = links.getString(book.id, null)
                 val record =
                     JSONObject()
                         .put("title", book.title)
                         .put("uri", uri.toString())
                         .put("info", book.info)
-                links.edit { putString(book.id, record.toString()) }
-                if (existing != null) grants.releaseIfUnused(JSONObject(existing).getString("uri"))
+                save(book.id, record)
                 book
             } finally {
                 a.close()
             }
+        }
+    }
+
+    @android.annotation.SuppressLint("UseKtx")
+    private fun save(id: String, record: JSONObject) {
+        val previous = links.getString(id, null)
+        val oldUri = previous?.let { JSONObject(it).getString("uri") }
+        grants.replaceLink(oldUri, record.getString("uri"),
+            commit = { links.edit().putString(id, record.toString()).commit() },
+            // A failed commit still changes SharedPreferences in memory.
+            rollback = { links.edit { putString(id, previous) } },
+        )
+    }
+
+    fun hasGrant(id: String): Boolean {
+        val saved = links.getString(id, null) ?: return false
+        val source = JSONObject(saved).getString("uri")
+        return resolver.persistedUriPermissions.any { it.isReadPermission && it.uri.toString() == source }
+    }
+
+    @Synchronized
+    fun reconnect(id: String, uri: Uri) {
+        require(uri.scheme == "content")
+        val record = JSONObject(requireNotNull(links.getString(id, null)))
+        grants.registering(uri.toString()) {
+            if (id.startsWith("link-doc-")) {
+                // PDF and EPUB links lack an archive UUID. Never retarget notes by filename.
+                require(record.getString("uri") == uri.toString())
+                resolver.openInputStream(uri)?.use { require(it.read() >= 0) } ?: error("File unavailable")
+            } else {
+                openDocument(uri).use {
+                    require("link-" + it.id == id)
+                    it.canonical("")
+                }
+            }
+            save(id, record.put("uri", uri.toString()))
         }
     }
 

@@ -32,6 +32,14 @@ internal class DocumentGrants(
         }
     }
 
+    fun replaceLink(previous: String?, next: String, commit: () -> Boolean, rollback: () -> Unit) {
+        if (!commit()) {
+            rollback()
+            throw java.io.IOException("Could not save file access")
+        }
+        if (previous != null && previous != next) releaseIfUnused(previous)
+    }
+
     @Synchronized
     fun releaseIfUnused(source: String) {
         if (source in pending) {

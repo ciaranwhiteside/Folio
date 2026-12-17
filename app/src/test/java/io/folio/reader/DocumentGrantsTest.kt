@@ -9,6 +9,41 @@ class DocumentGrantsTest {
     private val released = mutableListOf<String>()
     private val grants = DocumentGrants({}, { it in links || it in imports }, { released.add(it) })
 
+    @Test fun failedReplacementRestoresOriginalBeforeGrantCleanup() {
+        links.add("old")
+        assertThrows(java.io.IOException::class.java) {
+            grants.registering("new") {
+                grants.replaceLink("old", "new", commit = {
+                    links.remove("old")
+                    links.add("new")
+                    false
+                }, rollback = {
+                    links.remove("new")
+                    links.add("old")
+                })
+            }
+        }
+        assertEquals(setOf("old"), links)
+        assertEquals(listOf("new"), released)
+    }
+
+    @Test fun replacementRetainsOldFileUntilCommitAndLastImport() {
+        links.add("old")
+        imports.add("old")
+        grants.registering("new") {
+            grants.replaceLink("old", "new", commit = {
+                links.remove("old")
+                links.add("new")
+                assertTrue(released.isEmpty())
+                true
+            }, rollback = { fail() })
+        }
+        assertTrue(released.isEmpty())
+        imports.clear()
+        grants.releaseIfUnused("old")
+        assertEquals(listOf("old"), released)
+    }
+
     @Test fun unlinkDuringCopyAndCancelWhileLinked() {
         for (first in listOf(links, imports)) {
             val source = if (first === links) "a" else "b"

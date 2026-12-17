@@ -622,7 +622,14 @@ class Library(private val app: Application, private val directory: String = "arc
 
     @Composable
     override fun CollectionTools(book: Book) {
-        if (book.pages.isEmpty() && !book.id.startsWith("link-doc-")) SearchCoverage(book)
+        var revision by remember(book.id) { mutableIntStateOf(0) }
+        if (book.id.startsWith("link-")) ReconnectFile(book, linked) {
+            opened.remove(book.id)
+            prepared.clear()
+            revision++
+            notice.value = "Reconnected ${book.title}"
+        }
+        if (book.pages.isEmpty() && !book.id.startsWith("link-doc-")) key(revision) { SearchCoverage(book) }
     }
 
     @Composable

@@ -63,7 +63,16 @@ class LinkedImportTest {
                     find(By.text(Pattern.compile("(?i)open in place"))).click()
                     val book = library.archives.first { it.isNotEmpty() }.single()
                     assertTrue(book.id.startsWith("link-zim-"))
-                    assertTrue(resolver.persistedUriPermissions.single().isReadPermission)
+                    val granted = resolver.persistedUriPermissions.single()
+                    assertTrue(granted.isReadPermission)
+                    assertTrue(library.linked.hasGrant(book.id))
+                    // The temporary picker grant lasts until force-stop. Reacquire persistence
+                    // from it and check the same archive is still usable in the next process.
+                    resolver.releasePersistableUriPermission(granted.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    assertFalse(library.linked.hasGrant(book.id))
+                    library.linked.reconnect(book.id, granted.uri)
+                    assertTrue(library.linked.hasGrant(book.id))
+                    assertEquals(book.id, library.linked.books().single().id)
                     return@withTimeout
                 }
                 val permission = resolver.persistedUriPermissions.single()
