@@ -9,11 +9,12 @@ import org.apache.pdfbox.pdmodel.*
 import org.apache.pdfbox.pdmodel.font.*
 
 class DocumentsTest {
-    private fun pdf(file: File) {
+    private fun pdf(file: File, labels: List<String> = listOf("Beginning", "Aurora on the coast")) {
         PDDocument().use { pdf ->
-            for (text in listOf("Beginning", "Aurora on the coast")) {
+            for (text in labels) {
                 val p = PDPage()
                 pdf.addPage(p)
+                if (text.isEmpty()) continue
                 PDPageContentStream(pdf, p).use { out ->
                     out.beginText()
                     out.setFont(PDType1Font(Standard14Fonts.FontName.HELVETICA), 18f)
@@ -23,6 +24,25 @@ class DocumentsTest {
                 }
             }
             pdf.save(file)
+        }
+    }
+
+    @Test
+    fun pdfReadingAndSearchPreserveBlankPageNumbers() = runBlocking {
+        val file = File.createTempFile("text-mode", ".pdf")
+        try {
+            pdf(file, listOf("", "Northern", "", "lights") + List(34) { "Aurora $it" })
+            assertEquals("", pdfPageText(file, 0))
+            assertEquals("Northern", pdfPageText(file, 1))
+            assertFailsWith<IllegalArgumentException> { pdfPageText(file, 38) }
+            val book = describeFile(file)
+            assertTrue(findDocument(file, book, "Northern lights").isEmpty())
+            assertEquals("4", findDocument(file, book, "lights").single().path)
+            val hits = findDocument(file, book, "aurora")
+            assertEquals((5..34).map { it.toString() }, hits.map { it.path })
+            assertEquals("Aurora 29", hits.last().matchText.trim())
+        } finally {
+            file.delete()
         }
     }
 
@@ -114,6 +134,7 @@ class DocumentsTest {
             val copy = extractDocument(archive, "Book.pdf", "pdf")
             try {
                 assertContentEquals(file.readBytes(), copy.readBytes())
+                assertEquals("Aurora on the coast", pdfPageText(copy, 1))
                 assertTrue(renderPdf(copy, 1, 800).second.width in 795..805)
             } finally {
                 copy.delete()

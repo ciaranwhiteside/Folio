@@ -31,7 +31,30 @@ internal fun verifyRuntime() {
         pdf.addPage(org.apache.pdfbox.pdmodel.PDPage())
         check(org.apache.pdfbox.rendering.PDFRenderer(pdf).renderImage(0, .1f).height > 0)
     }
-    println("PDFBox OK")
+    val sample = java.io.File.createTempFile("folio-runtime", ".pdf")
+    try {
+        org.apache.pdfbox.pdmodel.PDDocument().use { pdf ->
+            val sheet = org.apache.pdfbox.pdmodel.PDPage()
+            pdf.addPage(sheet)
+            org.apache.pdfbox.pdmodel.PDPageContentStream(pdf, sheet).use { out ->
+                out.beginText()
+                out.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font(
+                    org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA
+                ), 12f)
+                out.newLineAtOffset(30f, 300f)
+                out.showText("Folio text")
+                out.endText()
+            }
+            pdf.save(sample)
+        }
+        check(pdfPageText(sample, 0) == "Folio text")
+        kotlinx.coroutines.runBlocking {
+            check(findDocument(sample, describeFile(sample), "folio").single().path == "1")
+        }
+    } finally {
+        sample.delete()
+    }
+    println("PDFBox rendering, text and search OK")
     Playwright.create(
             Playwright.CreateOptions().setEnv(mapOf("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD" to "1"))
         )

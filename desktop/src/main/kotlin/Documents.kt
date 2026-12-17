@@ -4,6 +4,7 @@ import java.io.*
 import java.util.UUID
 import kotlinx.coroutines.*
 import org.apache.pdfbox.Loader
+import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.rendering.PDFRenderer
 import org.apache.pdfbox.text.PDFTextStripper
 
@@ -57,19 +58,28 @@ internal suspend fun findDocument(file: File, book: Book, query: String): List<P
         "pdf" ->
             Loader.loadPDF(file).use { pdf ->
                 if (!pdf.currentAccessPermission.canExtractContent()) return emptyList()
-                val strip = PDFTextStripper()
-                buildList {
-                    for (i in 1..pdf.numberOfPages) {
+                // Traverse the page tree once. Keep only one page of extracted text at a time.
+                val hits = mutableListOf<Page>()
+                val writer = StringWriter()
+                val limit = object : IOException() {}
+                val strip = object : PDFTextStripper() {
+                    override fun processPage(page: PDPage) {
                         context.ensureActive()
-                        strip.startPage = i
-                        strip.endPage = i
-                        val text = strip.getText(pdf)
-                        documentExcerpt(text, q)?.let {
-                            add(Page(book.id, i.toString(), "Page $i", matchText = it))
+                        writer.buffer.setLength(0)
+                        super.processPage(page)
+                        val i = currentPageNo
+                        documentExcerpt(writer.toString(), q)?.let {
+                            hits.add(Page(book.id, i.toString(), "Page $i", matchText = it))
                         }
-                        if (size >= 30) break
+                        if (hits.size == 30) throw limit
                     }
                 }
+                try {
+                    strip.writeText(pdf, writer)
+                } catch (e: IOException) {
+                    if (e !== limit) throw e
+                }
+                hits
             }
         "epub" ->
             EpubSource.open(file).use { epub ->
@@ -86,6 +96,16 @@ internal suspend fun findDocument(file: File, book: Book, query: String): List<P
         else -> LocalZim(file).use { it.search(q) }
     }
 }
+
+internal fun pdfPageText(file: File, index: Int): String =
+    Loader.loadPDF(file).use { pdf ->
+        require(index in 0 until pdf.numberOfPages)
+        if (!pdf.currentAccessPermission.canExtractContent()) throw SecurityException()
+        PDFTextStripper().apply {
+            startPage = index + 1
+            endPage = index + 1
+        }.getText(pdf).trim()
+    }
 
 internal fun renderPdf(
     file: File,

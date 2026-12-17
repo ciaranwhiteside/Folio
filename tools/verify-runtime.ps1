@@ -15,7 +15,7 @@ try {
     $checks=Get-Content -LiteralPath "$work/results.txt"
     $checks
     if($process.ExitCode -ne 0){throw "Runtime check failed. Inspect $work/errors.txt"}
-    foreach($engine in 'SQLite FTS5','FFmpeg','Zstandard','PDFBox','Interactive runtime'){
+    foreach($engine in 'SQLite FTS5','FFmpeg','Zstandard','PDFBox rendering, text and search','Interactive runtime'){
         if($checks -notcontains "$engine OK"){throw "Missing runtime check for $engine"}
     }
 } finally {

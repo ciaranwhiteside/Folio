@@ -15,7 +15,7 @@ import kotlinx.coroutines.*
 @Composable
 internal fun DocumentView(file: File, page: Page, zoom: Int, navigate: (Page) -> Unit) {
     when (file.kind) {
-        "pdf" -> PdfView(file, page)
+        "pdf" -> key(file, page.book, page.path) { PdfView(file, page, zoom) }
         "epub" -> ChapterView(file, page, zoom, navigate)
         else -> {
             val nested = page.path.startsWith("folio-epub:")
@@ -72,7 +72,7 @@ internal fun DocumentView(file: File, page: Page, zoom: Int, navigate: (Page) ->
                     key(file, path) { MapViewer(region!!, platform = Desktop) { LocalZim(file) } }
                 media != null -> IntegratedMedia(file, page, media!!)
                 doc == file -> DesktopArticle(file, page, zoom, navigate)
-                doc.kind == "pdf" -> PdfView(doc, page)
+                doc.kind == "pdf" -> key(doc, page.book, page.path) { PdfView(doc, page, zoom) }
                 else -> {
                     val prefix =
                         "folio-epub:" +
@@ -159,7 +159,10 @@ private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> U
 }
 
 @Composable
-private fun PdfView(file: File, page: Page) {
+private fun PdfView(file: File, page: Page, textSize: Int) {
+    var textMode by remember { mutableStateOf(false) }
+    var finding by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     val ref =
         remember(page) {
             "offset-pdf-" +
@@ -180,10 +183,16 @@ private fun PdfView(file: File, page: Page) {
     DisposableEffect(ref) {
         onDispose { if (tracking && count > 0) Desktop.write(ref, index.toString()) }
     }
+    if (finding) PdfSearch(file, query, { finding = false }) { i, term ->
+        finding = false
+        query = term
+        index = i
+        textMode = true
+    }
     Column(Modifier.fillMaxSize()) {
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             TextButton({ index-- }, enabled = index > 0) { Text("Prev") }
@@ -191,11 +200,33 @@ private fun PdfView(file: File, page: Page) {
                 Text("${index+1} / " + if (count > 0) "$count" else "…")
             }
             TextButton({ index++ }, enabled = index + 1 < count) { Text("Next") }
-            TextButton({ zoom -= .25f }, enabled = zoom > .5f) { Text("−") }
-            TextButton({ zoom = 1f }) { Text("${(zoom*100).toInt()}%") }
-            TextButton({ zoom += .25f }, enabled = zoom < 3f) { Text("+") }
+            TextButton({ textMode = !textMode }, enabled = count > 0) {
+                Text(if (textMode) "Original page" else "Text view")
+            }
+            TextButton({ finding = true }, enabled = count > 0) { Text("Find in PDF") }
+            if (!textMode) {
+                TextButton({ zoom -= .25f }, enabled = zoom > .5f) { Text("−") }
+                TextButton({ zoom = 1f }) { Text("${(zoom*100).toInt()}%") }
+                TextButton({ zoom += .25f }, enabled = zoom < 3f) { Text("+") }
+            }
         }
-        BoxWithConstraints(
+        if (textMode) key(index) {
+            val result by produceState<Result<String>?>(null, file, index) {
+                value = withContext(Dispatchers.IO) { runCatching { pdfPageText(file, index) } }
+            }
+            val loaded = result
+            if (loaded == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else key(query) {
+                val error = when (loaded.exceptionOrNull()) {
+                    null -> null
+                    is SecurityException -> "This PDF restricts text extraction."
+                    else -> "Couldn’t read text on this page."
+                }
+                PdfTextPanel(loaded.getOrNull().orEmpty(), index, textSize, query, error) {
+                    textMode = false
+                }
+            }
+        } else BoxWithConstraints(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.TopCenter,
         ) {
@@ -220,6 +251,14 @@ private fun PdfView(file: File, page: Page) {
                             throw e
                         } catch (_: Exception) {
                             failed = true
+                            // A broken image or crop box need not prevent reading the text layer.
+                            if (count == 0) {
+                                count = withContext(Dispatchers.IO) {
+                                    runCatching { org.apache.pdfbox.Loader.loadPDF(file).use { it.numberOfPages } }
+                                        .getOrDefault(0)
+                                }
+                                if (count > 0) index = index.coerceAtMost(count - 1)
+                            }
                         }
                     }
                 val img = bitmap
