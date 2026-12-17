@@ -276,13 +276,13 @@ internal fun DesktopOutline(
                     }
                     LaunchedEffect(Unit) { if (!contents) requester.requestFocus() }
                     val rows = found
+                    if (!contents) ShorterPassageSearch(query, rows?.isEmpty() == true) { query = it }
                     if (rows == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                     else if (rows.isEmpty()) {
                         Text(
                             if (term.isBlank()) "Enter a word or phrase" else "No matches",
                             Modifier.padding(12.dp),
                         )
-                        if (!contents) ShorterPassageSearch(term) { query = it }
                     } else
                         key(term, rows) {
                             val start =

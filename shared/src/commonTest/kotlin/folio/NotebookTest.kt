@@ -43,6 +43,16 @@ class NotebookTest {
             buildString { rows.writeQuotes(this) })
     }
 
+    @Test fun retryPreservesOriginalUntilManualEdit() {
+        val original = "  sea   ice "
+        val choices = passageChoices(original.trim())
+        assertEquals(listOf("sea", "ice"), choices.map { it.second })
+        val retry = PassageRetry(original, "ice")
+        assertEquals(original, retry.forInput("ice")?.original)
+        assertNull(retry.forInput("ices"))
+        assertEquals(1, passageChoices("x".repeat(100)).size)
+    }
+
     @Test fun failedShortPhrasesOfferDistinctSourceWords() {
         assertEquals(listOf("Greenhouse", "gases"), passageKeywords("Greenhouse, gases GASes"))
         assertEquals(listOf("東京", "海"), passageKeywords("東京・海"))

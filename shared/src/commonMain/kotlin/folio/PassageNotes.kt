@@ -7,6 +7,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 
 const val NOTE_LIMIT = 4000
@@ -72,24 +76,40 @@ internal fun passageKeywords(query: String): List<String> {
     return words.distinctBy { it.lowercase() }.sortedByDescending { it.length }.take(4)
 }
 
+internal data class PassageRetry(val original: String, val selected: String) {
+    fun forInput(input: String) = takeIf { selected == input }
+}
+
 @Composable
-fun ShorterPassageSearch(query: String, choose: (String) -> Unit) {
+fun ShorterPassageSearch(input: String, failed: Boolean, choose: (String) -> Unit) {
+    val state = remember { mutableStateOf<PassageRetry?>(null) }
+    val retry = state.value?.forInput(input)
+    if (state.value != null && retry == null) SideEffect { state.value = null }
+    if (!failed && retry == null) return
+    val original = retry?.original ?: input
+    val query = original.trim()
+    val choices = remember(query) { passageChoices(query) }
+    if (choices.isEmpty()) return
+    val scroll = key(input) { rememberScrollState() }
+    Row(Modifier.horizontalScroll(scroll)) {
+        if (retry != null) TextButton({
+            state.value = null
+            choose(original)
+        }) { Text("Restore phrase") }
+        choices.forEach { (label, value) ->
+            if (value != input) TextButton({
+                state.value = PassageRetry(original, value)
+                choose(value)
+            }) { Text(label) }
+        }
+    }
+}
+
+internal fun passageChoices(query: String): List<Pair<String, String>> {
     val ends = passageEnds(query)
-    if (ends == null) {
-        val words = passageKeywords(query)
-        if (words.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
-            words.forEach { word ->
-                TextButton({ choose(word) }) { Text("Find “$word”") }
-            }
-        }
-        return
-    }
+    if (ends == null) return passageKeywords(query).map { "Find “$it”" to it }
     val (start, end) = ends
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
-        TextButton({ choose(start) }) { Text("Find beginning") }
-        interiorPhrase(query)?.let { phrase ->
-            TextButton({ choose(phrase) }) { Text("Find middle") }
-        }
-        if (start != end) TextButton({ choose(end) }) { Text("Find ending") }
-    }
+    return listOfNotNull("Find beginning" to start,
+        interiorPhrase(query)?.let { "Find middle" to it }, "Find ending" to end)
+        .filter { it.second.isNotBlank() }.distinctBy { it.second }
 }

@@ -93,6 +93,7 @@ internal fun DocumentSearch(file: File, initial: String, close: () -> Unit, sele
                     },
                     label = { Text(if (epub) "Search all chapters" else "Search all pages") }, singleLine = true)
                 val pages = hits
+                folio.ShorterPassageSearch(input, pages.isEmpty() && !searching && failure == null) { input = it }
                 if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
                 failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 when {
@@ -100,7 +101,6 @@ internal fun DocumentSearch(file: File, initial: String, close: () -> Unit, sele
                     pages.isEmpty() && (searching || failure != null) -> Unit
                     pages.isEmpty() -> {
                         Text(if (epub) "No matches in this book." else "No matches in accessible text. Scanned pages may contain only images.")
-                        folio.ShorterPassageSearch(query) { input = it }
                     }
                     else -> {
                         if (pages.size > LIBRARY_LIMIT)

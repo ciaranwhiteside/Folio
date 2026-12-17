@@ -407,8 +407,8 @@ internal fun ArchiveView(
                     }
                     IconButton({ find = false }) { Icon(Icons.Outlined.Close, "Close find") }
                 }
-            if (find && matches == "0") {
-                folio.ShorterPassageSearch(term) {
+            if (find) {
+                folio.ShorterPassageSearch(term, matches == "0") {
                     matches = ""
                     fallback = null
                     term = it
