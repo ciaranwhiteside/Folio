@@ -59,6 +59,24 @@ class DocumentsTest {
     }
 
     @Test
+    fun nearbyTitleWindow() {
+        val archive = File.createTempFile("folio-window", ".zim")
+        try {
+            zim(archive, "<p>Ice</p>".encodeToByteArray(), "text/html", "Glacier")
+            LocalZim(archive).use { zim ->
+                val p = zim.nearbyTitles("linked", "glaceir").single()
+                assertEquals("linked", p.book)
+                assertEquals("Glacier", p.title)
+                assertEquals("Glacier", p.path)
+            }
+            zim(archive, byteArrayOf(1, 2), "image/png", "Glacier")
+            LocalZim(archive).use { assertTrue(it.nearbyTitles("linked", "glaceir").isEmpty()) }
+        } finally {
+            archive.delete()
+        }
+    }
+
+    @Test
     fun embeddedMedia() =
         runBlocking<Unit> {
             val archive = File.createTempFile("folio-media", ".zim")

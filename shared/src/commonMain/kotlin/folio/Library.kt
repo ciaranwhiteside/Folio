@@ -147,6 +147,8 @@ interface Platform {
 
     suspend fun excerpt(page: Page): String = page.body.substringBefore("\n\n")
 
+    suspend fun nearbyTitles(book: Book, query: String): List<Page> = emptyList()
+
     suspend fun search(book: Book, query: String): List<Page>
 
     // A title batch may arrive before indexed text. Return only additional hits afterwards.

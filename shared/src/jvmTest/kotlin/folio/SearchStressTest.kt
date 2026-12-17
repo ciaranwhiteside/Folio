@@ -7,6 +7,37 @@ import kotlinx.coroutines.flow.*
 
 class SearchStressTest {
     @Test
+    fun typoSuggestions() = runBlocking {
+        val page = Page("sky", "meteor", "Meteor showers")
+        val sky = Book("sky", "Astronomy", "", listOf(page))
+        assertEquals(1_008, TitleMatcher("metoer").score(page.title))
+        assertEquals(1000, TitleMatcher("glasier").score("Glacier"))
+        assertEquals(1000, TitleMatcher("cafe").score("Café"))
+        assertNull(TitleMatcher("stars").score("Earth"))
+        assertEquals(
+            page,
+            suggestTitles(listOf(sky), listOf(page), "metoer", false) { _, _ -> emptyList() }
+                .single()
+                .page,
+        )
+        val shelves = List(50000) { Book(it.toString(), "Volume $it", "") } + sky
+        var calls = 0
+        val hits =
+            suggestTitles(shelves, emptyList(), "astronmy", false) { _, _ ->
+                calls++
+                emptyList()
+            }
+        assertEquals(sky, hits.single().book)
+        assertEquals(12, calls)
+        assertTrue(
+            suggestTitles(shelves.take(1), listOf(page), "metoer", true) { _, _ ->
+                    error("unnecessary archive access")
+                }
+                .isEmpty()
+        )
+    }
+
+    @Test
     fun partialFailureDoesNotLoseResults() = runBlocking {
         val books = listOf("ok", "missing", "timeout").map { Book(it, it, "") }
         val last =

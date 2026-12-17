@@ -533,6 +533,14 @@ class Library(private val app: Application, private val directory: String = "arc
     private val indexLocks = Array(64) { Mutex() }
     private val searchIO = Dispatchers.IO.limitedParallelism(3)
 
+    override suspend fun nearbyTitles(book: Book, query: String) =
+        withContext(searchIO) {
+            if (book.id.startsWith("link-doc-")) return@withContext emptyList()
+            val zim =
+                if (book.id.startsWith("link-")) linked.open(book.id) else LocalZim(file(book.id))
+            zim.use { it.nearbyTitles(book.id, query) }
+        }
+
     override suspend fun search(book: Book, query: String) = lookup(book, query, null)
 
     override suspend fun searchInStages(

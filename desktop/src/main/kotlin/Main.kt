@@ -210,6 +210,12 @@ internal object Desktop : Platform {
             io.folio.reader.https(url).inputStream.buffered().use { parseCatalog(it) }
         }
 
+    override suspend fun nearbyTitles(book: Book, query: String) =
+        withContext(Dispatchers.IO) {
+            if (!book.id.startsWith("zim-")) return@withContext emptyList()
+            LocalZim(File(paths.get(book.id, ""))).use { it.nearbyTitles(book.id, query) }
+        }
+
     override suspend fun search(book: Book, query: String) =
         withContext(Dispatchers.IO) {
             runCatching { findDocument(File(paths.get(book.id, "")), book, query) }

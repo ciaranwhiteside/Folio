@@ -1859,23 +1859,66 @@ private fun Results(
                 )
             }
         val latest = recent.filter { scoped == null || it.book == scoped.id }
-        if (browse && collections.isEmpty()) Empty("No collections match this name")
-        else if (
-            !browse &&
+        val missed =
+            if (browse) collections.isEmpty()
+            else
                 !loading &&
-                result.pages.isEmpty() &&
-                notebook.isEmpty() &&
-                result.failures == 0 &&
-                collections.isEmpty() &&
-                query.isNotBlank()
-        )
-            Empty(
-                if (scoped == null)
-                    "No matches for “$query”. Try fewer words or a different spelling."
-                else
-                    "No matches in ${scoped.title}. Choose All results to search the whole library."
-            )
+                    result.pages.isEmpty() &&
+                    notebook.isEmpty() &&
+                    result.failures == 0 &&
+                    collections.isEmpty() &&
+                    query.isNotBlank()
+        var alternatives by
+            remember(query, missed, searchBook, browse) { mutableStateOf<List<Suggestion>?>(null) }
+        LaunchedEffect(missed, sources, query, browse, saved) {
+            if (!missed) return@LaunchedEffect
+            delay(160)
+            alternatives =
+                withContext(Dispatchers.Default) {
+                    suggestTitles(
+                        if (browse) books else sources,
+                        saved,
+                        query,
+                        browse,
+                        platform::nearbyTitles,
+                    )
+                }
+        }
         LazyColumn(state = scroll) {
+            if (missed) {
+                item {
+                    Column(
+                        Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            if (browse) "No collections match this name"
+                            else "No matches for “$query”",
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        if (alternatives == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else
+                            Text(
+                                if (alternatives!!.isNotEmpty()) "Similar titles"
+                                else if (scoped != null) "Try fewer words or choose All results."
+                                else "Try fewer words or a different spelling.",
+                                color = colors.onSurfaceVariant,
+                            )
+                    }
+                }
+                items(alternatives.orEmpty()) { hit ->
+                    val page = hit.page
+                    if (page == null)
+                        Entry(
+                            hit.title,
+                            "Collection · " + hit.book.info,
+                            Icons.Outlined.LocalLibrary,
+                        ) {
+                            select(hit.book)
+                        }
+                    else Entry(hit.title, hit.book.title, Icons.Outlined.Search) { open(page) }
+                }
+            }
             if (
                 !browse &&
                     scoped != null &&

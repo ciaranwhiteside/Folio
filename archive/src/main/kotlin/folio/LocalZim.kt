@@ -234,6 +234,32 @@ class LocalZim(
         }
     }
 
+    // Binary search the sorted path directory, then read a small window around
+    // the insertion point. No article bodies or full index scans for corrections.
+    fun nearbyTitles(book: String, query: String): List<Page> {
+        val q = query.trim().lowercase()
+        require(q.length in 3..80)
+        val found = linkedMapOf<String, Page>()
+        for (key in
+            listOf(q, q.replaceFirstChar { it.uppercase() })
+                .flatMap { listOf(it, it.replace(' ', '_')) }
+                .distinct()) {
+            val center = lower("C$key")
+            for (i in maxOf(0, center - 20) until minOf(count, center + 20)) {
+                val e = entry(i)
+                if (
+                    e.key.startsWith('C') &&
+                        (e.mime == 65535 ||
+                            types.getOrNull(e.mime)?.startsWith("text/html") == true)
+                ) {
+                    val path = e.key.drop(1)
+                    found[path] = Page(book, path, e.title)
+                }
+            }
+        }
+        return found.values.toList()
+    }
+
     fun search(query: String): List<Page> {
         val name = query.trim().replace(' ', '_')
         val keys =
