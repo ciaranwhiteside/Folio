@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 
 private fun Listing.inLanguage(lang: String) =
-    lang.isEmpty() || language.split(',').any { it.trim().equals(lang, true) }
+    lang.isEmpty() || language.equals(lang, true) || language.split(',').any { it.trim().equals(lang, true) }
 
 internal fun Listing.sourceKey(): String {
     val directory = url.substringAfter("/zim/", "").substringBefore('/', "").lowercase()
@@ -69,15 +69,12 @@ internal fun OfflineSources(
     }
     if (!open || copy == null) return
     var query by remember { mutableStateOf("") }
-    val counts =
-        remember(copy, lang) {
-            val sources =
-                copy.items.filter { it.inLanguage(lang) }.groupingBy { it.sourceKey() }.eachCount()
-            mapOf("" to sources.values.sum()) + sources
-        }
+    val counts = catalogWork(copy.items.size, copy, lang) { check ->
+        copy.items.sourceCounts(lang, check)
+    }
     val rows =
         remember(counts, query) {
-            counts.keys
+            counts.orEmpty().keys
                 .filter { sourceName(it).contains(query.trim(), true) }
                 .sortedBy { if (it.isEmpty()) "" else sourceName(it).lowercase() }
         }
@@ -92,7 +89,10 @@ internal fun OfflineSources(
                     Modifier.padding(vertical = 8.dp),
                     style = MaterialTheme.typography.labelMedium,
                 )
-                LazyColumn {
+                if (counts == null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("Counting editions…", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                } else LazyColumn {
                     if (rows.isEmpty()) item { Text("No matching sources") }
                     items(rows, key = { it }) { key ->
                         Row(
@@ -125,23 +125,42 @@ internal fun OfflineSources(
     )
 }
 
+internal fun List<Listing>.sourceCounts(lang: String, check: () -> Unit = {}): Map<String, Int> {
+    val counts = mutableMapOf<String, Int>()
+    var total = 0
+    forEachIndexed { i, item ->
+        if (i % 128 == 0) check()
+        if (item.inLanguage(lang)) {
+            val key = item.sourceKey()
+            counts[key] = (counts[key] ?: 0) + 1
+            total++
+        }
+    }
+    counts[""] = total
+    return counts
+}
+
 internal fun List<Listing>.localCatalogSearch(
     term: String,
     lang: String,
     source: String,
+    check: () -> Unit = {},
 ): List<Listing> {
+    val blank = term.isBlank()
+    if (blank && lang.isEmpty() && source.isEmpty()) return this
     val words = term.trim().split(Regex("\\s+")).distinct()
-    return filter { item ->
+    return filterIndexed { i, item ->
+        if (i % 128 == 0) check()
         if (!item.inLanguage(lang) || (source.isNotEmpty() && item.sourceKey() != source))
-            return@filter false
+            return@filterIndexed false
+        if (blank) return@filterIndexed true
         val name = item.url.substringAfterLast('/')
-        term.isBlank() ||
-            words.all { word ->
-                item.title.contains(word, true) ||
-                    item.description.contains(word, true) ||
-                    name.contains(word, true) ||
-                    item.flavour.contains(word, true)
-            }
+        words.all { word ->
+            item.title.contains(word, true) ||
+                item.description.contains(word, true) ||
+                name.contains(word, true) ||
+                item.flavour.contains(word, true)
+        }
     }
 }
 

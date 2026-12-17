@@ -7,6 +7,39 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.*
 
 class ExploreFilterTest {
+    @Test fun offlineSourcePickerAppliesAndClears() {
+        val saved = CatalogCopy(List(6000) { i ->
+            val source = if (i % 3 == 0) "ted" else "devdocs"
+            Listing("Book $i", "https://example.org/zim/$source/book$i.zim", 120, "", language = "eng")
+        }, "Today")
+        val platform = object : Platform by Desktop {
+            override val archives = MutableStateFlow(emptyList<Book>())
+            override val updates: UpdateChecks? = null
+            override val offlineCatalog = object : OfflineCatalog {
+                override suspend fun readCatalog() = saved
+                override suspend fun refreshCatalog(progress: (Float) -> Unit) = error("Unexpected refresh")
+                override suspend fun deleteCatalog() = error("Unexpected delete")
+            }
+            override fun read(key: String) = if (key == "offline-catalog") "yes" else null
+            override suspend fun catalog(query: String, language: String, start: Int) = error("Unexpected network")
+        }
+        val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f)) {
+            Folio(platform, initial = Destination(tab = 1))
+        }
+        try {
+            with(ReaderControls(scene)) {
+                await("6000 editions loaded")
+                click("All sources")
+                await("2000")
+                click("TED")
+                await("2000 editions loaded")
+                click("TED")
+                click("All sources")
+                await("6000 editions loaded")
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun rapidLargeCatalogFiltersShowOnlyLatestResults() {
         val platform = object : Platform by Desktop {
             override val archives = MutableStateFlow(emptyList<Book>())

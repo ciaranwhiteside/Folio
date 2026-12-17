@@ -32,6 +32,23 @@ class CatalogScanTest {
         assertEquals(data.first(), index.select(filters, CatalogOrder.Date, true).groups.single().single())
     }
 
+    @Test fun offlineSourceCountsAndSearchCancelObsoleteRequests() {
+        val rows = List(100_000) { i ->
+            val source = if (i % 2 == 0) "ted" else "wikivoyage"
+            Listing("Atlas $i", "https://example.org/zim/$source/atlas$i.zim", 1, "",
+                language = if (i % 4 == 0) "eng, fra" else "ENG")
+        }
+        assertSame(rows, rows.localCatalogSearch("", "", ""))
+        assertEquals(mapOf("" to 25000, "ted" to 25000), rows.sourceCounts("fra"))
+        assertEquals(mapOf("" to 100000, "ted" to 50000, "wikivoyage" to 50000), rows.sourceCounts("eng"))
+        assertEquals(listOf(rows.last()), rows.localCatalogSearch("99999 Atlas", "eng", "wikivoyage"))
+        var checks = 0
+        fun cancel() { if (++checks == 3) throw CancellationException() }
+        assertFailsWith<CancellationException> { rows.sourceCounts("eng", ::cancel) }
+        checks = 0
+        assertFailsWith<CancellationException> { rows.localCatalogSearch("atlas", "eng", "", ::cancel) }
+    }
+
     private fun page(start: Int, size: Int = 30) = List(size) {
         val n = start + it
         Listing("Book $n", "https://example.org/$n.zim", 120, "", pictures = n >= 111)

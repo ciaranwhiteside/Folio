@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
 @Composable
-private fun <T : Any> catalogWork(size: Int, vararg keys: Any?, work: (() -> Unit) -> T): T? {
+internal fun <T : Any> catalogWork(size: Int, vararg keys: Any?, work: (() -> Unit) -> T): T? {
     if (size <= 120) return remember(*keys) { work {} }
     // Reset stale results immediately without hashing an entire catalog as a Compose key.
     val request = remember(*keys) { Any() }
@@ -198,7 +198,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             error = saved == null
             books =
                 withContext(Dispatchers.Default) {
-                    saved?.items.orEmpty().localCatalogSearch(term, lang, source)
+                    saved?.items.orEmpty().localCatalogSearch(term, lang, source) { ensureActive() }
                 }
             loading = false
             return@LaunchedEffect
