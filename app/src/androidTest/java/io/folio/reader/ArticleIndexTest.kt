@@ -13,6 +13,48 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ArticleIndexTest {
+    @Test fun openLoadedPreview() = runBlocking<Unit> {
+        val mode = InstrumentationRegistry.getArguments().getString("previewTap")
+        assumeTrue(mode in listOf("lead", "expanded", "title"))
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val ctx = instrumentation.targetContext
+        val library = (ctx.applicationContext as FolioApp).store
+        library.ready.await()
+        val book = library.archives.value.single { it.id == "noindex91" }
+        check(!library.articleIndex.exists(book))
+        val query = "greenhouse"
+        val pages = searchProgressively(listOf(book), query, LIBRARY_LIMIT, library::searchArchive).last().pages
+        val expanded = mode == "expanded"
+        val hit = if (expanded) pages.drop(1).take(6).first { library.excerpt(it).contains(query, true) }
+            else pages.first()
+        assertTrue(hit.matchText.isBlank())
+        val text = library.excerpt(hit)
+        assertTrue(text.contains(query, true))
+        val device = UiDevice.getInstance(instrumentation)
+        fun find(selector: androidx.test.uiautomator.BySelector) =
+            requireNotNull(device.wait(Until.findObject(selector), 10000)) { "Missing $selector for ${hit.title}" }
+        ctx.startActivity(Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        find(By.text("Search your library")).click()
+        find(By.clazz("android.widget.EditText")).text = query
+        find(By.text(pages.first().title))
+        if (device.hasObject(By.pkg("com.google.android.inputmethod.latin"))) device.pressBack()
+        device.waitForIdle()
+        if (expanded) find(By.desc("Preview " + hit.title)).click()
+        val preview = searchExcerpt(text, query, if (expanded) 52 else 24).text
+        val selector = By.text(preview)
+        find(selector)
+        device.waitForIdle()
+        find(if (mode == "title") By.text(hit.title) else selector).click()
+        if (mode != "title") {
+            find(By.clazz("android.widget.EditText").text(query))
+            find(By.textStartsWith("1/"))
+            find(By.desc("Close find")).click()
+        }
+        find(By.text("Contents"))
+        assertFalse(device.hasObject(By.desc("Close find")))
+    }
+
     @Test fun openIndexedPassage() = runBlocking<Unit> {
         assumeTrue(InstrumentationRegistry.getArguments().getString("indexPassage") == "yes")
         val instrumentation = InstrumentationRegistry.getInstrumentation()
