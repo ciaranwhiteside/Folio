@@ -3,6 +3,29 @@ package folio
 import kotlin.test.*
 
 class NotebookQueryTest {
+    @Test fun broadCollectionSearchRanksDirectHitsAndDefersExcerptReads() {
+        val pages = List(100_000) { Page("guide", "$it", "Entry $it") } +
+            listOf(Page("guide", "a", "River delta"), Page("guide", "b", "River"))
+        var reads = 0
+        val notes = object : Map<Pair<String, String>, Page> by emptyMap() {
+            override fun get(key: Pair<String, String>): Page? {
+                reads++
+                return if (key.second == "99999") Page("guide", key.second, "Walk along the river") else null
+            }
+        }
+        val hits = personalMatches(pages, notes, setOf("guide"), null, "river", mapOf("guide" to "River atlas"))
+        assertEquals(pages.size, hits.size)
+        assertEquals(pages.size, reads)
+        assertEquals("River", hits[1].displayTitle)
+        assertEquals("River delta", hits[2].displayTitle)
+        assertEquals("0", hits[3].page.path)
+        assertEquals("99998", hits.last().page.path)
+        assertEquals(pages.size, reads)
+        assertEquals("Walk along the river", hits.first().excerpt)
+        assertEquals(pages.size + 1, reads)
+        assertFailsWith<IndexOutOfBoundsException> { hits[hits.size] }
+    }
+
     private val page = Page("sky", "meteor", "Meteor showers")
     private val clip = Clip(page, "Field guide", "Look before dawn #summer #夜")
 

@@ -1953,9 +1953,10 @@ private fun Results(
     val browse = books.size > 1 && onlyCollections
     val notebookQuery = remember(query) { NotebookQuery(query) }
     val searchNotebook = !browse && query.isNotBlank() && saved.isNotEmpty()
-    var personal by remember(saved, annotations, titles, scoped, query, browse) {
-        mutableStateOf<List<PersonalHit>?>(if (searchNotebook) null else emptyList())
+    val personalState = remember(saved, annotations, titles, scoped, query, browse) {
+        mutableStateOf<List<PersonalHit>?>(if (searchNotebook) null else emptyList(), referentialEqualityPolicy())
     }
+    var personal by personalState
     LaunchedEffect(saved, annotations, titles, scoped, query, browse) {
         if (searchNotebook) personal = withContext(Dispatchers.Default) {
             personalMatches(saved, annotations, titles.keys, scoped?.id, query, titles) {
@@ -2250,7 +2251,8 @@ private fun Results(
                 }
             if (notebook.isNotEmpty()) {
                 item { ShelfHeading("From your notebook · ${notebook.size}") }
-                items(notebook.take(personalLimit)) { hit ->
+                items(minOf(notebook.size, personalLimit)) { index ->
+                    val hit = remember(personalState, index) { notebook[index] }
                     Column(
                         Modifier.fillMaxWidth()
                             .clickable { open(hit.page) }

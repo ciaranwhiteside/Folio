@@ -34,6 +34,14 @@ internal class NotebookQuery(raw: String) {
         terms.all { title.contains(it, true) || source.contains(it, true) || note.contains(it, true) } &&
             (tags.isEmpty() || (knownTags ?: tagsIn(note)).containsAll(tags))
 
+    // Called only for matches. A tag constraint can only be satisfied by the note.
+    fun matchesNote(note: String) = tags.isNotEmpty() ||
+        (note.isNotEmpty() && terms.any { note.contains(it, ignoreCase = true) })
+
+    fun matchesTitle(title: String) = terms.any { title.contains(it, ignoreCase = true) }
+
+    fun exactTitle(title: String) = terms.singleOrNull()?.equals(title, ignoreCase = true) == true
+
     private fun exactTag(text: String, at: Int, length: Int): Boolean {
         if (at > 0 && !text[at - 1].isWhitespace()) return false
         val next = text.getOrNull(at + length) ?: return true
