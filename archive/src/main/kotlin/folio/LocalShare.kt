@@ -28,13 +28,14 @@ internal class LocalShare(
     selection: List<SharedArchive>,
     address: InetAddress,
     minutes: Int = 15,
+    private val reading: Boolean = false,
 ) : Closeable {
     constructor(file: File, address: InetAddress, title: String = "collection", minutes: Int = 15) :
         this(listOf(SharedArchive(file, title)), address, minutes)
     init { require(minutes in setOf(15, 60, 180)) }
     private val archives = selection.toList()
     private val root = "/" + UUID.randomUUID() + "/"
-    private val catalog = if (archives.size > 1) nearbyCatalog(archives) else null
+    private val catalog = if (reading || archives.size > 1) nearbyCatalog(archives, reading) else null
     private val routes = archives.mapIndexed { index, archive ->
         (root + if (catalog == null) "collection.zim" else "$index.zim") to archive
     }.toMap()
@@ -116,12 +117,28 @@ internal class LocalShare(
         val verb = lines.first().substringBefore(' ')
         val target = lines.first().substringAfter(' ').substringBefore(' ')
         if (verb != "GET" && verb != "HEAD") return headers("404 Not Found")
-        if (catalog != null && target == root) {
-            headers("200 OK", "Content-Type: text/html; charset=utf-8\r\n" +
-                "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'\r\n" +
-                "Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Length: ${catalog.size}\r\n")
-            if (verb == "GET") output.write(catalog)
-            return
+        fun respond(response: NearbyResponse, status: String = "200 OK") {
+            headers(status, "Content-Type: ${response.mime}\r\n" +
+                "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'\r\n" +
+                "Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Length: ${response.bytes.size}\r\n")
+            if (verb == "GET") output.write(response.bytes)
+        }
+        if (catalog != null && target == root)
+            return respond(NearbyResponse("text/html; charset=utf-8", catalog))
+        if (reading && target.startsWith(root + "read/")) {
+            val index = target.removePrefix(root + "read/").substringBefore('?').toIntOrNull()
+                ?: return headers("404 Not Found")
+            val item = archives.getOrNull(index) ?: return headers("404 Not Found")
+            if (!item.unchanged()) return headers("410 Gone")
+            val response = try {
+                nearbyRead(item, target.substringAfter('?', ""))
+            } catch (_: Exception) {
+                return respond(NearbyResponse("text/html; charset=utf-8",
+                    """<!doctype html><meta name="viewport" content="width=device-width"><title>Folio</title>
+                    <p>This entry is unavailable in browser reading mode. Download the collection to open it in Folio.</p>
+                    <a href="../">Return to collections</a>""".encodeToByteArray()), "404 Not Found")
+            }
+            return respond(response)
         }
         val selected = routes[target] ?: return headers("404 Not Found")
         if (!selected.unchanged()) return headers("410 Gone")

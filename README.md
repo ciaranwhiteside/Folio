@@ -196,7 +196,11 @@ Windows opens local files in place. Leave them at the selected path. Windows sup
 
 ### Share a collection nearby
 
-On a trusted private network, open **Share nearby** on a supported local ZIM. Choose **Add collections** to include other local ZIMs. Search by title and check each collection to include. The original collection stays selected. Choose a timer before starting, then scan the QR code with the receiving device. A single selection downloads directly. Multiple selections open a browser catalog with individual download links. Linked Android archives and standalone documents are excluded. The link uses unencrypted HTTP. Keep the dialog open until the recipient confirms the download. The byte count includes retries and partial requests, so it cannot confirm delivery. Closing the dialog or reaching the time limit stops all active transfers.
+On a trusted private network, open **Share nearby** on a supported local ZIM. Choose **Add collections** to include other local ZIMs. Search by title and check each collection to include. The original collection stays selected. Choose a timer before starting, then scan the QR code with the receiving device. By default a single selection downloads directly. Multiple selections open a browser catalog with individual download links. Linked Android archives and standalone documents are excluded. The link uses unencrypted HTTP. Keep the dialog open until the recipient confirms the download. The byte count includes retries and partial requests, so it cannot confirm delivery. Closing the dialog or reaching the time limit stops all active transfers.
+
+### Read on another device without installing Folio
+
+Before starting **Share nearby**, turn on **Allow browser reading**. Open the QR link, choose **Read**, and browse titles or search by the beginning of a title. The browser receives simplified articles with local links, supported raster images and expandable quick facts. Archive scripts, external resources, embedded documents and video are excluded. Use the download link for the full archive. The share link and article requests travel over unencrypted HTTP, so use a trusted private network.
 
 ### Navigate a long PDF
 

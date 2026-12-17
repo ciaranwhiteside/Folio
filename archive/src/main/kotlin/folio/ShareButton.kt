@@ -36,6 +36,7 @@ internal fun ShareButton(
             !it.id.startsWith("doc-") }.distinctBy { it.id }
     }
     var extras by remember(book.id) { mutableStateOf(emptyList<Book>()) }
+    var reading by remember { mutableStateOf(false) }
     var minutes by remember { mutableIntStateOf(15) }
     var picking by remember { mutableStateOf(false) }
     if (picking) {
@@ -68,7 +69,7 @@ internal fun ShareButton(
                         require(source.extension.equals("zim", true))
                         SharedArchive(source, it.title)
                     }
-                    LocalShare(selection, lanAddress(), minutes).use { server ->
+                    LocalShare(selection, lanAddress(), minutes, reading).use { server ->
                         withContext(Dispatchers.Main) {
                             seconds = minutes * 60
                             url = server.url
@@ -114,6 +115,12 @@ internal fun ShareButton(
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
                 if (!active) {
                     extra()
+                    Row(Modifier.fillMaxWidth().toggleable(reading, role = Role.Checkbox) { reading = it }
+                        .heightIn(min = 48.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(reading, null)
+                        Text("Allow browser reading", Modifier.padding(start = 10.dp))
+                    }
+                    if (reading) Text("Readers can search titles and open articles without downloading. Searches and page requests travel over this network.", style = MaterialTheme.typography.bodySmall)
                     Text("Stop sharing after", style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (duration in listOf(15, 60, 180)) {
@@ -139,7 +146,7 @@ internal fun ShareButton(
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    Text("Scan with the other device’s camera or open the link in a browser.")
+                    Text(if (reading) "Scan to read or download in a browser." else "Scan with the other device’s camera or open the link in a browser.")
                     val qr =
                         remember(url) { QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, 1, 1) }
                     Canvas(
