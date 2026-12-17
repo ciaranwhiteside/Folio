@@ -55,7 +55,27 @@ private fun Option(label: String, checked: Boolean, count: Int?, modifier: Modif
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+// Measure wrapped labels at the actual half width before equalizing the two cells.
+@Composable
+private fun FilterPair(
+    stacked: Boolean,
+    first: @Composable (Modifier) -> Unit,
+    second: @Composable (Modifier) -> Unit,
+) {
+    if (stacked) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            first(Modifier.fillMaxWidth())
+            second(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val cell = Modifier.weight(1f).fillMaxHeight()
+            first(cell)
+            second(cell)
+        }
+    }
+}
+
 @Composable
 internal fun CatalogControls(
     lang: String,
@@ -143,22 +163,27 @@ internal fun CatalogControls(
                     }
                 }
             }
-            val cell = Modifier.weight(1f).fillMaxRowHeight()
-            Option(ui.catalog("Under 1 GB"), small, counts[CatalogConstraint.Size], cell) {
-                focus.clearFocus()
-                onSize(it)
+            FilterPair(stacked, { cell ->
+                Option(ui.catalog("Under 1 GB"), small, counts[CatalogConstraint.Size], cell) {
+                    focus.clearFocus()
+                    onSize(it)
+                }
+            }) { cell ->
+                Option(ui.catalog("With images"), images, counts[CatalogConstraint.Images], cell) {
+                    focus.clearFocus()
+                    onImages(it)
+                }
             }
-            Option(ui.catalog("With images"), images, counts[CatalogConstraint.Images], cell) {
-                focus.clearFocus()
-                onImages(it)
-            }
-            Option(ui.catalog("Fits storage"), fits, counts[CatalogConstraint.Space], cell) {
-                focus.clearFocus()
-                onFits(it)
-            }
-            Option(ui.catalog("Full-text index"), indexed, counts[CatalogConstraint.Index], cell) {
-                focus.clearFocus()
-                onIndex(it)
+            FilterPair(stacked, { cell ->
+                Option(ui.catalog("Fits storage"), fits, counts[CatalogConstraint.Space], cell) {
+                    focus.clearFocus()
+                    onFits(it)
+                }
+            }) { cell ->
+                Option(ui.catalog("Full-text index"), indexed, counts[CatalogConstraint.Index], cell) {
+                    focus.clearFocus()
+                    onIndex(it)
+                }
             }
         }
     }
