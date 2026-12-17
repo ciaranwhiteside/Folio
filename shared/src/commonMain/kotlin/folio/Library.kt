@@ -54,6 +54,7 @@ data class Transfer(
 )
 
 interface Transfers {
+    @Composable fun NotificationControl() {}
     val supportsMeteredControl: Boolean
         get() = true
 

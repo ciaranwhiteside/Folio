@@ -144,6 +144,8 @@ private fun NetworkCapabilities?.connection(): Connection {
 }
 
 class TransferQueue(private val app: Application, private val library: Library) : Transfers {
+    @androidx.compose.runtime.Composable
+    override fun NotificationControl() = TransferAlerts(library)
     private val manager by lazy { WorkManager.getInstance(app) }
     private val prefs = app.getSharedPreferences("queue", 0)
     private val directory = File(app.filesDir, "transfers")
@@ -458,7 +460,7 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
     private val queue = library.transfers
 
     private fun foreground(t: Ticket, status: String, percent: Int?): ForegroundInfo {
-        val channel = "collections"
+        val channel = TRANSFER_CHANNEL
         val service = applicationContext.getSystemService(NotificationManager::class.java)
         service.createNotificationChannel(
             NotificationChannel(channel, "Collection transfers", NotificationManager.IMPORTANCE_LOW)

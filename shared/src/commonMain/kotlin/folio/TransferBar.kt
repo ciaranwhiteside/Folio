@@ -155,6 +155,7 @@ fun DownloadCenter(
                     Text("Explore")
                 }
             }
+            queue.NotificationControl()
         }
         if (space != null && space.summary.isNotEmpty()) item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -19,7 +19,7 @@ class TransferRestartTest {
     @Test
     fun controlsSurviveRestart() {
         val phase = InstrumentationRegistry.getArguments().getString("restartPhase")
-        assumeTrue(phase in listOf("seed", "explore", "failure", "policy", "resume", "network", "cancel", "blocked", "retry", "empty"))
+        assumeTrue(phase in listOf("seed", "alerts", "explore", "failure", "policy", "resume", "network", "cancel", "blocked", "retry", "empty"))
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertNull(context.getSystemService(ConnectivityManager::class.java).activeNetwork)
         val library = (context.applicationContext as FolioApp).store
@@ -43,6 +43,28 @@ class TransferRestartTest {
                         queue.tasks.first { it.single().status == "Waiting for a connection" }
                         queue.pause(id)
                         queue.tasks.first { it.single().paused }
+                    }
+                    "alerts" -> {
+                        check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+                        check(task.paused && library.read("asked") == null)
+                        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                        fun screen(activity: Class<*>) {
+                            context.startActivity(Intent(context, activity).putExtra("tab", DOWNLOADS_TAB)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                            device.waitForIdle()
+                        }
+                        screen(MainActivity::class.java)
+                        check(device.wait(Until.hasObject(By.text("Search your library")), 10000))
+                        check(library.read("asked") == null)
+                        screen(WorkspaceActivity::class.java)
+                        val enable = requireNotNull(device.wait(Until.findObject(By.text("Enable")), 10000))
+                        check(library.read("asked") == null)
+                        enable.click()
+                        val deny = By.res("com.android.permissioncontroller", "permission_deny_button")
+                        requireNotNull(device.wait(Until.findObject(deny), 5000)).click()
+                        check(device.wait(Until.hasObject(By.textContains("Follow progress here")), 5000))
+                        check(queue.tasks.value.single().paused)
+                        check(library.read("asked") == "1")
                     }
                     "explore", "retry" -> {
                         check(task.paused && task.removing == (phase == "retry"))

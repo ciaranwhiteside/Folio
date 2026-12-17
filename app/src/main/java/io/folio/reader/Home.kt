@@ -102,7 +102,6 @@ class MainActivity : ComponentActivity() {
     private var featured = 0
     private var job: Job? = null
     private var coverJob: Job? = null
-    private val permission = registerForActivityResult(RequestPermission()) {}
     private val picker =
         registerForActivityResult(OpenMultipleDocuments()) { uris ->
             if (uris.size > 1) {
@@ -513,13 +512,6 @@ class MainActivity : ComponentActivity() {
                                     R.string.transfer_summary,
                                     (tasks.firstOrNull { !it.paused } ?: tasks.first()).status,
                                 )
-                            if (
-                                android.os.Build.VERSION.SDK_INT >= 33 &&
-                                    library.read("asked") == null
-                            ) {
-                                library.write("asked", "1")
-                                permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                            }
                         }
                     }
                 }

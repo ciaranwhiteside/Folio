@@ -18,7 +18,6 @@ import folio.*
 import java.io.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -50,14 +49,6 @@ class WorkspaceActivity : ComponentActivity() {
                     },
             )
         setContent {
-            val permission = rememberLauncherForActivityResult(RequestPermission()) {}
-            LaunchedEffect(library) {
-                if (android.os.Build.VERSION.SDK_INT >= 33 && library.read("asked") == null) {
-                    library.transfers.tasks.first { it.isNotEmpty() }
-                    library.write("asked", "1")
-                    permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
             CompositionLocalProvider(
                 LocalDisplay provides FontFamily(Font(R.font.display)),
                 LocalInterface provides
