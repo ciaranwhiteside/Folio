@@ -84,7 +84,17 @@ On Android, double-tap an original PDF page or archive photo to zoom toward the 
 
 In an EPUB, select the current chapter to open Chapters. Type words from its title in any order or enter a chapter number. The numbered chapter appears first, followed by title matches. Clear the filter to return to the current chapter.
 
-Run `./gradlew :desktop:liveResume` to check live download recovery against two public Kiwix archive editions. The task interrupts each transfer twice, reports HTTP ranges, checks both ZIM trailers and pinned SHA-256 hashes, and removes its temporary files. The regular test suite stays offline.
+Run `./gradlew :desktop:liveResume` to check live download recovery against two public Kiwix archive editions. The task interrupts each transfer twice, reports HTTP ranges, checks ZIM trailers and pinned SHA-256 hashes, and removes its temporary files. A second Gutenberg run omits range headers to exercise full responses. The regular test suite stays offline.
+
+The desktop test counts response body bytes read by the shared transfer code. Its restart baseline sums the file lengths reached at each interruption and completion. It excludes protocol overhead and network buffering. In the 17 December 2026 run, both range resumes for each archive validated a 65,536-byte overlap.
+
+| Archive | Body bytes read | Restart baseline | Bytes saved |
+| --- | ---: | ---: | ---: |
+| Estonian Gutenberg | 2,368,174 | 3,661,310 | 1,293,136 |
+| Estonian Gutenberg with full responses | 3,661,734 | 3,661,734 | 0 |
+| Wikipedia climate change | 12,274,850 | 19,741,968 | 7,467,118 |
+
+Interruption offsets vary with stream reads. The full-response control verified the saved prefix before appending, but saved no response bytes.
 
 **[0.25 preview](FOLIO_025.md)** Explore estimates remaining storage after active downloads and checks again before queuing an edition. When space is tight, the edition picker offers a smaller available edition if one fits. Downloads shows pending bytes and warns when space is low. Paused transfers and unknown sizes are listed separately and excluded from projections. Estimates do not reserve disk space.
 
