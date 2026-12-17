@@ -465,6 +465,11 @@ class Library(private val app: Application, private val directory: String = "arc
             opened[id] ?: Archive(file(id).path).also { opened.put(id, it) }
         }
 
+    override fun removalDescription(book: Book) =
+        if (book.id.startsWith("link-")) "Unlink this collection. The original file stays in place."
+        else
+            "Delete Folio’s local copy of this collection to free space. Any original file outside Folio stays in place."
+
     @Synchronized
     override fun remove(book: Book): Boolean {
         if (book.id.startsWith("link-")) linked.remove(book.id)

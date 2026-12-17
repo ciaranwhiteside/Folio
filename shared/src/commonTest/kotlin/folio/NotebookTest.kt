@@ -4,6 +4,30 @@ import kotlin.test.*
 
 class NotebookTest {
     @Test
+    fun disconnectedCollectionKeepsNotesAndMatchesOnlyItsOwnIdentity() {
+        val page = Page("archive", "A/1", "Summer")
+        val pages = listOf(page)
+        val annotations = mapOf((page.book to page.path) to page.copy(title = "Dawn #birds"))
+        val book = Book("archive", "Field notes", "")
+        val sources = savedSources(pages, mapOf(book.id to book), emptyMap())
+        val other = book.copy(id = "other")
+        val offline = mapOf(other.id to other)
+        val retained = savedSources(pages, offline, sources)
+        assertEquals(sources, retained)
+        val clips = notebookEntries(pages, offline, retained, annotations, false)
+        assertTrue(clips.single().matches("field", "missing"))
+        assertTrue(clips.single().matches("dawn", "#birds"))
+        assertTrue(buildString { clips.writeMarkdown(this) }.contains("Field notes"))
+        assertTrue(notebookEntries(pages, offline, retained, annotations, true).isEmpty())
+        val restored =
+            notebookEntries(pages, mapOf(book.id to book), retained, annotations, false).single()
+        assertTrue(restored.available)
+        assertFalse(restored.matches("", "missing"))
+        assertEquals("Dawn #birds", restored.note)
+        assertTrue(savedSources(emptyList(), offline, sources).isEmpty())
+    }
+
+    @Test
     fun markdownOnlyContainsSelectedTitlesCollectionsAndNotes() {
         val entries =
             listOf(

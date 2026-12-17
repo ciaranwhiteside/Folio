@@ -4,7 +4,9 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
-**In development** In Saved, filter by tag or search, then choose Export Markdown. Confirm the page and note counts before choosing a destination. This creates a readable copy of matching titles, collection names and notes. Use the JSON backup in settings for reimport.
+**In development** Removing an archive keeps its bookmarks and notes by default. Choose Also delete bookmarks and notes in the removal dialog to erase them. Saved lists unavailable pages so you can still edit notes and export them. Reopen the same archive with the same library ID to reconnect pages. Changing edition or switching between a linked archive and a local copy can change that ID.
+
+In Saved, filter by tag or search, then choose Export Markdown. Confirm the page and note counts before choosing a destination. This creates a readable copy of matching titles, collection names and notes. Use the JSON backup in settings for reimport.
 
 **[0.20 preview](FOLIO_020.md)** Explore recognizes catalog editions downloaded with this version. Under Explore, choose Check library for updates to compare all recorded editions against the public catalog. Weekly checks are optional. Android uses unmetered networks with sufficient battery. Desktop checks when Folio opens. A failed check preserves the previous results. The updates filter compares filenames in loaded results with installed editions of the same language and variant. Updates are separate downloads. Previously imported files and downloads without origin records remain unclassified.
 

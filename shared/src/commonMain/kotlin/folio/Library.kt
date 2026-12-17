@@ -139,6 +139,9 @@ interface Platform {
 
     fun dismiss()
 
+    fun removalDescription(book: Book) =
+        "Remove this collection from Folio. The file stays on disk."
+
     fun remove(book: Book): Boolean
 
     suspend fun random(book: Book): Page? = null

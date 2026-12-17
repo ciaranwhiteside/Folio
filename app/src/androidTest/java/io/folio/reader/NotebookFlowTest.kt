@@ -3,6 +3,7 @@ package io.folio.reader
 import android.content.Intent
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
+import folio.*
 import org.junit.*
 import org.junit.Assume.assumeTrue
 
@@ -12,6 +13,59 @@ class NotebookFlowTest {
 
     private fun get(by: BySelector) =
         requireNotNull(device.wait(Until.findObject(by), 12000)) { "Missing $by" }
+
+    @Test
+    fun offlineNotebook() {
+        val context = instrumentation.targetContext
+        val store = (context.applicationContext as FolioApp).store
+        val keys = listOf("saved", "notes", "saved-sources")
+        assumeTrue(keys.all { store.read(it).isNullOrEmpty() })
+        val book =
+            Book("link-zim-" + java.util.UUID.randomUUID(), "Temporary field guide", "Linked")
+        val bookmark = Page(book.id, "A/Sky", "Observations")
+        val note = bookmark.copy(title = "Twilight #sky")
+        try {
+            store.write("saved", listOf(bookmark).encode())
+            store.write("notes", listOf(note).encode())
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            )
+            get(By.text("Search your library"))
+            fun remove(erase: Boolean) {
+                store.archives.value = listOf(book) + store.archives.value
+                get(By.text(book.title)).click()
+                get(By.desc("Remove archive")).click()
+                get(By.textContains("Keep 1 saved page"))
+                if (erase) {
+                    get(By.text("Also delete bookmarks and notes")).click()
+                    get(By.textContains("Permanently delete"))
+                }
+                get(By.text("Remove")).click()
+                get(By.text("Search your library"))
+            }
+            remove(false)
+            get(By.text("Saved")).click()
+            get(By.text("Unavailable · 1")).click()
+            get(By.text(book.title))
+            get(By.text(note.title)).click()
+            get(By.clazz("android.widget.EditText")).text = "Evening #sky"
+            get(By.text("Save note")).click()
+            get(By.text("Evening #sky"))
+            get(By.text("Library")).click()
+            remove(true)
+            get(By.text("Saved")).click()
+            get(By.text("Keep a field notebook"))
+            Assert.assertTrue(keys.all { store.read(it).isNullOrEmpty() })
+        } finally {
+            store.archives.value = store.archives.value.filterNot { it.id == book.id }
+            for (key in keys) {
+                val pages = store.read(key).orEmpty().decode(emptyList())
+                if (pages.any { it.book == book.id })
+                    store.write(key, pages.filterNot { it.book == book.id }.encode())
+            }
+        }
+    }
 
     @Test
     fun saveFilterAndUndo() {

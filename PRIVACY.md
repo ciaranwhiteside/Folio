@@ -2,6 +2,10 @@
 
 This draft covers version 0.20 and upcoming notebook exports. The publisher must supply a public contact, effective date and hosting location before release.
 
+## Removing a collection
+
+By default Folio keeps saved page titles, collection names, page identifiers and notes on this device when you remove a collection. You can choose to delete the associated bookmarks and notes during removal. For an unavailable collection you can also delete individual notes and bookmarks from Saved.
+
 ## Notebook exports
 
 When you select Export Markdown in Saved, the file contains the matching page titles, collection names and notes, including tags. The file is unencrypted. The destination you choose may sync it to a cloud provider. Deleting notes in Folio leaves exported copies intact.

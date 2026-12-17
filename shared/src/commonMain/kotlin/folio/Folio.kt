@@ -3,6 +3,7 @@ package folio
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -110,6 +111,20 @@ fun Folio(
     val historyScroll = rememberLazyListState()
     val annotations = remember(notes) { notes.associateBy { it.book to it.path } }
     val byId = remember(books) { books.associateBy { it.id } }
+    var previousSources by remember {
+        mutableStateOf(
+            platform.read("saved-sources").orEmpty().decode(emptyList()).associate {
+                it.book to it.title
+            }
+        )
+    }
+    LaunchedEffect(saved, byId) {
+        val sources = savedSources(saved, byId, previousSources)
+        if (sources != previousSources) {
+            platform.write("saved-sources", sources.map { Page(it.key, "", it.value) }.encode())
+            previousSources = sources
+        }
+    }
     fun note(p: Page) = annotations[p.book to p.path]?.title.orEmpty()
     fun saveNote(p: Page, text: String) {
         notes = notes.filterNot { it.book == p.book && it.path == p.path }
@@ -253,6 +268,8 @@ fun Folio(
             editing = p
             return
         }
+        val wasMissing = p.book !in byId
+        val oldTitle = previousSources[p.book]
         val index = saved.indexOfFirst { it.book == p.book && it.path == p.path }
         saved = saved.updated(p, true)
         platform.write("saved", saved.encode())
@@ -266,8 +283,15 @@ fun Folio(
                         duration = SnackbarDuration.Short,
                     ) == SnackbarResult.ActionPerformed &&
                         saved.none { it.book == p.book && it.path == p.path } &&
-                        (guides + platform.archives.value).any { it.id == p.book }
+                        (wasMissing || (guides + platform.archives.value).any { it.id == p.book })
                 ) {
+                    if (wasMissing && oldTitle != null) {
+                        previousSources = previousSources + (p.book to oldTitle)
+                        platform.write(
+                            "saved-sources",
+                            previousSources.map { Page(it.key, "", it.value) }.encode(),
+                        )
+                    }
                     saved = saved.toMutableList().apply { add(index.coerceAtMost(size), p) }
                     platform.write("saved", saved.encode())
                 }
@@ -997,10 +1021,20 @@ fun Folio(
                                     val journal = tab == 2
                                     val source = if (journal) saved else history
                                     val entries =
-                                        remember(source, byId, annotations) {
-                                            source.mapNotNull { p ->
-                                                byId[p.book]?.let { Clip(p, it.title, note(p)) }
-                                            }
+                                        remember(
+                                            source,
+                                            byId,
+                                            annotations,
+                                            previousSources,
+                                            journal,
+                                        ) {
+                                            notebookEntries(
+                                                source,
+                                                byId,
+                                                previousSources,
+                                                annotations,
+                                                !journal,
+                                            )
                                         }
                                     val scroll = if (journal) savedScroll else historyScroll
                                     key(journal) {
@@ -1251,17 +1285,52 @@ fun Folio(
                 },
                 confirmButton = { TextButton(::closeSettings) { Text("Done") } },
             )
-        if (confirm)
+        if (confirm) {
+            var erase by remember(active?.id) { mutableStateOf(false) }
+            val count = saved.count { it.book == active?.id }
             AlertDialog(
                 { confirm = false },
                 title = { Text(if (active != null) "Remove this archive?" else "Clear history?") },
                 text = {
-                    Text(
-                        if (active != null)
-                            "Removes the collection, notes and bookmarks from Folio. Your original file stays in place."
-                        else
+                    if (active == null) {
+                        Text(
                             "This clears past visits and reading positions. Saved articles and notes will stay."
-                    )
+                        )
+                    } else
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text(platform.removalDescription(active))
+                            if (count > 0) {
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .padding(top = 12.dp)
+                                        .toggleable(
+                                            value = erase,
+                                            role = androidx.compose.ui.semantics.Role.Checkbox,
+                                            onValueChange = { erase = it },
+                                        )
+                                        .heightIn(min = 48.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(erase, null)
+                                    Text(
+                                        "Also delete bookmarks and notes",
+                                        Modifier.padding(start = 12.dp),
+                                    )
+                                }
+                                Text(
+                                    if (erase)
+                                        "Permanently delete " +
+                                            clipCount(count) +
+                                            " and associated notes."
+                                    else
+                                        "Keep " +
+                                            clipCount(count) +
+                                            " in Saved. Notes remain editable without the collection.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (erase) colors.error else colors.onSurfaceVariant,
+                                )
+                            }
+                        }
                 },
                 confirmButton = {
                     TextButton({
@@ -1271,10 +1340,12 @@ fun Folio(
                                 return@TextButton
                             }
                             book = null
-                            notes = notes.filterNot { it.book == active.id }
-                            platform.write("notes", notes.encode())
-                            saved = saved.filterNot { it.book == active.id }
-                            platform.write("saved", saved.encode())
+                            if (erase) {
+                                notes = notes.filterNot { it.book == active.id }
+                                platform.write("notes", notes.encode())
+                                saved = saved.filterNot { it.book == active.id }
+                                platform.write("saved", saved.encode())
+                            }
                         }
                         parked =
                             if (active == null) emptyList()
@@ -1292,6 +1363,7 @@ fun Folio(
                 },
                 dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },
             )
+        }
     }
 }
 

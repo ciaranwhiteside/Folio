@@ -29,10 +29,45 @@ internal fun tagsIn(text: String): Set<String> = buildSet {
     }
 }
 
-internal data class Clip(val page: Page, val source: String, val note: String) {
+internal fun savedSources(
+    saved: List<Page>,
+    books: Map<String, Book>,
+    previous: Map<String, String>,
+) = buildMap {
+    for (page in saved) {
+        val title = books[page.book]?.title ?: previous[page.book] ?: continue
+        put(page.book, title)
+    }
+}
+
+internal fun notebookEntries(
+    pages: List<Page>,
+    books: Map<String, Book>,
+    previous: Map<String, String>,
+    annotations: Map<Pair<String, String>, Page>,
+    history: Boolean,
+): List<Clip> =
+    pages.mapNotNull { page ->
+        val book = books[page.book]
+        if (history && book == null) return@mapNotNull null
+        Clip(
+            page,
+            book?.title ?: previous[page.book] ?: "Unknown collection",
+            annotations[page.book to page.path]?.title.orEmpty(),
+            book != null,
+        )
+    }
+
+internal data class Clip(
+    val page: Page,
+    val source: String,
+    val note: String,
+    val available: Boolean = true,
+) {
     val tags = tagsIn(note)
 
     fun matches(query: String, filter: String): Boolean {
+        if (filter == "missing" && available) return false
         if (filter == "notes" && note.isBlank() || filter.startsWith("#") && filter !in tags)
             return false
         return query.isEmpty() ||
@@ -67,6 +102,8 @@ internal fun Notebook(
             buildMap {
                 put("", "All · " + entries.size)
                 if (notes > 0) put("notes", "Notes · " + notes)
+                val missing = entries.count { !it.available }
+                if (missing > 0) put("missing", "Unavailable · $missing")
                 entries.flatMap { it.tags }.distinct().sorted().forEach { put(it, it) }
             }
         }
@@ -206,7 +243,12 @@ internal fun Notebook(
                     ) {
                         Row(
                             Modifier.weight(1f)
-                                .clickable(onClickLabel = "Open article") { open(p) }
+                                .clickable(
+                                    enabled = entry.available,
+                                    onClickLabel = "Open article",
+                                ) {
+                                    open(p)
+                                }
                                 .heightIn(min = 56.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -242,6 +284,14 @@ internal fun Notebook(
                                 tint = if (marked) c.primary else c.onSurfaceVariant,
                             )
                         }
+                    }
+                    if (!entry.available) {
+                        Text(
+                            "Collection unavailable. Add the same archive again to open this page.",
+                            Modifier.padding(bottom = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.onSurfaceVariant,
+                        )
                     }
                     if (entry.note.isNotBlank()) {
                         Row(
