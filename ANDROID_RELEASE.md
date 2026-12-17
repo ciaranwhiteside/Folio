@@ -2,7 +2,7 @@
 
 ## Artifacts
 
-The universal APK in Previews/Android-0.20 is optimized and signed for testing. Folio-unsigned.aab is for the release pipeline. Windows is packaged separately as Previews/Folio-Windows-0.20-x64.zip. See [0.20 checks](FOLIO_020.md).
+The universal APK in Previews/Android-0.21 is optimized and signed for testing. Folio-unsigned.aab is for the release pipeline. Windows is packaged separately as Previews/Folio-Windows-0.21-x64.zip. See [0.21 checks](FOLIO_021.md).
 
 To build from a clean checkout, use a full JDK 21, Android SDK 37.1 and the checked-in wrapper. The Gradle tasks below run on Windows.
 

@@ -42,7 +42,7 @@ internal fun https(url: String) =
     (URL(url).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
         connectTimeout = 15000
         readTimeout = 25000
-        setRequestProperty("User-Agent", "Folio/0.20")
+        setRequestProperty("User-Agent", "Folio/0.21")
         setRequestProperty("Accept-Encoding", "identity")
     }
 
