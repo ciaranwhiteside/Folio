@@ -245,6 +245,15 @@ internal fun SourceDialog(
     )
 }
 
+// Prefer sibling sources (e.g. Wikibooks after Gutenberg) over a larger unrelated catalog.
+internal fun Map<String, Int>.sourceSuggestions(current: String): List<Map.Entry<String, Int>> {
+    val related = memberships[current].orEmpty().flatMap { categories.getValue(it).members.toList() }.toSet()
+    return entries.filter { it.key.isNotEmpty() && it.value > 0 && !it.key.matchesSource(current) }
+        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.key in related }
+            .thenByDescending { it.value }.thenBy { it.key })
+        .take(3)
+}
+
 internal fun List<Listing>.sourceCounts(
     lang: String, check: () -> Unit = {}, criteria: SourceCriteria = SourceCriteria(),
 ): Map<String, Int> {

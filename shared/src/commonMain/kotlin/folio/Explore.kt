@@ -357,6 +357,14 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     }
     val emptyResults = noMatches && !lookAhead
     val saved = copy?.items.orEmpty()
+    val currentSource = if (offline) source else scopeSource
+    val otherSources = if (emptyResults && currentSource.isNotEmpty()) {
+        // Both lists already reflect the current keyword query and language.
+        val candidates = if (offline) matches?.all.orEmpty() else loadedBooks
+        catalogWork(candidates.size, candidates, currentSource, criteria) { check ->
+            candidates.sourceCounts("", check, criteria.copy(term = "")).sourceSuggestions(currentSource)
+        }.orEmpty()
+    } else emptyList()
     val otherLanguages = if (emptyResults && offline && lang.isNotEmpty()) {
         catalogWork(saved.size, saved, source, criteria, lang) { check ->
             saved.languageCounts(source, criteria, check).entries
@@ -669,6 +677,19 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                             else if (more) ui.catalog("No matches in loaded editions") else ui.catalog("No editions match these filters"),
                             style = MaterialTheme.typography.titleLarge,
                         )
+                        if (otherSources.isNotEmpty()) {
+                            Text(ui.localized("Keep filters and switch source", "Garder les filtres et changer de source",
+                                "Mantener filtros y cambiar de fuente"), style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 8.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for ((key, count) in otherSources) {
+                                    FilledTonalButton({ if (offline) category = key else chooseSource(key) },
+                                        Modifier.heightIn(min = 48.dp)) {
+                                        Text("${ui.catalog(sourceName(key))} · $count")
+                                    }
+                                }
+                            }
+                        }
                         if (otherLanguages.isNotEmpty()) {
                             Text(ui.localized("Keep filters and switch language", "Garder les filtres et changer de langue",
                                 "Mantener filtros y cambiar de idioma"), style = MaterialTheme.typography.bodyMedium,
@@ -681,7 +702,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                 }
                             }
                         }
-                        if (otherLanguages.isEmpty() || alternatives.isNotEmpty()) Text(
+                        if ((otherLanguages.isEmpty() && otherSources.isEmpty()) || alternatives.isNotEmpty()) Text(
                             when {
                                 alternatives.isNotEmpty() -> ui.catalog("Choose which filters to relax. Counts show matching editions.")
                                 more && books.isEmpty() -> "Choose Show more to check the next catalog page."

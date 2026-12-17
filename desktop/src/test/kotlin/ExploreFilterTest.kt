@@ -310,6 +310,25 @@ class ExploreFilterTest {
         }
     }
 
+    @Test fun recoverWithAnotherSourcePreservesLanguageAndImageFilter() {
+        val items = listOf("ted", "devdocs", "devdocs", "devdocs", "devdocs").mapIndexed { i, source ->
+            Listing("Lecture $i", "https://example.org/zim/$source/$i.zim", 120, "",
+                language = if (i == 4) "fra" else "eng", pictures = i > 1)
+        }
+        withOfflineCatalog(CatalogCopy(items, "Today")) {
+            await("4 editions loaded")
+            click("Categories")
+            click("Talks")
+            await("1 edition loaded")
+            click("With images")
+            await("Keep filters and switch source")
+            click("DevDocs · 2")
+            await("2 of 3 editions match")
+            await("Remove to show 3")
+            await("Clear category")
+        }
+    }
+
     @Test fun emptyCategoryOffersOnlyLanguagesMatchingTheCurrentFilters() {
         val items = listOf("eng", "gle", "gle", "fra", "gle").mapIndexed { index, language ->
             val source = if (index == 4) "devdocs" else "ted"

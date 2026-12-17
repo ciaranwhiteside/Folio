@@ -4,6 +4,15 @@ import kotlinx.coroutines.*
 import kotlin.test.*
 
 class CatalogScanTest {
+    @Test fun sourceRecoveryPrefersRelatedCollectionsAndExcludesGroupMembers() {
+        val counts = mapOf("" to 206, "wikipedia" to 200, "wikibooks" to 1,
+            "gutenberg" to 0, "wikisource" to 2, "ted" to 3, "videos" to 0)
+        assertEquals(listOf("wikisource", "wikibooks", "wikipedia"),
+            counts.sourceSuggestions("gutenberg").map { it.key })
+        assertEquals(listOf("wikipedia", "ted"),
+            counts.sourceSuggestions("@books").map { it.key })
+    }
+
     @Test fun repeatedSourceSwitchesReuseTheSameKeywordResults() {
         var reads = 0
         val catalog = object : AbstractList<Listing>() {
