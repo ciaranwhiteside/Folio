@@ -32,7 +32,7 @@ fun Page.openSearchResult(query: String): Page {
         findPassage.isNotEmpty() -> findPassage
         anchor != null || isDocumentId(book) || term.isEmpty() || term.length > 512 -> ""
         matchText.contains(term, ignoreCase = true) -> term
-        else -> ""
+        else -> excerptPassage(matchText, term)
     }
     return copy(matchText = "", findPassage = request)
 }

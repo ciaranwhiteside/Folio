@@ -15,7 +15,7 @@ class SearchStressTest {
         assertEquals("", opened.matchText)
         assertEquals(listOf(page).encode(), listOf(opened).encode())
         assertEquals(page, page.openSearchResult("ice"))
-        assertEquals(page, hit.openSearchResult("ice coast"))
+        assertEquals("ICE covers the coast", hit.openSearchResult("ice coast").findPassage)
         assertEquals("", hit.copy(anchor = "History").openSearchResult("ice").findPassage)
         assertEquals("custom", hit.copy(findPassage = "custom").openSearchResult("ice").findPassage)
         assertEquals("", hit.copy(book = "link-doc-1").openSearchResult("ice").findPassage)

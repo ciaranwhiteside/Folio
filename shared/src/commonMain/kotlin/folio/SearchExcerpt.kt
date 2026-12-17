@@ -62,6 +62,53 @@ private fun String.previewSlice(start: Int): String {
     return substring(start, end) + "…"
 }
 
+private fun excerptCluster(text: String, words: List<String>, ranges: MutableList<IntRange>? = null): IntRange? {
+    if (words.isEmpty()) return null
+    val recent = linkedMapOf<String, Int>()
+    var coverage = 0
+    var width = Int.MAX_VALUE
+    var best: IntRange? = null
+    PassageMatcher(words.toSet(), allowPrefixes = true).scan(text) { word, start, end ->
+        recent.remove(word)
+        recent[word] = start
+        while (start - recent.values.first() > 100) recent.remove(recent.keys.first())
+        val first = recent.values.first()
+        if (recent.size > coverage || (recent.size == coverage && start - first < width)) {
+            best = first until recent.maxOf { it.value + it.key.length }
+            coverage = recent.size
+            width = start - first
+        }
+        if (ranges != null) {
+            val last = ranges.lastOrNull()
+            if (last != null && start <= last.last) {
+                if (end > last.last + 1) ranges[ranges.lastIndex] = last.first until end
+            } else ranges.add(start until end)
+        }
+    }
+    return best
+}
+
+// A multi-term index result can be opened with literal Find when all terms
+// occur in the same continuous piece of the snippet, in any order.
+internal fun excerptPassage(raw: String, term: String): String {
+    val text = raw.trim().replace(excerptSpaces, " ")
+    val phrase = term.trim().replace(excerptSpaces, " ")
+    if (phrase.isBlank()) return ""
+    if (text.contains(phrase, ignoreCase = true)) return phrase
+    val words = excerptWords.findAll(phrase).map { it.value }.distinctBy { it.lowercase() }.take(13).toList()
+    if (words.size !in 2..12) return ""
+    val span = excerptCluster(text, words) ?: return ""
+    if (span.last - span.first >= 100) return ""
+    val literal = text.substring(span)
+    if ('…' in literal || "..." in literal) return ""
+    // Reject prefix-only and missing terms. The index can match both.
+    val found = mutableSetOf<String>()
+    PassageMatcher(words.toSet()).scan(text) { word, start, end ->
+        if (start >= span.first && end <= span.last + 1) found.add(word)
+    }
+    return if (found.size == words.size) literal else ""
+}
+
 // Leave the underlying hit intact for Find. An index may match separate words
 // or offer only a prefix of the word present in the article.
 fun searchExcerpt(raw: String, query: String, before: Int = 16): AnnotatedString {
@@ -72,30 +119,7 @@ fun searchExcerpt(raw: String, query: String, before: Int = 16): AnnotatedString
     val words = if (exact >= 0) emptyList() else
         excerptWords.findAll(phrase.take(512)).take(12).map { it.value }.distinctBy { it.lowercase() }.toList()
     val ranges = mutableListOf<IntRange>()
-    var focus = -1
-    if (words.isNotEmpty()) {
-        // Keep the most recent position per term. Prefer more distinct terms within
-        // a few lines, then a tighter cluster, then the first occurrence.
-        val recent = linkedMapOf<String, Int>()
-        var coverage = 0
-        var width = Int.MAX_VALUE
-        PassageMatcher(words.toSet(), allowPrefixes = true).scan(text) { word, start, end ->
-            recent.remove(word)
-            recent[word] = start
-            while (start - recent.values.first() > 100) recent.remove(recent.keys.first())
-            val first = recent.values.first()
-            if (recent.size > coverage || (recent.size == coverage && start - first < width)) {
-                focus = first
-                coverage = recent.size
-                width = start - first
-            }
-            val last = ranges.lastOrNull()
-            if (last != null && start <= last.last) {
-                if (end > last.last + 1) ranges[ranges.lastIndex] = last.first until end
-            } else ranges.add(start until end)
-        }
-    }
-    val match = if (exact >= 0) exact else focus
+    val match = if (exact >= 0) exact else excerptCluster(text, words, ranges)?.first ?: -1
     if (match < 0) return AnnotatedString(text.previewSlice(0))
     // Prefer a word boundary. For unspaced scripts avoid splitting a surrogate pair.
     var start = (match - before.coerceAtLeast(0)).coerceAtLeast(0)

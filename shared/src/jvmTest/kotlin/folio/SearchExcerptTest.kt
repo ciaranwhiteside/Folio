@@ -9,7 +9,7 @@ class SearchExcerptTest {
         assertEquals("… unrelated more GREENHOUSE gases remain", preview.text)
         val marker = preview.spanStyles.single()
         assertEquals("GREENHOUSE gases", preview.text.substring(marker.start, marker.end))
-        assertEquals("", Page("zim-test", "p", "Example", matchText = raw)
+        assertEquals("greenhouse gases", Page("zim-test", "p", "Example", matchText = raw)
             .openSearchResult("greenhouse gases").findPassage)
     }
 
@@ -43,13 +43,25 @@ class SearchExcerptTest {
         assertTrue(searchExcerpt(tail + " target " + tail, "target").text.contains("target"))
     }
 
+    @Test fun readerTargetsThePreviewWithoutBridgingIndexGaps() {
+        fun find(text: String, query: String = "ice sea") =
+            Page("zim-1", "Ice", "Ice", matchText = text).openSearchResult(query).findPassage
+        assertEquals("sea and ice", find("ice " + "far ".repeat(50) + "sea and ice"))
+        assertEquals("星の海", find("夜の星の海へ", "海 星"))
+        assertEquals("", find("sea … ice"))
+        assertEquals("", find("sea... ice"))
+        assertEquals("", find("seaside and ice"))
+        assertEquals("", find("sea alone"))
+        assertEquals("", find("sea " + "far ".repeat(50) + "ice"))
+    }
+
     @Test fun separateWordsRemainDistinct() {
         val raw = "dioxide and later carbon emissions"
         val preview = searchExcerpt(raw, "carbon dioxide")
         assertEquals(listOf("dioxide", "carbon"), preview.spanStyles.map {
             preview.text.substring(it.start, it.end)
         })
-        assertEquals("", Page("zim-test", "p", "Example", matchText = raw)
+        assertEquals("dioxide and later carbon", Page("zim-test", "p", "Example", matchText = raw)
             .openSearchResult("carbon dioxide").findPassage)
         assertTrue(searchExcerpt("sunflower", "flower moon").spanStyles.isEmpty())
     }
