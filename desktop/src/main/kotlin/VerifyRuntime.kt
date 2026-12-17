@@ -1,6 +1,49 @@
 import com.microsoft.playwright.*
 import java.sql.DriverManager
+import java.io.File
+import org.bytedeco.ffmpeg.global.avcodec
+import org.bytedeco.ffmpeg.global.avformat
+import org.bytedeco.ffmpeg.global.avutil
+import org.bytedeco.javacpp.Pointer
+import org.bytedeco.javacpp.PointerPointer
+import org.json.JSONObject
 import org.bytedeco.javacv.FFmpegFrameGrabber
+
+private fun verifyMedia(folder: File) {
+    val decoders = sortedSetOf<String>()
+    PointerPointer<Pointer>(1L).use { cursor ->
+        cursor.put(0L, null as Pointer?)
+        while (true) {
+            val codec = avcodec.av_codec_iterate(cursor) ?: break
+            if (avcodec.av_codec_is_decoder(codec) != 0) decoders.add(codec.name().string)
+        }
+    }
+    check(decoders.isNotEmpty())
+    val sample = folder.resolve("fixture.webm")
+    val decoded = decoder(sample).use { grabber ->
+        grabber.start()
+        var audio = false
+        var video = false
+        while (!audio || !video) {
+            val frame = grabber.grab() ?: break
+            if (frame.samples?.any { it.hasRemaining() } == true) audio = true
+            if (frame.image?.any { it.hasRemaining() } == true) video = true
+        }
+        check(audio && video) { "WebM decode failed (audio=$audio, video=$video)" }
+        listOf(grabber.audioCodecName, grabber.videoCodecName)
+    }
+    fun library(license: String, flags: String) = JSONObject()
+        .put("license", license).put("configuration", flags)
+    val report = JSONObject()
+        .put("version", avutil.av_version_info().string)
+        .put("avcodec", library(avcodec.avcodec_license().string, avcodec.avcodec_configuration().string))
+        .put("avformat", library(avformat.avformat_license().string, avformat.avformat_configuration().string))
+        .put("avutil", library(avutil.avutil_license().string, avutil.avutil_configuration().string))
+        .put("decoders", decoders.toList())
+        .put("decodedWebM", decoded)
+    folder.resolve("media.json").writeText(report.toString(2))
+    println("WebM audio and video OK")
+}
 
 // Exercise native loading and the browser driver from the packaged runtime, without reading a
 // library.
@@ -18,6 +61,7 @@ internal fun verifyRuntime() {
     FFmpegFrameGrabber.tryLoad()
     check(org.bytedeco.ffmpeg.global.avcodec.avcodec_version() > 0)
     println("FFmpeg OK")
+    System.getProperty("folio.verifyMedia")?.let { verifyMedia(File(it)) }
     val bytes = "Folio".encodeToByteArray()
     check(
         com.github.luben.zstd.Zstd.decompress(

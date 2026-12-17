@@ -41,11 +41,13 @@ jobs:
         run: |
           $image = if ($IsMacOS) { 'Folio.app' } else { 'Folio' }
           ./tools/desktop-notices.ps1 -Verify -Image "build/unpacked/$image"
-          ./tools/verify-runtime.ps1 -Image "build/unpacked/$image"
+          ./tools/verify-runtime.ps1 -Image "build/unpacked/$image" -MediaReport Folio-media.json -Package Folio.tgz
       - uses: actions/upload-artifact@v4
         with:
           name: Folio-${{ matrix.os }}
-          path: Folio.tgz
+          path: |
+            Folio.tgz
+            Folio-media.json
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 50
