@@ -9,6 +9,31 @@ import java.nio.file.*
 import kotlin.test.*
 
 class DesktopTextTest {
+    @Test fun opensWikipediaPassage() {
+        val file = File("../build/nopic15.zim")
+        org.junit.Assume.assumeTrue(file.isFile)
+        val article = LocalZim(file).use { it.search("Climate change").first() }
+        val phrase = "Future global temperatures"
+        val request = article.copy(matchText = "… $phrase …").openSearchResult(phrase)
+        val scene = ImageComposeScene(width = 900, height = 720, density = Density(1f)) {
+            MaterialTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalDesktopTracking provides false) {
+                    Surface { DesktopArticle(file, request, 100, {}) }
+                }
+            }
+        }
+        try {
+            with(ReaderControls(scene)) {
+                await("Clear highlights")
+                await(phrase, heading = true)
+                click("Clear highlights")
+                scene.render().close()
+                assertTrue(scene.semanticsOwners.flatMap { nodes(it.unmergedRootSemanticsNode) }
+                    .none { "Clear highlights" in labels(it) })
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun wikipediaPreview() {
         val file = File("../build/nopic15.zim")
         org.junit.Assume.assumeTrue(file.isFile)

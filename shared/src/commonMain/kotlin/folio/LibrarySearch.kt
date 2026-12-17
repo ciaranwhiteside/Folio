@@ -24,6 +24,19 @@ fun mergeArchiveHits(titles: List<Page>, indexed: List<Page>): List<Page> {
 
 internal fun isDocumentId(id: String) = id.startsWith("link-doc-") || id.startsWith("doc-")
 
+// Carry literal archive matches into the reader only when a result is opened.
+// Index stemming, prefix matches and disjoint terms may have no literal passage.
+fun Page.openSearchResult(query: String): Page {
+    val term = query.trim()
+    val request = when {
+        findPassage.isNotEmpty() -> findPassage
+        anchor != null || isDocumentId(book) || term.isEmpty() || term.length > 512 -> ""
+        matchText.contains(term, ignoreCase = true) -> term
+        else -> ""
+    }
+    return copy(matchText = "", findPassage = request)
+}
+
 data class Batch(
     val pages: List<Page>,
     val scanned: Int,

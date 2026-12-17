@@ -2311,7 +2311,7 @@ private fun Results(
                             (first.book to first.path) in savedKeys,
                             { toggle(first) },
                         ) {
-                            open(first)
+                            open(first.openSearchResult(query))
                         }
                     }
                 items(result.pages.take(limit).drop(1)) { page ->
@@ -2323,7 +2323,7 @@ private fun Results(
                         (page.book to page.path) in savedKeys,
                         { toggle(page) },
                     ) {
-                        open(page)
+                        open(page.openSearchResult(query))
                     }
                 }
             }

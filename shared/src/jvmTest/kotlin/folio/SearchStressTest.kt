@@ -7,6 +7,21 @@ import kotlinx.coroutines.flow.*
 
 class SearchStressTest {
     @Test
+    fun passageRequestsStayWithTheOpenedResult() {
+        val page = Page("zim-1", "Ice", "Ice")
+        val hit = page.copy(matchText = "A layer of SEA ICE covers the coast.")
+        val opened = hit.openSearchResult("  sea ice ")
+        assertEquals("sea ice", opened.findPassage)
+        assertEquals("", opened.matchText)
+        assertEquals(listOf(page).encode(), listOf(opened).encode())
+        assertEquals(page, page.openSearchResult("ice"))
+        assertEquals(page, hit.openSearchResult("ice coast"))
+        assertEquals("", hit.copy(anchor = "History").openSearchResult("ice").findPassage)
+        assertEquals("custom", hit.copy(findPassage = "custom").openSearchResult("ice").findPassage)
+        assertEquals("", hit.copy(book = "link-doc-1").openSearchResult("ice").findPassage)
+    }
+
+    @Test
     fun retriesOnlyIncompleteSourcesAndRestoresDisplacedHits() = runBlocking {
         val books = List(10_000) { Book("$it", "Book $it", "") }
         val failed = setOf("41", "9832")

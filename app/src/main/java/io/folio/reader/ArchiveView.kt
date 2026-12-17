@@ -114,7 +114,7 @@ internal fun ArchiveView(
     load: (String) -> ArticleSource,
     prepared: ArticleCache,
     navigate: (Page) -> Unit,
-    initialFind: String = "",
+    initialFind: String = page.findPassage,
     message: (String) -> Unit,
 ) {
     val route = remember(page) { DocumentRoute.parse(page.path) }
