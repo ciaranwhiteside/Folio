@@ -105,6 +105,16 @@ class SearchExcerptTest {
         assertEquals(listOf("ไทย", "ภาษา"), terms)
     }
 
+    @Test fun denseHitsKeepTheLatePassageAndOnlyMarkVisibleWords() {
+        val text = "seal iceberg ".repeat(20000) + "sea beneath ice " + "ice ".repeat(5000)
+        val preview = searchExcerpt(text, "ice sea", 0)
+        assertTrue(preview.text.startsWith("… sea beneath ice "))
+        assertTrue(preview.spanStyles.size in 2..260)
+        assertEquals("sea beneath ice", excerptPassage(text, "ice sea"))
+        val clipped = searchExcerpt("sunflower火星", "flower 星", 7)
+        assertEquals(listOf("星"), clipped.spanStyles.map { clipped.text.substring(it.start, it.end) })
+    }
+
     @Test fun unicodeAndMissingMatches() {
         val preview = searchExcerpt("海".repeat(45) + "🌙" + "星".repeat(15) + "天文学", "天文学")
         assertFalse(preview.text[2].isLowSurrogate())

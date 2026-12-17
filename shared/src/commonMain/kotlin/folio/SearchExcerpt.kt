@@ -30,6 +30,10 @@ class PassageMatcher(terms: Set<String>, private val allowPrefixes: Boolean = fa
     private val byInitial = terms.filter { it.isNotEmpty() }.groupBy { it.first().lowercaseChar() }
 
     fun scan(text: String, check: () -> Unit = {}, hit: (String, Int, Int) -> Unit) {
+        scanDetailed(text, check) { word, start, end, _ -> hit(word, start, end) }
+    }
+
+    internal fun scanDetailed(text: String, check: () -> Unit = {}, hit: (String, Int, Int, Boolean) -> Unit) {
         for (token in excerptWords.findAll(text)) {
             check()
             for (at in token.range) {
@@ -39,8 +43,8 @@ class PassageMatcher(terms: Set<String>, private val allowPrefixes: Boolean = fa
                 for (word in options) {
                     val end = at + word.length
                     if (end > token.range.last + 1 || !text.regionMatches(at, word, 0, word.length, true)) continue
-                    if (!allowPrefixes && end <= token.range.last && !text.unspacedBoundary(end)) continue
-                    hit(word, at, end)
+                    val whole = end > token.range.last || text.unspacedBoundary(end)
+                    if (whole || allowPrefixes) hit(word, at, end, whole)
                 }
             }
         }
@@ -62,13 +66,15 @@ private fun String.previewSlice(start: Int): String {
     return substring(start, end) + "…"
 }
 
-private fun excerptCluster(text: String, words: List<String>, ranges: MutableList<IntRange>? = null): IntRange? {
+private fun excerptCluster(text: String, words: List<String>): IntRange? {
     if (words.isEmpty()) return null
     val recent = linkedMapOf<String, Int>()
     var coverage = 0
     var width = Int.MAX_VALUE
     var best: IntRange? = null
-    PassageMatcher(words.toSet(), allowPrefixes = true).scan(text) { word, start, end ->
+    val passage = if (words.size > 1) PassageWindow(text, words.size) else null
+    PassageMatcher(words.toSet(), allowPrefixes = true).scanDetailed(text) { word, start, _, whole ->
+        if (whole) passage?.accept(word, start)
         recent.remove(word)
         recent[word] = start
         while (start - recent.values.first() > 100) recent.remove(recent.keys.first())
@@ -78,29 +84,20 @@ private fun excerptCluster(text: String, words: List<String>, ranges: MutableLis
             coverage = recent.size
             width = start - first
         }
-        if (ranges != null) {
-            val last = ranges.lastOrNull()
-            if (last != null && start <= last.last) {
-                if (end > last.last + 1) ranges[ranges.lastIndex] = last.first until end
-            } else ranges.add(start until end)
-        }
     }
     // A tighter prefix hit or a break between index fragments can hide a
     // continuous passage that Find can actually open.
-    if (words.size > 1 && coverage == words.size) {
-        val passage = continuousPassage(text, words)
-        if (passage != null) return passage
-    }
-    return best
+    return passage?.best ?: best
 }
 
-private fun continuousPassage(text: String, words: List<String>): IntRange? {
-    val recent = mutableMapOf<String, Int>()
+private class PassageWindow(private val text: String, private val count: Int) {
+    private val recent = mutableMapOf<String, Int>()
     var best: IntRange? = null
-    var width = Int.MAX_VALUE
-    PassageMatcher(words.toSet()).scan(text) { word, start, _ ->
+        private set
+    private var width = Int.MAX_VALUE
+    fun accept(word: String, start: Int) {
         recent[word] = start
-        if (recent.size == words.size) {
+        if (recent.size == count) {
             val first = recent.values.min()
             val end = recent.maxOf { it.value + it.key.length }
             if (end - first <= 100 && start - first < width) {
@@ -112,7 +109,6 @@ private fun continuousPassage(text: String, words: List<String>): IntRange? {
             }
         }
     }
-    return best
 }
 
 // A multi-term index result can be opened with literal Find when all terms
@@ -127,7 +123,9 @@ internal fun excerptPassage(raw: String, term: String): String {
     }
     val words = excerptWords.findAll(phrase).map { it.value }.distinctBy { it.lowercase() }.take(13).toList()
     if (words.size !in 2..12) return ""
-    return continuousPassage(text, words)?.let { text.substring(it) }.orEmpty()
+    val passage = PassageWindow(text, words.size)
+    PassageMatcher(words.toSet()).scan(text) { word, start, _ -> passage.accept(word, start) }
+    return passage.best?.let { text.substring(it) }.orEmpty()
 }
 
 // Leave the underlying hit intact for Find. An index may match separate words
@@ -142,8 +140,7 @@ fun searchExcerpt(raw: String, query: String, before: Int = 16): AnnotatedString
     val exact = if (literal < 0 && formatted) documentRanges(text, phrase).firstOrNull()?.first ?: -1 else literal
     val words = if (exact >= 0) emptyList() else
         excerptWords.findAll(phrase.take(512)).take(12).map { it.value }.distinctBy { it.lowercase() }.toList()
-    val ranges = mutableListOf<IntRange>()
-    val match = if (exact >= 0) exact else excerptCluster(text, words, ranges)?.first ?: -1
+    val match = if (exact >= 0) exact else excerptCluster(text, words)?.first ?: -1
     if (match < 0) return AnnotatedString(text.previewSlice(0))
     // Prefer a word boundary. For unspaced scripts avoid splitting a surrogate pair.
     var start = (match - before.coerceAtLeast(0)).coerceAtLeast(0)
@@ -163,13 +160,19 @@ fun searchExcerpt(raw: String, query: String, before: Int = 16): AnnotatedString
     }
     return buildAnnotatedString {
         append(visible)
-        val offset = prefix.length - start
-        val limit = if (text.length - start > 1024) visible.lastIndex - offset else text.length
-        for (range in ranges) {
-            if (range.first >= limit) break
-            if (range.last >= start) {
-                addStyle(searchMarker, maxOf(range.first, start) + offset, minOf(range.last + 1, limit) + offset)
+        // Keep highlight memory independent of the number of hits in the article.
+        var left = -1
+        var right = -1
+        val clippedWord = start > 0 && !text.unspacedBoundary(start) &&
+            excerptWords.matches(text.substring(start - 1, start))
+        PassageMatcher(words.toSet(), allowPrefixes = true).scan(visible) { _, a, b ->
+            if (clippedWord && a == prefix.length) return@scan
+            if (a >= right) {
+                if (left >= 0) addStyle(searchMarker, left, right)
+                left = a
             }
+            right = maxOf(right, b)
         }
+        if (left >= 0) addStyle(searchMarker, left, right)
     }
 }
