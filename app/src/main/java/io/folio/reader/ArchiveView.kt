@@ -96,6 +96,17 @@ internal class NativeSource(val archive: Archive, val opener: (() -> LocalZim)? 
 private fun displayFont(resources: android.content.res.Resources) =
     resources.openRawResource(R.font.display)
 
+// Only Android 8 with Chromium 69 needs software rendering after fragment navigation.
+// Keep hardware acceleration when the provider is unknown or being replaced.
+internal fun needsSoftwareTiles(sdk: Int, providerVersion: () -> String?): Boolean {
+    if (sdk !in 26..27) return false
+    return try {
+        providerVersion()?.substringBefore('.') == "69"
+    } catch (_: RuntimeException) {
+        false
+    }
+}
+
 private class ArticleWebView(context: android.content.Context) : WebView(context) {
     val range
         get() = (computeVerticalScrollRange() - height).coerceAtLeast(0)
@@ -420,10 +431,9 @@ internal fun ArchiveView(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 factory = { context ->
                     ArticleWebView(context).apply {
-                        // Chrome 69 on Android 8 can leave opaque black tiles after fragment
-                        // navigation. Keep current providers on the accelerated path.
-                        if (android.os.Build.VERSION.SDK_INT in 26..27 &&
-                            WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.') == "69") {
+                        if (needsSoftwareTiles(android.os.Build.VERSION.SDK_INT) {
+                                WebView.getCurrentWebViewPackage()?.versionName
+                            }) {
                             setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
                         }
                         setBackgroundColor(design.paper.resolve(dark).bg.toColorInt())
