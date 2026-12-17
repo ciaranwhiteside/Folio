@@ -9,6 +9,34 @@ import java.nio.file.*
 import kotlin.test.*
 
 class DesktopTextTest {
+    @Test fun lateMatchFitsCompactPreview() {
+        val term = "greenhouse gases"
+        val excerpt = "Earlier words ".repeat(48) + "more $term remain " + "afterwards ".repeat(30)
+        for (scale in listOf(1f, 1.5f, 2f)) {
+            var layout: androidx.compose.ui.text.TextLayoutResult? = null
+            val scene = ImageComposeScene(width = 280, height = 160, density = Density(1f, scale)) {
+                MaterialTheme {
+                    Text(
+                        rememberSearchExcerpt(excerpt, term),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        onTextLayout = { layout = it },
+                    )
+                }
+            }
+            try {
+                scene.render().close()
+                val result = requireNotNull(layout)
+                val text = result.layoutInput.text
+                val match = text.spanStyles.single()
+                assertEquals(term, text.text.substring(match.start, match.end))
+                assertTrue(match.end <= result.getLineEnd(result.lineCount - 1, visibleEnd = true),
+                    "Phrase clipped at scale $scale")
+            } finally { scene.close() }
+        }
+    }
+
     @Test fun opensWikipediaPassage() {
         val file = File("../build/nopic15.zim")
         org.junit.Assume.assumeTrue(file.isFile)

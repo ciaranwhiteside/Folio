@@ -192,7 +192,7 @@ internal fun ResultRow(
         }
         if (!expanded && page.matchText.isNotBlank()) {
             Text(
-                highlight(page.matchText, query),
+                rememberSearchExcerpt(page.matchText, query),
                 Modifier.fillMaxWidth().clickable(onClick = open).padding(bottom = 14.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
@@ -209,10 +209,8 @@ internal fun ResultRow(
             if (body == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             else
                 Text(
-                    highlight(
-                        body.ifBlank { "No text preview. Open the article to read it." },
-                        query,
-                    ),
+                    if (body.isBlank()) AnnotatedString("No text preview. Open the article to read it.")
+                    else rememberSearchExcerpt(body, query, before = 52),
                     Modifier.fillMaxWidth().clickable(onClick = open).padding(bottom = 16.dp),
                     maxLines = 6,
                     overflow = TextOverflow.Ellipsis,

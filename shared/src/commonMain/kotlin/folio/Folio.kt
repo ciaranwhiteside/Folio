@@ -1922,7 +1922,7 @@ private fun SearchLead(
         )
         if (snippet.isNotBlank())
             Text(
-                highlight(snippet, query),
+                rememberSearchExcerpt(snippet, query, before = 24),
                 Modifier.padding(top = 6.dp),
                 fontSize = 15.sp,
                 lineHeight = 21.sp,

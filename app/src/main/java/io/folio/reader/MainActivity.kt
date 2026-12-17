@@ -787,9 +787,7 @@ class Library(private val app: Application, private val directory: String = "arc
                             context.ensureActive()
                             val snippet =
                                 runCatching {
-                                        org.jsoup.Jsoup.parse(hits.snippet.take(1200))
-                                            .text()
-                                            .take(450)
+                                        org.jsoup.Jsoup.parse(hits.snippet.take(1200)).text()
                                     }
                                     .getOrDefault("")
                             val hit = hits.next()

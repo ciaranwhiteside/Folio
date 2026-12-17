@@ -411,7 +411,7 @@ private fun DocumentFinder(
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                                 Text(
-                                    highlight(s, q),
+                                    folio.rememberSearchExcerpt(s, q, before = 32),
                                     maxLines = 4,
                                     overflow = TextOverflow.Ellipsis,
                                 )
