@@ -274,8 +274,12 @@ internal fun ArchiveView(
         var passages by remember { mutableStateOf(false) }
         var toc by remember { mutableStateOf(false) }
         var matches by remember { mutableStateOf("") }
+        var fallback by remember { mutableStateOf<String?>(null) }
         val focus = remember { FocusRequester() }
-        LaunchedEffect(find) { if (find && term.isBlank()) focus.requestFocus() }
+        LaunchedEffect(find) {
+            if (!find) fallback = null
+            else if (term.isBlank()) focus.requestFocus()
+        }
         LaunchedEffect(term, find, loaded) {
             if (!find || term.isBlank()) {
                 web?.clearMatches()
@@ -302,7 +306,7 @@ internal fun ArchiveView(
                     ) {
                         BasicTextField(
                             value = term,
-                            onValueChange = { term = it },
+                            onValueChange = { fallback = null; term = it },
                             singleLine = true,
                             modifier =
                                 Modifier.weight(1f).focusRequester(focus).semantics {
@@ -381,7 +385,12 @@ internal fun ArchiveView(
                             } else false
                         }
                         setFindListener { active, count, finished ->
-                            if (finished) matches = if (count == 0) "0" else "${active+1}/$count"
+                            if (finished) {
+                                val original = fallback
+                                fallback = null
+                                if (count == 0 && original != null && find) term = original
+                                else matches = if (count == 0) "0" else "${active+1}/$count"
+                            }
                         }
                         var restored = false
 
@@ -746,7 +755,8 @@ internal fun ArchiveView(
                     close = { passages = false },
                 ) {
                     passages = false
-                    term = it.phrase
+                    term = it.contextPhrase
+                    fallback = it.match.takeIf { value -> value.isNotEmpty() && value != term }
                     find = true
                 }
             }

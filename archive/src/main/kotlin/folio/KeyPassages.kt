@@ -16,6 +16,21 @@ import kotlin.math.ln
 import kotlin.math.sqrt
 
 internal data class Passage(val index: Int, val section: String, val text: String, val match: String = "") {
+    // Android WebView searches rendered text. Include nearby words to distinguish repeated hits.
+    val contextPhrase: String
+        get() {
+            if (match.isEmpty()) return phrase
+            val at = text.indexOf(match)
+            if (at < 0) return match
+            val before = text.substring(0, at).removePrefix("…")
+            val after = text.substring(at + match.length).removeSuffix("…")
+            val left = if (before.length <= 24) before else
+                before.takeLast(24).trimStart { it.isLowSurrogate() }.substringAfter(' ')
+            val right = if (after.length <= 32) after else
+                after.take(32).trimEnd { it.isHighSurrogate() }.substringBeforeLast(' ')
+            return (left + match + right).trim()
+        }
+
     val phrase: String
         get() {
             if (match.isNotEmpty()) return match

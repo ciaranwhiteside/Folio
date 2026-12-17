@@ -103,6 +103,16 @@ class OutlineTest {
         }
     }
 
+    @Test fun shortAndMultilingualPassageAnchors() {
+        assertEquals("Red sea ice", Passage(1, "", "Red sea ice", "sea").contextPhrase)
+        val phrase = "流れ"
+        val text = "海🌊".repeat(25) + phrase + "海🌊".repeat(25)
+        val context = Passage(1, "", "…$text…", phrase).contextPhrase
+        assertContains(text, context)
+        assertContains(context, phrase)
+        assertEquals(context, context.encodeToByteArray().decodeToString())
+    }
+
     @Test fun findPassageBeyondOpeningAndKeepSource() = kotlinx.coroutines.runBlocking<Unit> {
         val text = "🌌 distant ".repeat(300) + "Ocean   currents" + " 🌌 distant".repeat(50)
         val body = listOf(

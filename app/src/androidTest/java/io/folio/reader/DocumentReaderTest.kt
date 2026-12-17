@@ -196,6 +196,42 @@ class DocumentReaderTest {
     }
 
     @Test
+    fun repeatedPhraseNavigation() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("passages") == "yes")
+        val term = "carbon dioxide"
+        val (page, rows) = LocalZim(File(context.filesDir, "archives/paper61.zim")).use { zim ->
+            val article = zim.search("Climate change").first()
+            val blocks = readingBlocks(article.path, zim.resource(article.path).second)
+            article.copy(book = "paper61") to runBlocking { matchingPassages(blocks, term).rows }
+        }
+        Assert.assertTrue(rows.size >= 2)
+        val target = rows[1]
+        Assert.assertTrue(target.contextPhrase.contains(term, true))
+        Assert.assertFalse(rows.first().text.contains(target.contextPhrase, true))
+        open(page)
+        see("Contents").click()
+        see("Key passages").click()
+        see("Find passages").click()
+        requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000)).text = term
+        see("${rows.size} matching paragraphs")
+        device.waitForIdle()
+        if (device.hasObject(By.pkg("com.google.android.inputmethod.latin"))) device.pressBack()
+        val label = By.text(target.text)
+        for (step in 1..8) {
+            device.waitForIdle()
+            val box = device.findObject(label)?.visibleBounds
+            if (box != null && box.height() > 100 && box.centerY() < device.displayHeight * 3 / 4) break
+            val x = device.displayWidth / 2
+            device.swipe(x, device.displayHeight * 3 / 5, x, device.displayHeight * 2 / 5, 60)
+        }
+        requireNotNull(device.findObject(label)).click()
+        Assert.assertTrue(device.wait(Until.hasObject(
+            By.clazz("android.widget.EditText").text(target.contextPhrase)), 5000))
+        Assert.assertTrue(device.wait(Until.hasObject(By.text("1/1")), 5000))
+        press("Close find")
+    }
+
+    @Test
     fun keyPassageNavigation() {
         Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("passages") == "yes")
         val (page, selections) = LocalZim(File(context.filesDir, "archives/paper61.zim")).use { zim ->

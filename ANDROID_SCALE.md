@@ -2,6 +2,19 @@
 
 Use a separate disposable AVD. FolioScale used the Pixel 5 hardware profile, Android API 36 Google APIs x86_64, 2 GB RAM and an 8500 MB data partition. Do not use the test runner on a personal phone. The driver clicks within installed apps and records screen contents. Keep production credentials out of this environment.
 
+## Repeated passage navigation
+
+Use a fresh API 36 emulator with the debug and instrumentation APKs installed. The climate-change fixture is pinned in tools/test-archives.ps1. Keep the test filename paper61.zim so the reader opens the same article as the extraction code.
+
+```powershell
+adb -s $Serial push build/nopic15.zim /data/local/tmp/paper61.zim
+adb -s $Serial shell run-as io.folio.reader mkdir -p files/archives
+adb -s $Serial shell run-as io.folio.reader cp /data/local/tmp/paper61.zim files/archives/paper61.zim
+adb -s $Serial shell am instrument -w -e passages yes -e class 'io.folio.reader.DocumentReaderTest#repeatedPhraseNavigation,io.folio.reader.DocumentReaderTest#keyPassageNavigation' io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The repeated phrase test selects the second paragraph matching “carbon dioxide” and checks that its surrounding text differs from the first and produces one rendered match. The automatic passage test checks all five selected excerpts for unique WebView matches. These checks do not establish uniqueness for duplicated paragraphs in other archives.
+
 ## Notebook persistence and export on Android
 
 On a fresh English Android 16 (API 36) x86_64 emulator with the debug and instrumentation APKs installed, use the following PowerShell commands. Set `$serial` to the disposable emulator serial. Use an empty notebook and Downloads directory. The second test removes the test bookmark and leaves three synthetic exports in Downloads.
