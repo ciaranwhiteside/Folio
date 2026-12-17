@@ -1,5 +1,13 @@
 # Folio 0.36 preview
 
+## Windows notice update 0.36.1
+
+The updated portable ZIP includes release-tagged JSON-java, JavaCPP, JavaCV, preset and FFmpeg texts in the app and Notices folder. Sources.csv records the upstream URLs and hashes. All 318 extracted files matched the build image and packaged runtime checks passed. The 74-JAR inventory includes 45 with embedded notices, 21 with supplemental texts, six with release-tagged texts and two Folio modules.
+
+Only the Windows package and notice resources changed. The internal launcher version remains 1.0.36. Review of native library redistribution, source availability and attribution remains open. The original 0.36 results below apply to the earlier ZIP.
+
+SHA-256 for Folio-Windows-0.36.1-x64.zip is `40760D8291B1B01803F7588886BFA1A6A92FCBBB5A8343F8EC2FC3EFAC8578C0`. Run `./tools/verify-windows-preview.ps1` against the matching local image or `./tools/windows-notice-report.ps1` against the ZIP and checksum.
+
 ## Reading and search
 
 Find in PDF and EPUB now lists up to 960 matching pages or chapters on Android and Windows. On Android, First and Last jump through the results. Android PDF text search requires Android 15 or later. Whole, seekable linked PDFs open directly. Embedded documents and provider streams can still require temporary space.
@@ -24,7 +32,7 @@ The local Gradle run passed 85 Android unit tests, 106 shared JVM tests and 180 
 
 Both APKs passed signature continuity, ABI, alignment, inventory and mapping checks. The universal APK includes ARM64, ARMv7, x86 and x86_64. The smaller build contains ARM64 only. On an Android 16 x86_64 emulator, the universal upgrade from 0.35 to 0.36 retained the saved note. Filtering, reopening the note and reaching the export review screen passed. The test stopped before writing an export.
 
-On Windows, run `./tools/verify-windows-preview.ps1` with the corresponding build image and ZIP present. The extracted package matched all 313 files. Its test mode verified SQLite FTS5, FFmpeg, WebM audio and video decoding, Zstandard, XZ, narration, PDF rendering and search, and the interactive runtime.
+On Windows, run `./tools/verify-windows-preview.ps1 -Version 0.36` with the corresponding build image and ZIP present. The extracted package matched all 313 files. Its test mode verified SQLite FTS5, FFmpeg, WebM audio and video decoding, Zstandard, XZ, narration, PDF rendering and search, and the interactive runtime.
 
 ## SHA-256
 
@@ -37,4 +45,4 @@ On Windows, run `./tools/verify-windows-preview.ps1` with the corresponding buil
 
 Production signing, physical Android hardware testing and distribution review remain open. The Windows inventory found 29 of 74 JARs without recognized embedded notices. Two are project modules. For 21 others the archive includes text matching a single declaration (19 Apache, XZ and zstd-jni). The other six need individual review. JSON-java references external text. JavaCPP and FFmpeg each have two artifacts with multiple declared options, and JavaCV has one. Parent metadata for Java wrappers does not establish the terms of native binaries.
 
-Run `./tools/windows-notice-report.ps1 -Report build/windows-0.36-notices.csv` against the local ZIP and checksum to regenerate the component evidence. The report checks packaged JARs and text hashes. It does not establish that attribution, source availability or distribution requirements are satisfied. Review all components before redistribution.
+Run `./tools/windows-notice-report.ps1 -Package Previews/Folio-Windows-0.36-x64.zip -Report build/windows-0.36-notices.csv` against the local ZIP and checksum to regenerate the component evidence. The report checks packaged JARs and text hashes. It does not establish that attribution, source availability or distribution requirements are satisfied. Review all components before redistribution.

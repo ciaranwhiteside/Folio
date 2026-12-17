@@ -1,6 +1,6 @@
 # Evidence for review, not a determination of distribution rights.
 param(
-    [string]$Package = "$PSScriptRoot/../Previews/Folio-Windows-0.36-x64.zip",
+    [string]$Package = "$PSScriptRoot/../Previews/Folio-Windows-0.36.1-x64.zip",
     [string]$Report = "$PSScriptRoot/../build/windows-notice-review.csv"
 )
 $ErrorActionPreference = 'Stop'
@@ -30,6 +30,19 @@ try {
     }
     $components = @(Read-NoticeTable 'Components.csv')
     $notices = @(Read-NoticeTable 'Notices.csv')
+    $pins = @()
+    # Previews through 0.36 predate the release-tagged source inventory.
+    if ($entries.ContainsKey('Folio/Notices/Sources.csv')) {
+        $pins = @(Read-NoticeTable 'Sources.csv')
+        $expected = Import-Csv -LiteralPath "$PSScriptRoot/desktop-license-sources.csv"
+        if (Compare-Object $expected $pins -Property Coordinate,File,SHA256,Source) {
+            throw 'Release notice source inventory mismatch'
+        }
+        foreach ($pin in $pins) {
+            if ($pin.Coordinate -notin $components.Coordinate) { throw "Stale notice pin for $($pin.Coordinate)" }
+            Confirm-PackagedFile "Folio/Notices/$($pin.File)" $pin.SHA256
+        }
+    }
     $jars = @($entries.Keys | Where-Object { $_ -match '^Folio/app/[^/]+\.jar$' })
     if (!$components.Count -or $jars.Count -ne $components.Count -or
         ($components.Component | Sort-Object -Unique).Count -ne $components.Count) {
@@ -70,12 +83,15 @@ try {
             if (!$texts.ContainsKey($text)) { throw "Missing packaged text $text" }
             $status = 'Supplemental text'
         }
+        $matched = @($pins | Where-Object Coordinate -eq $component.Coordinate)
+        if ($matched.Count) { $status = 'Release-tagged text' }
         [pscustomobject]@{
             Coordinate = $component.Coordinate
             Artifact = $component.Artifact
             Evidence = $status
-            TextFiles = if ($text) { $text } else { $embedded.File -join ' | ' }
-            TextSHA256 = if ($text) { $texts[$text] } else { $embedded.SHA256 -join ' | ' }
+            TextFiles = if ($text) { $text } else { (@($embedded) + $matched).File -join ' | ' }
+            TextSHA256 = if ($text) { $texts[$text] } else { (@($embedded) + $matched).SHA256 -join ' | ' }
+            ReleaseSources = $matched.Source -join ' | '
             Declaration = $metadata
             JarSHA256 = $component.SHA256
             PackageSHA256 = $packageHash

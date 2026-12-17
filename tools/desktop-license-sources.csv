@@ -1,0 +1,7 @@
+Coordinate,File,SHA256,Source
+org.json:json:20250517,json-java.txt,86CC84F1773E3318BA26FD61B3AE508A167DF38B361695E105F6E499E7A2736F,https://raw.githubusercontent.com/stleary/JSON-java/20250517/LICENSE
+org.bytedeco:javacpp:1.5.14,javacpp.txt,BD5F6B1276FD448F016115DCD4A39EE6F5E3CE32441A0CCCDB9E6370E9DF5434,https://raw.githubusercontent.com/bytedeco/javacpp/1.5.14/LICENSE.txt
+org.bytedeco:javacv:1.5.14,javacpp.txt,BD5F6B1276FD448F016115DCD4A39EE6F5E3CE32441A0CCCDB9E6370E9DF5434,https://raw.githubusercontent.com/bytedeco/javacv/1.5.14/LICENSE.txt
+org.bytedeco:ffmpeg:8.1.2-1.5.14,javacpp.txt,BD5F6B1276FD448F016115DCD4A39EE6F5E3CE32441A0CCCDB9E6370E9DF5434,https://raw.githubusercontent.com/bytedeco/javacpp-presets/1.5.14/LICENSE.txt
+org.bytedeco:ffmpeg:8.1.2-1.5.14,ffmpeg-lgpl.txt,DA7EABB7BAFDF7D3AE5E9F223AA5BDC1EECE45AC569DC21B3B037520B4464768,https://raw.githubusercontent.com/FFmpeg/FFmpeg/n8.1.2/COPYING.LGPLv3
+org.bytedeco:ffmpeg:8.1.2-1.5.14,ffmpeg-gpl.txt,8CEB4B9EE5ADEDDE47B31E975C1D90C73AD27B6B165A1DCD80C7C545EB65B903,https://raw.githubusercontent.com/FFmpeg/FFmpeg/n8.1.2/COPYING.GPLv3

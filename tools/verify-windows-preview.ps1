@@ -1,7 +1,7 @@
 # Compare the locally packaged preview to the app image before starting its test mode.
-param([string]$Version = '0.36')
+param([string]$Version = '0.36.1')
 $ErrorActionPreference = 'Stop'
-if ($env:OS -ne 'Windows_NT' -or $Version -notmatch '^\d+\.\d+$') { throw 'Expected a Windows preview version' }
+if ($env:OS -ne 'Windows_NT' -or $Version -notmatch '^\d+\.\d+(\.\d+)?$') { throw 'Expected a Windows preview version' }
 $root = Split-Path $PSScriptRoot -Parent
 $image = Join-Path $root 'desktop/build/compose/binaries/main/app/Folio'
 $package = Join-Path $root "Previews/Folio-Windows-$Version-x64.zip"

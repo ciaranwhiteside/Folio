@@ -20,6 +20,10 @@ The Windows ZIP includes a Notices folder containing an inventory and available 
     for ((title, file) in
         mapOf(
             "Apache License 2.0" to "Apache-2.0",
+            "JSON-java · 20250517" to "json-java",
+            "JavaCPP, JavaCV and presets · 1.5.14" to "javacpp",
+            "FFmpeg · LGPL version 3" to "ffmpeg-lgpl",
+            "FFmpeg · GPL version 3" to "ffmpeg-gpl",
             "jsoup" to "jsoup",
             "XZ for Java · 0BSD" to "xz",
             "Zstandard JNI" to "zstd-jni",

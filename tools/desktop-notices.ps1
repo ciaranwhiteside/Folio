@@ -125,6 +125,30 @@ $inventory = @(foreach ($jar in Get-ChildItem -LiteralPath "$imageRoot/$jars" -F
     } finally { $zip.Dispose() }
 })
 $sha.Dispose()
+$pins = Import-Csv -LiteralPath "$PSScriptRoot/desktop-license-sources.csv"
+foreach ($pin in $pins) {
+    if ($pin.Coordinate -notin $inventory.Coordinate) { throw "Stale notice pin for $($pin.Coordinate)" }
+    $file = Join-Path "$root/desktop/src/main/resources/notices" $pin.File
+    if ((Get-FileHash -LiteralPath $file).Hash -ne $pin.SHA256) { throw "Notice pin mismatch for $($pin.File)" }
+}
+$project = @($inventory | Where-Object Coordinate -eq 'project :desktop')
+if ($project.Count -ne 1) { throw 'Missing desktop project JAR' }
+$zip = [IO.Compression.ZipFile]::OpenRead((Join-Path "$imageRoot/$jars" $project[0].Component))
+try {
+    foreach ($pin in $pins | Sort-Object File -Unique) {
+        $entry = $zip.GetEntry("notices/$($pin.File)")
+        if (!$entry) { throw "Missing in-app notice $($pin.File)" }
+        $stream = $entry.Open()
+        try {
+            if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $pin.SHA256) {
+                throw "In-app notice mismatch for $($pin.File)"
+            }
+        } finally { $stream.Dispose() }
+        $target = Join-Path $Destination $pin.File
+        if (!$Verify) { Copy-Item -LiteralPath "$root/desktop/src/main/resources/notices/$($pin.File)" -Destination $target }
+        if ((Get-FileHash -LiteralPath $target).Hash -ne $pin.SHA256) { throw "Packaged notice mismatch for $($pin.File)" }
+    }
+} finally { $zip.Dispose() }
 if ($inventory.Count -ne $resolved.Count -or
     @($inventory.OriginalSHA256 | Sort-Object -Unique).Count -ne $resolved.Count) {
     throw 'Packaged JARs do not match the complete runtime dependency set'
@@ -142,6 +166,7 @@ function Confirm-Table($Rows, $Name) {
 Confirm-Table $nativeRows 'Graphics.csv'
 Confirm-Table $inventory 'Components.csv'
 Confirm-Table $records 'Notices.csv'
+Confirm-Table $pins 'Sources.csv'
 $unresolved = @($inventory | Where-Object {
     $_.LicenseMetadata -notmatch '^(Declared:|Parent declaration:|Project build$)'
 })

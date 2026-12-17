@@ -11,7 +11,7 @@ function Add-FixtureEntry([string]$Name, [byte[]]$Bytes) {
     try { $output.Write($Bytes,0,$Bytes.Length) } finally { $output.Dispose() }
 }
 try {
-    foreach ($case in 'valid','altered','missing','duplicate','checksum') {
+    foreach ($case in 'valid','altered','missing','duplicate','checksum','badpin') {
         $zip = [IO.Compression.ZipFile]::Open($pkg, 'Create')
         try {
             $jar = [Text.Encoding]::UTF8.GetBytes('test component')
@@ -19,6 +19,9 @@ try {
             $table = "Component,SHA256,EmbeddedNotices,Coordinate,Artifact,LicenseMetadata`nfixture.jar,$hash,0,local:test:1,fixture.jar,Declared: Apache-2.0 https://www.apache.org/licenses/LICENSE-2.0.txt"
             Add-FixtureEntry 'Notices/Components.csv' ([Text.Encoding]::UTF8.GetBytes($table))
             Add-FixtureEntry 'Notices/Notices.csv' ([Text.Encoding]::UTF8.GetBytes("Component,File,SHA256`nFolio,Apache-2.0.txt,$digest"))
+            if ($case -eq 'badpin') {
+                Add-FixtureEntry 'Notices/Sources.csv' ([Text.Encoding]::UTF8.GetBytes("Coordinate,File,SHA256,Source`nlocal:test:1,unexpected.txt,$digest,invalid"))
+            }
             if ($case -eq 'altered') { Add-FixtureEntry 'Notices/Apache-2.0.txt' $jar }
             else { Add-FixtureEntry 'Notices/Apache-2.0.txt' $license }
             if ($case -ne 'missing') { Add-FixtureEntry 'app/fixture.jar' $jar }
@@ -29,7 +32,7 @@ try {
         $failure = $null
         try { & "$PSScriptRoot/windows-notice-report.ps1" -Package $pkg -Report $report | Out-Null }
         catch { $failure = $_.Exception.Message }
-        $expected = @{altered='Content mismatch';missing='Incomplete or duplicate';duplicate='Duplicate ZIP';checksum='Preview checksum'}
+        $expected = @{altered='Content mismatch';missing='Incomplete or duplicate';duplicate='Duplicate ZIP';checksum='Preview checksum';badpin='Release notice source inventory mismatch'}
         if ($case -eq 'valid') {
             if ($failure -or (Import-Csv $report).Evidence -ne 'Supplemental text') { throw "Valid fixture failed $failure" }
         } elseif ($failure -notlike "$($expected[$case])*") { throw "Unexpected outcome for $case $failure" }
