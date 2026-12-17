@@ -1,5 +1,12 @@
 name: Folio
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ['docs/**', 'site/**', '**.md']
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: folio-ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -60,7 +67,9 @@ jobs:
           ./tools/desktop-notices.ps1 -Verify -Image "build/unpacked/$image"
           ./tools/verify-runtime.ps1 -Image "build/unpacked/$image" -MediaReport Folio-media.json -Package Folio.tgz
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
+          retention-days: 2
           name: Folio-${{ matrix.os }}
           path: |
             Folio.tgz
@@ -77,13 +86,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build Android app and UI tests
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0" "ndk;28.2.13676358" "emulator" "system-images;android-36;google_apis;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.1" "build-tools;37.0.0" "ndk;28.2.13676358" "emulator" "system-images;android-36;google_apis;x86_64"
           bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintRelease :app:assemblePreview :app:nativeInventory
       - name: Run offline reader and Explore checks on Android 16
         run: |
           set -euo pipefail
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/folio-avds"
           mkdir -p "$ANDROID_AVD_HOME" build/android-ui
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n FolioQA36 -k "system-images;android-36;google_apis;x86_64" -d pixel_5
@@ -99,7 +109,7 @@ jobs:
           pwsh -NoProfile -File tools/test-android-ui.ps1 -Serial emulator-5586
           pwsh -NoProfile -File tools/test-optimized-preview.ps1 -Serial emulator-5586
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: failure() || github.event_name == 'workflow_dispatch'
         with:
           name: Folio-android-ui
           path: build/android-ui/
@@ -115,12 +125,16 @@ jobs:
           ./tools/test-android-notices.ps1 -Package app/build/outputs/apk/preview/app-preview.apk
           ./tools/test-android-notices.ps1 -Package app/build/outputs/bundle/release/app-release.aab
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
+          retention-days: 2
           name: Folio-android-inventory
           if-no-files-found: error
           path: app/build/reports/*-inventory.tsv
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
+          retention-days: 2
           name: Folio-android-preview
           if-no-files-found: error
           path: app/build/outputs/apk/preview/app-preview.apk

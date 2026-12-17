@@ -31,7 +31,7 @@ private fun Option(label: String, checked: Boolean, count: Int?, modifier: Modif
             .border(1.dp, if (checked) c.primary else c.outlineVariant, shape)
             .toggleable(checked, role = Role.Checkbox, onValueChange = change)
             .heightIn(min = 56.dp)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -45,7 +45,7 @@ private fun Option(label: String, checked: Boolean, count: Int?, modifier: Modif
         Column {
             Text(label, color = fg, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             if (count != null) Text(
-                if (checked) ui.localized("Remove to show $count", "Sans ce filtre · $count", "Sin este filtro · $count")
+                if (checked) ui.localized("Show $count if off", "Sans ce filtre · $count", "Sin este filtro · $count")
                 else if (count == 0) ui.catalog("No matches")
                 else ui.localized("Show $count", "Afficher $count", "Mostrar $count"),
                 color = if (checked) fg else c.onSurfaceVariant,

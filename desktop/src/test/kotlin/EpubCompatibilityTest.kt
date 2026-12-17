@@ -58,7 +58,8 @@ class EpubCompatibilityTest {
                 }
                 if (modern) {
                     var navigation: Page? = null
-                    val scene = ImageComposeScene(width = 480, height = 800, density = Density(1f)) {
+                    val dispatcher = FrameDispatcher()
+                    val scene = ImageComposeScene(width = 480, height = 800, density = Density(1f), coroutineContext = dispatcher) {
                         MaterialTheme {
                             CompositionLocalProvider(LocalDesktopTracking provides false) {
                                 DocumentView(file, Page("doc-epub", "a.xhtml", "Ocean"), 100) { navigation = it }
@@ -66,7 +67,7 @@ class EpubCompatibilityTest {
                         }
                     }
                     try {
-                        with(ReaderControls(scene)) {
+                        with(ReaderControls(scene, dispatcher::drain)) {
                             val before = await("Source note").boundsInRoot
                             click("Source note")
                             await("Source one")
@@ -76,6 +77,7 @@ class EpubCompatibilityTest {
                             click("Continue reading")
                             repeat(100) {
                                 if (navigation == null) {
+                                    dispatcher.drain()
                                     scene.render().close()
                                     Thread.sleep(10)
                                 }

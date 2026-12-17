@@ -53,7 +53,11 @@ class WindowsVoiceTest {
         val writes = java.util.concurrent.atomic.AtomicInteger()
         val job = launch {
             session.stream("An example passage for narration. ".repeat(100),
-                { openSpeechEngine().also { voice.complete(it) } }) { _, _, size ->
+                { object : SpeechEngine {
+                    override var running = true
+                    override fun render(text: String) = ByteArray(44100)
+                    override fun close() { running = false }
+                }.also { voice.complete(it) } }) { _, _, size ->
                 session.paused = true
                 if (writes.incrementAndGet() == 1) first.complete(Unit) else resumed.complete(Unit)
                 size
