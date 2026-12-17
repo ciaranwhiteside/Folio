@@ -18,6 +18,8 @@ internal fun InputStream.limitedBytes(limit: Int): ByteArray {
     return bytes.toByteArray()
 }
 
+private const val EPUB_HTML_LIMIT = 6_000_000
+
 // EPUB XML and XHTML can use either byte order. Normalize only text consumed by the
 // reader, leaving original streams and binary assets untouched.
 private fun ByteArray.readerUtf8(): ByteArray {
@@ -72,6 +74,7 @@ internal class EpubSource private constructor(private val zip: ZipFile, probeHea
             }
         }
 
+    private val chapterRedirects = mutableMapOf<String, String>()
     private val types = mutableMapOf<String, String>()
     val unavailableChapters: Int
     val chapters: List<Pair<String, String>>
@@ -153,20 +156,30 @@ internal class EpubSource private constructor(private val zip: ZipFile, probeHea
                 }
                 val path = items[cursor]
                 if (path != null && readerMime(types[path].orEmpty()) == "text/html" &&
-                    zip.getEntry(path)?.isDirectory == false) {
+                    zip.getEntry(path)?.let { !it.isDirectory && it.size in 1..EPUB_HTML_LIMIT.toLong() } == true) {
                     result = path
                     break
                 }
                 cursor = fallbacks[cursor]
             }
-            for (key in visited) resolved[key] = result
+            for (key in visited) {
+                resolved[key] = result
+                val original = items[key] ?: continue
+                if (result != null && original != result && readerMime(types[original].orEmpty()) == "text/html") {
+                    chapterRedirects[original] = result
+                }
+            }
             return result
         }
         var probes = if (probeHeadings) 24 else 0
         val unavailable = mutableSetOf<String>()
         chapters = spine.select("itemref").mapNotNull { ref ->
             val id = ref.attr("idref")
-            val path = readable(id) ?: run {
+            // Keep an existing unreadable chapter in place if there is no substitute.
+            // Saved positions and later chapters must retain their indices.
+            val path = readable(id) ?: items[id]?.takeIf {
+                readerMime(types[it].orEmpty()) == "text/html" && zip.getEntry(it)?.isDirectory == false
+            } ?: run {
                 if (!ref.attr("linear").equals("no", ignoreCase = true)) unavailable.add(id)
                 return@mapNotNull null
             }
@@ -200,6 +213,7 @@ internal class EpubSource private constructor(private val zip: ZipFile, probeHea
 
     override fun canonical(path: String): String {
         val key = path.ifEmpty { chapters.first().first }
+        chapterRedirects[key]?.let { return it }
         require(key in types && zip.getEntry(key) != null)
         return key
     }
@@ -214,16 +228,17 @@ internal class EpubSource private constructor(private val zip: ZipFile, probeHea
 
     fun reference(path: String, anchor: String): String? {
         if (anchor.length !in 1..256 || readerMime(types[path] ?: return null) != "text/html") return null
-        val html = bytes(path, 1_500_000).readerUtf8()
+        val html = bytes(canonical(path), 1_500_000).readerUtf8()
         return Jsoup.parse(html.decodeToString()).getElementById(anchor)?.referenceText()
     }
 
     override fun mime(path: String) = types[path]
 
     override fun resource(path: String): Pair<String, ByteArray> {
-        val type = requireNotNull(types[path])
+        val key = chapterRedirects[path] ?: path
+        val type = requireNotNull(types[key])
         return type to if (readerMime(type) == "text/html")
-            bytes(path, 6_000_000).readerUtf8()
-        else bytes(path, 16_000_000)
+            bytes(key, EPUB_HTML_LIMIT).also { require(it.isNotEmpty()) }.readerUtf8()
+        else bytes(key, 16_000_000)
     }
 }

@@ -92,7 +92,7 @@ class EpubCompatibilityTest {
         }
     }
 
-    private fun fixture(nav: String?, check: (EpubSource) -> Unit) {
+    private fun fixture(nav: String?, primary: String? = null, last: String = "<p>Last chapter</p>", check: (EpubSource) -> Unit) {
         val file = File.createTempFile("folio-nav", ".epub")
         try {
             ZipOutputStream(file.outputStream()).use { zip ->
@@ -118,7 +118,8 @@ class EpubCompatibilityTest {
                     <p:itemref idref="a"/><p:itemref idref="photo"/><p:itemref idref="page"/>
                     <p:itemref idref="a"/><p:itemref idref="extra" linear="no"/><p:itemref idref="b"/><p:itemref idref="second"/></p:spine></p:package>""")
                 put("My Book/text/Ice & sea.xhtml", "<p>Readable fallback</p>")
-                put("My Book/text/end.xhtml", "<p>Last chapter</p>")
+                if (primary != null) put("My Book/missing.xhtml", primary)
+                put("My Book/text/end.xhtml", last)
                 put("My Book/old.ncx", """<ncx><navMap>
                     <navPoint><navLabel><text>First</text></navLabel><content src="cover.svg"/></navPoint>
                     <navPoint><navLabel><text>Last</text></navLabel><content src="text/end.xhtml#end"/></navPoint>
@@ -128,6 +129,34 @@ class EpubCompatibilityTest {
             EpubSource.open(file).use(check)
         } finally { file.delete() }
     }
+
+    @Test fun emptyAndOversizedHtmlUseReadableFallbackWithoutDuplicatingChapters() {
+        for (primary in listOf("", "x".repeat(6_000_001))) {
+            fixture(null, primary) { epub ->
+                val first = "My Book/text/Ice & sea.xhtml"
+                assertEquals(listOf("First", "Last"), epub.chapters.map { it.second })
+                assertEquals(first, epub.canonical(""))
+                assertEquals(first, epub.canonical("My Book/missing.xhtml"))
+                assertContains(epub.resource("My Book/missing.xhtml").second.decodeToString(), "Readable fallback")
+            }
+        }
+        fixture(null, "<p>Preferred</p>") { epub ->
+            assertEquals("My Book/missing.xhtml", epub.canonical(""))
+        }
+    }
+
+    @Test fun emptyChapterWithoutSubstituteKeepsItsPositionAndReportsIncompleteSearch() =
+        fixture(null, last = "") { epub ->
+            assertEquals(listOf("First", "Last"), epub.chapters.map { it.second })
+            runBlocking {
+                val hits = mutableListOf<Page>()
+                val error = assertFailsWith<IncompleteEpubSearch> {
+                    epub.searchChapters("book", "Readable", { hits.addAll(it) })
+                }
+                assertEquals(3, error.unavailable)
+                assertEquals("First", hits.single().title)
+            }
+        }
 
     @Test fun missingSpineEntriesPreserveMatchesAndFlagIncompleteSearch() = fixture(null) { epub ->
         assertEquals(2, epub.unavailableChapters)
