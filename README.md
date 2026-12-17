@@ -196,6 +196,10 @@ Windows opens local files in place. Leave them at the selected path. Windows sup
 
 Select the page number to browse thumbnails. With more than four pages, drag the slider to preview a different part of the document or type a page number. Choose **Go** or select a thumbnail. On Android and desktop, use **Contents** to search embedded bookmarks that point to pages in the same PDF. External actions are ignored. Android may skip bookmarks in encrypted documents or when compression or document complexity exceeds what the reader supports. You can still navigate by page number in any PDF that opens.
 
+### Resume a desktop EPUB
+
+Open a standalone EPUB or an EPUB inside a ZIM without choosing a chapter to resume the last chapter viewed. Direct links, bookmarks and search results take priority. Turn off **Remember history** to read from the beginning without changing your saved place. Embedded books keep separate scroll positions even when their chapter filenames match.
+
 ### Make an EPUB reading guide
 
 In Saved, narrow the notebook with search or tags, then choose **Export → Reading guide (EPUB)**. Review the selected pages before saving. The book contains titles, source names and standalone quotations by default. Turn on private notes only when you intend to share those too. Full articles and archive files stay out of the export. Folio groups notebooks larger than 512 pages into chapters of up to 50 entries.

@@ -108,7 +108,27 @@ private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> U
         Text("This EPUB has no accessible chapters.", Modifier.padding(24.dp))
         return
     }
-    val index = list.indexOfFirst { it.first == page.path }.coerceAtLeast(0)
+    val prefix = LocalDocumentPrefix.current
+    val tracking = LocalDesktopTracking.current != false
+    val positions = if (tracking) LocalDesktopPositions.current else null
+    val session = remember(page.book, prefix) { positions?.open(page.book) }
+    val ref = remember(prefix) {
+        "offset-epub-" + java.util.UUID.nameUUIDFromBytes(prefix.encodeToByteArray())
+    }
+    val index = remember(list, page.path, session) {
+        val target = page.path.ifEmpty { session?.restore(ref).orEmpty() }
+        list.indexOfFirst { it.first == target }.coerceAtLeast(0)
+    }
+    val chapter = list[index].first
+    LaunchedEffect(session, tracking, chapter) {
+        if (tracking && session != null) withContext(Dispatchers.IO) {
+            try {
+                session.save(ref, chapter)
+            } catch (_: java.io.IOException) {
+                Desktop.notice.value = "Could not save your chapter. Check available disk space."
+            }
+        }
+    }
     ReportDocumentLocation(page, list[index].first, list[index].second)
     var finding by remember { mutableStateOf(false) }
     var term by remember(page) { mutableStateOf(page.findPassage) }

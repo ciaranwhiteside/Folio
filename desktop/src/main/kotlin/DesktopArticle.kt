@@ -13,6 +13,7 @@ import folio.*
 import java.io.File
 import kotlinx.coroutines.*
 
+internal val LocalDesktopPositions = staticCompositionLocalOf { Desktop.positions }
 internal val LocalDesktopTracking = staticCompositionLocalOf<Boolean?> { null }
 
 @Composable
@@ -23,9 +24,9 @@ internal fun DesktopArticle(
     key(file, page.book, page.path) { ArticleBody(file, page, zoom, navigate, tools) }
 }
 
-internal fun articlePositionKey(page: Page) =
+internal fun articlePositionKey(page: Page, prefix: String = "") =
     "offset-zim-" +
-        java.util.UUID.nameUUIDFromBytes(listOf(page.copy(title = "")).encode().encodeToByteArray())
+        java.util.UUID.nameUUIDFromBytes(listOf(page.copy(title = "", path = prefix + page.path)).encode().encodeToByteArray())
 
 internal fun restoreArticlePosition(raw: String?, size: Int): Pair<Int, Int> {
     val parts = raw.orEmpty().split(':', limit = 2)
@@ -82,8 +83,10 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
     }
     val design = LocalReadingDesign.current
     val tracking = LocalDesktopTracking.current != false
-    val ref = remember(page) { articlePositionKey(page) }
-    val session = remember(ref) { if (tracking) Desktop.positions.open(page.book) else null }
+    val prefix = LocalDocumentPrefix.current
+    val ref = remember(page, prefix) { articlePositionKey(page, prefix) }
+    val positions = if (tracking) LocalDesktopPositions.current else null
+    val session = remember(ref) { positions?.open(page.book) }
     val start =
         remember(ref) {
             if (session == null) 0 to 0
@@ -91,7 +94,9 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
                 val legacy =
                     "offset-zim-" +
                         java.util.UUID.nameUUIDFromBytes(listOf(page).encode().encodeToByteArray())
-                restoreArticlePosition(session.restore(ref) ?: session.restore(legacy), blocks.size)
+                // Chapter paths such as "index.xhtml" recur across books in a ZIM.
+                val saved = session.restore(ref) ?: if (prefix.isEmpty()) session.restore(legacy) else null
+                restoreArticlePosition(saved, blocks.size)
             }
         }
     val state = rememberLazyListState(start.first, start.second)

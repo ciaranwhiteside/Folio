@@ -10,6 +10,7 @@ import folio.*
 import java.io.File
 import kotlin.test.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class EpubInteractionTest {
     @Test fun largeTextChapterNavigation() {
@@ -50,6 +51,62 @@ class EpubInteractionTest {
             }
         } finally {
             scene.close()
+        }
+    }
+
+    @Test fun identicalChapterNamesInDifferentBooksHaveSeparateScrollPositions() {
+        val page = Page("archive", "index.xhtml", "Introduction")
+        val first = DocumentRoute.prefix("epub", "book-a.epub")
+        val second = DocumentRoute.prefix("epub", "book-b.epub")
+        assertNotEquals(articlePositionKey(page, first), articlePositionKey(page, second))
+        assertNotEquals(articlePositionKey(page), articlePositionKey(page, first))
+    }
+
+    @Test fun resumeChapterAndRespectDirectLinks() {
+        val archive = File("../build/gutenberg17.zim")
+        org.junit.Assume.assumeTrue(archive.isFile)
+        val path = "Libahunt: Draama wiies vaatuses.44217.epub"
+        val copy = runBlocking { extractDocument(archive, path, "epub") }
+        try {
+            val chapters = io.folio.reader.EpubSource.open(copy).use { it.chapters }
+            val data = java.util.concurrent.ConcurrentHashMap<String, String>()
+            val store = PositionSessions(data::get) { key, value -> data[key] = value }
+            fun read(embedded: Boolean, start: Int?, expected: Int, tracking: Boolean = true) {
+                val prefix = if (embedded) DocumentRoute.prefix("epub", path) else ""
+                val location = start?.let { prefix + chapters[it].first } ?: if (embedded) path else ""
+                val page = Page(if (embedded) "fixture" else "doc-fixture", location, "Libahunt")
+                var current: Page? = null
+                val scene = ImageComposeScene(width = 760, height = 680) {
+                    CompositionLocalProvider(
+                        LocalDesktopPositions provides store,
+                        LocalDesktopTracking provides tracking,
+                        LocalDocumentLocation provides { current = it },
+                    ) {
+                        MaterialTheme { DocumentView(if (embedded) archive else copy, page, 100) {} }
+                    }
+                }
+                try {
+                    ReaderControls(scene).await("Find in book")
+                    assertEquals(prefix + chapters[expected].first, current?.path)
+                    if (tracking) runBlocking {
+                        withTimeout(3000) {
+                            while (chapters[expected].first !in data.values) kotlinx.coroutines.delay(10)
+                        }
+                    }
+                } finally {
+                    scene.close()
+                }
+            }
+            for (embedded in listOf(false, true)) {
+                data.clear()
+                read(embedded, 1, 1)
+                read(embedded, null, 0, tracking = false)
+                read(embedded, null, 1)
+                read(embedded, 0, 0)
+                read(embedded, null, 0)
+            }
+        } finally {
+            copy.delete()
         }
     }
 
