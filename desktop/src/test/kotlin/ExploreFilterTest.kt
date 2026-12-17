@@ -7,6 +7,60 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.*
 
 class ExploreFilterTest {
+    @Test fun categoryPickerCombinesWithMediaAndSearchWithoutRefetching() {
+        val requests = mutableListOf<String>()
+        val platform = object : Platform by Desktop {
+            override val archives = MutableStateFlow(emptyList<Book>())
+            override val offlineCatalog: OfflineCatalog? = null
+            override val updates: UpdateChecks? = null
+            override fun read(key: String): String? = null
+            override suspend fun browseSnapshot(topic: String, language: String) = emptyList<Listing>()
+            override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) = Unit
+            override suspend fun catalog(query: String, language: String, start: Int): List<Listing> {
+                requests.add(query)
+                return List(12) { i ->
+                    val source = if (i % 3 == 0) "wikivoyage" else "ted"
+                    Listing("Ocean $i", "https://example.org/zim/$source/$i.zim", 120, "", pictures = i % 2 == 0)
+                }
+            }
+        }
+        val dispatcher = FrameDispatcher()
+        val scene = ImageComposeScene(width = 390, height = 940, density = Density(1f),
+            coroutineContext = dispatcher) { Folio(platform, initial = Destination(tab = 1)) }
+        try {
+            with(ReaderControls(scene, dispatcher::drain)) {
+                await("12 editions loaded")
+                click("Browse topics")
+                await("Browse categories")
+                val categoryInput = scene.semanticsOwners.flatMap { nodes(it.unmergedRootSemanticsNode) }
+                    .last { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) }
+                assertTrue(categoryInput.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
+                    androidx.compose.ui.text.AnnotatedString("iFixit")))
+                click("Repair guides")
+                await("12 editions loaded")
+                click("Browse topics")
+                click("All categories")
+                await("12 editions loaded")
+                click("All sources")
+                click("Wikivoyage")
+                await("4 of 12 editions match")
+                click("With images")
+                await("2 of 12 editions match")
+                click("Clear source")
+                await("6 of 12 editions match")
+                assertTrue(await("input").config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
+                    androidx.compose.ui.text.AnnotatedString("Ocean")))
+                await("6 of 12 editions match")
+                click("All sources")
+                click("TED")
+                await("4 of 12 editions match")
+                click("Clear filters")
+                await("12 editions loaded")
+                assertEquals(listOf("wikipedia", "ifixit", "", "Ocean"), requests)
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun offlineSourcePickerAppliesAndClears() {
         val saved = CatalogCopy(List(6000) { i ->
             val source = if (i % 3 == 0) "ted" else "devdocs"

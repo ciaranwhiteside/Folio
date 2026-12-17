@@ -43,6 +43,11 @@ private val topics =
         Topic("Books", "gutenberg"),
         Topic("Talks", "ted"),
         Topic("Dictionaries", "wiktionary"),
+        Topic("All categories", ""),
+        Topic("Repair guides", "ifixit"),
+        Topic("Developer docs", "devdocs"),
+        Topic("Textbooks", "wikibooks"),
+        Topic("Science simulations", "phet"),
     )
 private val palette
     @Composable get() = MaterialTheme.colorScheme
@@ -169,6 +174,10 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val source = if (offline) category else ""
     val browse = text.isBlank()
     val term = if (browse && !offline) topic.term else text.trim()
+    val showSources = !offline && (!browse || topic.term.isEmpty())
+    var onlineSource by rememberSaveable(browse, lang, offline, topicIndex) { mutableStateOf("") }
+    val scopeSource = if (showSources) onlineSource else ""
+    var pickingSource by remember(showSources) { mutableStateOf(false) }
     val state = rememberLazyListState()
     var start by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
     var next by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
@@ -179,7 +188,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var repeated by remember(term, lang, browse, offline) { mutableStateOf(false) }
     var more by remember(term, lang, browse, offline) { mutableStateOf(false) }
     var pageError by remember(term, lang, browse, offline) { mutableStateOf(false) }
-    LaunchedEffect(term, browse, offline, lang, source) { state.scrollToItem(0) }
+    LaunchedEffect(term, browse, offline, lang, source, scopeSource) { state.scrollToItem(0) }
     LaunchedEffect(
         term,
         lang,
@@ -249,7 +258,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     if (checking && checker != null)
         UpdatePanel(checker, installed, { checking = false }) { selected = listOf(it) }
     var updatesOnly by remember(term, lang, browse, offline) { mutableStateOf(false) }
-    val scanKeys = listOf(term, lang, browse, offline, small, images, indexed, fits, updatesOnly)
+    val scanKeys = listOf(term, lang, browse, offline, small, images, indexed, fits, updatesOnly, scopeSource)
     var interrupted by remember(scanKeys) { mutableStateOf(false) }
     val error = pageError || interrupted
     var scanning by remember(scanKeys) { mutableStateOf(false) }
@@ -260,7 +269,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         interrupted = false
         scanProgress = resume
         try {
-            scanCatalog(books, next, { filters.matches(it) && (!updatesOnly || installed.update(it)) },
+            scanCatalog(books, next, { (scopeSource.isEmpty() || it.sourceKey() == scopeSource) &&
+                filters.matches(it) && (!updatesOnly || installed.update(it)) },
                 { platform.catalog(catalogTerm(term), lang, it) }, resume) { progress ->
                 books = progress.items
                 next = progress.next
@@ -277,21 +287,25 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             if (isActive) scanning = false
         }
     }
-    val snapshot = books
+    val loadedBooks = books
+    val snapshot = if (scopeSource.isEmpty()) loadedBooks else catalogWork(loadedBooks.size, loadedBooks, scopeSource) { check ->
+        loadedBooks.localCatalogSearch("", "", scopeSource, check)
+    }
+    val scoped = snapshot.orEmpty()
     val onlyUpdates = updatesOnly
     val sort = order
     // Publish the first selection with its index in a single result. Later filter
     // changes reuse the index without waiting for an intermediate composition.
-    var cachedEntries by remember(snapshot, installed) { mutableStateOf<CatalogEntries?>(null) }
+    var cachedEntries by remember(scoped, installed) { mutableStateOf<CatalogEntries?>(null) }
     val previous = cachedEntries
-    val result = catalogWork(snapshot.size, snapshot, installed, filters, sort, onlyUpdates) { check ->
-        val index = previous ?: CatalogEntries(snapshot, installed, check)
+    val result = catalogWork(scoped.size, scoped, installed, filters, sort, onlyUpdates) { check ->
+        val index = previous ?: CatalogEntries(scoped, installed, check)
         index to index.select(filters, sort, onlyUpdates, check)
     }
     val entries = result?.first ?: previous
     if (previous == null && entries != null) SideEffect { cachedEntries = entries }
     val selection = result?.second
-    val filtering = selection == null
+    val filtering = selection == null || snapshot == null
     val groups = selection?.groups.orEmpty()
     val alternatives = selection?.alternatives.orEmpty()
     Column {
@@ -319,6 +333,20 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         }
         if (offline) {
             OfflineSources(copy, lang, category, { category = it }, { managing = true })
+        } else if (showSources) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ pickingSource = true }, Modifier.weight(1f, false).heightIn(min = 48.dp)) {
+                    Icon(Icons.Outlined.FilterList, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(sourceName(scopeSource))
+                    Icon(Icons.Outlined.ArrowDropDown, null)
+                }
+                if (scopeSource.isNotEmpty()) IconButton({ onlineSource = "" }) {
+                    Icon(Icons.Outlined.Close, "Clear source")
+                }
+            }
+            if (pickingSource) SourceDialog(books, "", scopeSource, true,
+                { pickingSource = false }, { onlineSource = it })
         }
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 30.dp)) {
             if (browse && !offline)
@@ -366,11 +394,10 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                                 )
                                                 .padding(4.dp)
                                         ) {
-                                            Landscape(
-                                                t.term,
+                                            TopicArt(
+                                                t,
                                                 Modifier.fillMaxSize()
                                                     .clip(RoundedCornerShape(15.dp)),
-                                                false,
                                             )
                                             if (chosen)
                                                 Icon(
@@ -481,15 +508,16 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     if (!browse) "Results" else if (offline) sourceName(source) else topic.label,
                     books.size,
                     selection?.count ?: -1,
-                    filters.active || updatesOnly,
+                    filters.active || updatesOnly || scopeSource.isNotEmpty(),
                 ) {
+                    onlineSource = ""
                     updatesOnly = false
                     small = false
                     images = false
                     indexed = false
                     fits = false
                 }
-                if (!offline && !loading && !error && (filters.active || updatesOnly) && !checkingSpace) {
+                if (!offline && !loading && !error && (filters.active || updatesOnly || scopeSource.isNotEmpty()) && !checkingSpace) {
                     val progress = scanProgress
                     if (progress != null || scanning) Text(
                         if (progress == null) "Checking more editions…"
@@ -572,8 +600,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                     Text(changes.joinToString(" + ") { it.label } + " · $count")
                                 }
                             }
-                            if (source.isNotEmpty())
-                                TextButton({ category = "" }) { Text("Search all sources") }
+                            if (source.isNotEmpty() || scopeSource.isNotEmpty())
+                                TextButton({ category = ""; onlineSource = "" }) { Text("Search all sources") }
                             if (lang.isNotEmpty())
                                 TextButton({ languages = true }) { Text("Change language") }
                         }
@@ -587,7 +615,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         fadeOutSpec = null,
                     )
                 ) {
-                    CatalogRow(group, index == 0 && browse && !offline, topic.term, installed, group.preferredEdition(queued).let { queued[it.url]?.badge }) {
+                    CatalogRow(group, index == 0 && browse && !offline && topic.term.isNotEmpty(), topic.term, installed, group.preferredEdition(queued).let { queued[it.url]?.badge }) {
                         selected = group
                     }
                 }
@@ -612,7 +640,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 choices,
                 queue,
                 installed,
-                if (browse && !offline) topic.term
+                if (browse && !offline && topic.term.isNotEmpty()) topic.term
                 else topicCover(choices.first().title) ?: "library",
             ) {
                 selected = null
@@ -762,6 +790,20 @@ private fun CatalogRow(
 }
 
 @Composable
+private fun TopicArt(topic: Topic, modifier: Modifier) {
+    val icon = when (topic.term) {
+        "" -> Icons.Outlined.Category
+        "ifixit" -> Icons.Outlined.Build
+        "devdocs" -> Icons.Outlined.Code
+        "wikibooks" -> Icons.Outlined.School
+        "phet" -> Icons.Outlined.Science
+        else -> null
+    }
+    if (icon == null) Landscape(topic.term, modifier, false)
+    else Icon(icon, null, modifier.background(palette.primaryContainer).padding(8.dp), tint = palette.onPrimaryContainer)
+}
+
+@Composable
 private fun CompactTopics(index: Int, choose: (Int) -> Unit) {
     var show by remember { mutableStateOf(false) }
     val current = topics[index]
@@ -774,33 +816,49 @@ private fun CompactTopics(index: Int, choose: (Int) -> Unit) {
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Landscape(current.term, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), false)
-            Text(
-                current.label,
-                Modifier.weight(1f).padding(horizontal = 10.dp),
-                style = MaterialTheme.typography.titleMedium,
-            )
+            TopicArt(current, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)))
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text("Category", style = MaterialTheme.typography.labelSmall, color = palette.onSurfaceVariant)
+                Text(current.label, style = MaterialTheme.typography.titleMedium)
+            }
             Icon(Icons.Outlined.ExpandMore, "Browse topics", Modifier.padding(end = 6.dp))
         }
-        DropdownMenu(show, { show = false }) {
-            topics.forEachIndexed { i, t ->
-                DropdownMenuItem(
-                    text = { Text(t.label) },
-                    leadingIcon = {
-                        Landscape(
-                            t.term,
-                            Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)),
-                            false,
-                        )
-                    },
-                    trailingIcon = { if (index == i) Icon(Icons.Outlined.Check, null) },
-                    onClick = {
-                        show = false
-                        choose(i)
-                    },
-                    modifier = Modifier.semantics { selected = i == index }.heightIn(min = 56.dp),
-                )
+        if (show) {
+            var query by remember { mutableStateOf("") }
+            val rows = remember(query) {
+                val words = query.trim().split(Regex("""\s+"""))
+                topics.indices.filter { i ->
+                    val t = topics[i]
+                    val terms = "${t.label} ${sourceTerms(t.term)}"
+                    words.all { terms.contains(it, true) }
+                }.sortedBy { topics[it].term.isNotEmpty() }
             }
+            AlertDialog({ show = false }, title = { Text("Browse categories") }, text = {
+                Column {
+                    SearchBox(query, { query = it }, Modifier.fillMaxWidth(), hint = "Category or source")
+                    if (rows.isEmpty()) Text("No matching categories", Modifier.padding(vertical = 16.dp))
+                    key(query) {
+                        LazyColumn(Modifier.selectableGroup()) {
+                            items(rows, key = { it }) { i ->
+                                val t = topics[i]
+                                Row(Modifier.fillMaxWidth().selectable(index == i, role = Role.RadioButton) {
+                                    show = false
+                                    choose(i)
+                                }.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    TopicArt(t, Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
+                                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                        Text(t.label, style = MaterialTheme.typography.titleSmall)
+                                        val name = sourceName(t.term)
+                                        if (t.term.isNotEmpty() && !name.equals(t.label, true))
+                                            Text(name, style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
+                                    }
+                                    if (index == i) Icon(Icons.Outlined.Check, null, tint = palette.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }, confirmButton = { TextButton({ show = false }) { Text("Cancel") } })
         }
     }
 }

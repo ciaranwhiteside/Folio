@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -26,10 +27,22 @@ internal fun Listing.sourceKey(): String {
     }
 }
 
-private fun sourceTerms(key: String): String {
+internal fun sourceTerms(key: String): String {
     val label = sourceName(key)
     val compact = label.filter { it.isLetterOrDigit() }
-    return "$key $label $compact"
+    val aliases = when (key) {
+        "wikivoyage" -> "travel guides"
+        "wikibooks" -> "books textbooks education"
+        "phet" -> "science simulations physics"
+        "wiktionary" -> "dictionary dictionaries languages"
+        "gutenberg" -> "books ebooks"
+        "ted" -> "talks video"
+        "devdocs", "freecodecamp" -> "coding programming"
+        "ifixit" -> "repair"
+        "wikipedia" -> "encyclopedia"
+        else -> ""
+    }
+    return "$key $label $compact $aliases"
 }
 
 internal fun sourceName(key: String) =
@@ -74,9 +87,17 @@ internal fun OfflineSources(
             }
     }
     if (!open || copy == null) return
+    SourceDialog(copy.items, lang, current, false, { open = false }, choose)
+}
+
+@Composable
+internal fun SourceDialog(
+    editions: List<Listing>, lang: String, current: String, loadedOnly: Boolean,
+    close: () -> Unit, choose: (String) -> Unit,
+) {
     var query by remember { mutableStateOf("") }
-    val counts = catalogWork(copy.items.size, copy, lang) { check ->
-        copy.items.sourceCounts(lang, check)
+    val counts = catalogWork(editions.size, editions, lang) { check ->
+        editions.sourceCounts(lang, check)
     }
     val rows =
         remember(counts, query) {
@@ -89,27 +110,28 @@ internal fun OfflineSources(
                 .sortedBy { if (it.isEmpty()) "" else sourceName(it).lowercase() }
         }
     AlertDialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = close,
         title = { Text("Browse by source") },
         text = {
             Column {
                 SearchBox(query, { query = it }, Modifier.fillMaxWidth(), hint = "Find a source")
                 Text(
-                    "Editions in ${if (lang.isEmpty()) "all languages" else catalogLanguages[lang] ?: lang}",
+                    if (loadedOnly) "Loaded editions before size and media filters"
+                    else "Editions in ${if (lang.isEmpty()) "all languages" else catalogLanguages[lang] ?: lang}",
                     Modifier.padding(vertical = 8.dp),
                     style = MaterialTheme.typography.labelMedium,
                 )
                 if (counts == null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("Counting editions…", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                } else LazyColumn {
+                } else key(query) { LazyColumn(Modifier.selectableGroup()) {
                     if (rows.isEmpty()) item { Text("No matching sources") }
                     items(rows, key = { it }) { key ->
                         Row(
                             Modifier.fillMaxWidth()
                                 .selectable(key == current, role = Role.RadioButton) {
                                     choose(key)
-                                    open = false
+                                    close()
                                 }
                                 .heightIn(min = 52.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -128,10 +150,13 @@ internal fun OfflineSources(
                             )
                         }
                     }
-                }
+                } }
             }
         },
-        confirmButton = { TextButton({ open = false }) { Text("Cancel") } },
+        confirmButton = { TextButton(close) { Text("Cancel") } },
+        dismissButton = {
+            if (current.isNotEmpty()) TextButton({ choose(""); close() }) { Text("Clear source") }
+        },
     )
 }
 
