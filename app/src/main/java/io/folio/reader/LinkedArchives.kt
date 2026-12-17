@@ -147,6 +147,18 @@ internal class LinkedArchives(private val context: Context) {
             asset.createInputStream().use { documentDigest(it, length, checkActive) }
         }
 
+    // Only migrate a document the reader actually opened. Never scan the library at launch.
+    fun rememberDocumentIdentity(id: String, checkActive: () -> Unit) {
+        val previous = links.getString(id, null) ?: return
+        val record = JSONObject(previous)
+        if (record.has("sha256")) return
+        val digest = fingerprint(record.getString("uri").toUri(), checkActive)
+        synchronized(this) {
+            checkActive()
+            if (links.getString(id, null) == previous) save(id, record.put("sha256", digest))
+        }
+    }
+
     fun canMoveDocument(id: String): Boolean =
         links.getString(id, null)?.let { JSONObject(it).has("sha256") } == true
 

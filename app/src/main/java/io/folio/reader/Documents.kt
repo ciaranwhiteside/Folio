@@ -180,6 +180,18 @@ internal fun DocumentReader(
                 f.delete()
             }
             book = opened
+            if (source is LinkedDocumentSource && page.book.startsWith("link-doc-")) {
+                launch(Dispatchers.IO) {
+                    try {
+                        val links = (context.applicationContext as FolioApp).store.linked
+                        links.rememberDocumentIdentity(page.book) { ensureActive() }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Recovery metadata is optional. Retry on the next successful open.
+                    }
+                }
+            }
             awaitCancellation()
         } catch (e: CancellationException) {
             throw e

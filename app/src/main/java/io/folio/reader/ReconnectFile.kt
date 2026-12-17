@@ -45,13 +45,13 @@ internal fun ReconnectFile(id: String, links: LinkedArchives, restored: () -> Un
             }
         }
     }
-    if (missing != null && (missing == true || !document || movable || error != null)) {
+    if (missing != null) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (missing == true) {
                 Text("File access lost", style = MaterialTheme.typography.titleMedium)
             }
-            if (missing == true || movable) {
+            if (missing == true || document) {
                 Text(when {
                     movable -> "Moved or renamed this file? Choose an identical copy to keep your notes and reading position."
                     document -> "Choose the original file in its original location to keep your notes and reading position."

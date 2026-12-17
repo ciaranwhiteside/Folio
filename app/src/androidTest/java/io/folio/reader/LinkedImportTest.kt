@@ -18,7 +18,7 @@ class LinkedImportTest {
     @Test
     fun sharedGrant() {
         val phase = InstrumentationRegistry.getArguments().getString("grantPhase")
-        assumeTrue(phase in listOf("link", "pause", "copy", "reconnect", "document", "move", "reopen"))
+        assumeTrue(phase in listOf("link", "pause", "copy", "reconnect", "document", "legacy", "move", "reopen"))
         val inst = InstrumentationRegistry.getInstrumentation()
         val context = inst.targetContext
         val device = UiDevice.getInstance(inst)
@@ -71,7 +71,7 @@ class LinkedImportTest {
                     find(By.desc("Add ZIM, PDF or EPUB")).click()
                     choose("FolioGrantFixture")
                 }
-                if (phase in listOf("document", "move", "reopen")) {
+                if (phase in listOf("document", "legacy", "move", "reopen")) {
                     val format = requireNotNull(InstrumentationRegistry.getArguments().getString("format"))
                     require(format == "pdf" || format == "epub")
                     if (phase == "document") {
@@ -82,13 +82,31 @@ class LinkedImportTest {
                     val doc = library.archives.value.single()
                     assertTrue(doc.id.startsWith("link-doc-"))
                     val linked = library.linked
-                    assertTrue(linked.canMoveDocument(doc.id))
                     val path = "document.$format"
                     val key = doc.id + ":" + path + ":document"
                     val note = listOf(Page(doc.id, path, "Fixture", "Keep this note")).encode()
                     val prefs = context.getSharedPreferences("folio", 0)
                     val positions = context.getSharedPreferences("positions", 0)
                     val reader = ReadingPositions(prefs, positions, doc.id)
+                    if (phase == "legacy") {
+                        library.write("notes", note)
+                        reader.save(key, 1, 3)
+                        assertTrue(positions.edit().commit() && prefs.edit().commit())
+                        assertFalse(linked.canMoveDocument(doc.id))
+                        val grant = resolver.persistedUriPermissions.single().uri
+                        launchLibrary()
+                        val title = By.text(doc.title)
+                        repeat(4) {
+                            if (!device.wait(Until.hasObject(title), 1200))
+                                device.swipe(500, 1500, 500, 850, 30)
+                        }
+                        find(title).click()
+                        withTimeout(15000) { while (!linked.canMoveDocument(doc.id)) delay(100) }
+                        assertEquals(grant, resolver.persistedUriPermissions.single().uri)
+                        assertEquals(doc.id, linked.books().single().id)
+                        return@withTimeout
+                    }
+                    assertTrue(linked.canMoveDocument(doc.id))
                     if (phase == "document") {
                         library.write("notes", note)
                         reader.save(key, 1, 3)
