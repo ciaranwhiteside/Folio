@@ -25,7 +25,7 @@ class NotebookSearchTest {
             override val archives = MutableStateFlow(listOf(book))
             override fun commitNotebook(snapshot: NotebookSnapshot) {
                 check(snapshot.entries.keys == setOf("notes"))
-                if (attempts++ == 0) throw java.io.IOException("disk full")
+                if (attempts++ in setOf(0, 2, 4)) throw java.io.IOException("disk full")
                 prefs.putAll(snapshot.entries)
             }
             override fun read(key: String) = prefs[key]
@@ -71,6 +71,24 @@ class NotebookSearchTest {
                 await("A glacial lake")
                 click("More from your notebook")
                 await("Entry 0")
+                click("A glacial lake")
+                click("Delete note")
+                await("Couldn’t delete. Your saved note is unchanged.")
+                assertEquals(changed, prefs.getValue("notes").decode(emptyList()).single { it.path == "150" })
+                click("Delete note")
+                await("Undo")
+                assertEquals(listOf(notes.first()), prefs.getValue("notes").decode(emptyList()))
+                click("Undo")
+                await("Couldn’t save. Check available storage and try again.")
+                click("Save note")
+                await("A glacial lake")
+                assertEquals(changed, prefs.getValue("notes").decode(emptyList()).single { it.path == "150" })
+                assertEquals(saved.encode(), prefs["saved"])
+                click("A glacial lake")
+                click("Delete note")
+                click("Undo")
+                await("A glacial lake")
+                assertEquals(saved.encode(), prefs["saved"])
             }
         } finally {
             scene.close()

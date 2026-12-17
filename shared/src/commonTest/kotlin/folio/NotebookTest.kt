@@ -3,6 +3,17 @@ package folio
 import kotlin.test.*
 
 class NotebookTest {
+    @Test fun lateUndoProtectsNewNotesAndOpenDrafts() {
+        val deleted = Page("one", "index", "Old title")
+        val current = deleted.copy(title = "Current title")
+        val other = Page("two", "index", "Another archive")
+        val saved = listOf(other, current)
+        assertEquals(current, undoNoteTarget(deleted, saved, listOf(other), null))
+        assertNull(undoNoteTarget(deleted, saved, listOf(current.copy(title = "New note")), null))
+        assertNull(undoNoteTarget(deleted, listOf(other), emptyList(), null))
+        assertNull(undoNoteTarget(deleted, saved, emptyList(), other))
+    }
+
     @Test fun filterLargeNotebookAndInterruptObsoleteQueries() {
         val entries = List(100_000) { i ->
             Clip(Page("book", "$i", "Page $i"), "Science",

@@ -168,28 +168,17 @@ fun Folio(
         }
     }
     fun note(p: Page) = annotations[p.book to p.path]?.title.orEmpty()
-    fun saveNote(p: Page, text: String) {
-        notes = notes.filterNot { it.book == p.book && it.path == p.path }
-        if (text.isNotBlank()) {
-            notes = notes.updated(p.copy(title = text.trim()))
-            saved = saved.updated(p)
-            platform.write("saved", saved.encode())
-        }
-        platform.write("notes", notes.encode())
-    }
     val snack = remember { SnackbarHostState() }
-    fun deleteNote(target: Page) {
-        val previous = note(target)
-        saveNote(target, "")
+    var restoringNote by remember { mutableStateOf(false) }
+    fun offerNoteUndo(target: Page, previous: String) {
         scope.launch {
             snack.currentSnackbarData?.dismiss()
-            if (
-                snack.showSnackbar("Note deleted", "Undo", duration = SnackbarDuration.Short) ==
-                    SnackbarResult.ActionPerformed &&
-                    notes.none { it.book == target.book && it.path == target.path } &&
-                    saved.any { it.book == target.book && it.path == target.path }
-            )
-                saveNote(target, previous)
+            val result = snack.showSnackbar("Note deleted", "Undo", duration = SnackbarDuration.Short)
+            if (result != SnackbarResult.ActionPerformed) return@launch
+            val page = undoNoteTarget(target, saved, notes, editing) ?: return@launch
+            incomingDraft = previous
+            restoringNote = true
+            editing = page
         }
     }
     var book by
@@ -1142,11 +1131,14 @@ fun Folio(
             }
             val draft = field.text
             var saving by remember(target) { mutableStateOf(false) }
-            var saveFailed by remember(target) { mutableStateOf(false) }
-            fun commitDraft() {
+            var saveError by remember(target) { mutableStateOf<String?>(null) }
+            var deleting by remember(target) { mutableStateOf(false) }
+            fun commitDraft(delete: Boolean = false, restore: Boolean = false) {
                 if (saving) return
                 saving = true
-                saveFailed = false
+                saveError = null
+                deleting = delete
+                val previous = note(target)
                 val before = saved
                 val beforeNotes = notes
                 val sources = previousSources
@@ -1155,8 +1147,10 @@ fun Folio(
                 scope.launch {
                     try {
                         val next = withContext(Dispatchers.Default) {
-                            val updatedNotes = beforeNotes.updated(target.copy(title = draft.trim()))
-                            if (bookmarked) {
+                            val updatedNotes = if (delete)
+                                beforeNotes.filterNot { it.book == target.book && it.path == target.path }
+                            else beforeNotes.updated(target.copy(title = if (restore) draft else draft.trim()))
+                            if (bookmarked || delete) {
                                 platform.commitNotebook(NotebookSnapshot.notesOnly(updatedNotes))
                                 Triple(before, updatedNotes, sources)
                             } else {
@@ -1170,16 +1164,24 @@ fun Folio(
                         notes = next.second
                         previousSources = next.third
                         editing = null
+                        if (delete) offerNoteUndo(target, previous)
                     } catch (failure: Exception) {
                         if (failure is CancellationException) throw failure
-                        saveFailed = true
+                        saveError = if (delete) "Couldn’t delete. Your saved note is unchanged."
+                            else "Couldn’t save. Check available storage and try again."
                     } finally {
                         saving = false
                     }
                 }
             }
             var tooLarge by remember(target) { mutableStateOf(false) }
-            LaunchedEffect(target) { incomingDraft = null }
+            LaunchedEffect(target) {
+                incomingDraft = null
+                if (restoringNote) {
+                    restoringNote = false
+                    commitDraft(restore = true)
+                }
+            }
             var discarding by rememberSaveable(target) { mutableStateOf(false) }
             fun cancelEdit() {
                 if (saving) return
@@ -1234,31 +1236,30 @@ fun Folio(
                                 minLines = if (compactEditor) 1 else 3,
                                 maxLines = if (compactEditor) 4 else 8,
                             )
-                            if (saveFailed) Text(
-                                "Couldn’t save. Check available storage and try again.",
-                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                color = colors.error,
-                            )
+                            saveError?.let { message ->
+                                Text(
+                                    message,
+                                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    color = colors.error,
+                                )
+                            }
                             if (!compactEditor) Text(
                                 "Saved on this device with your bookmark. Use #tags to group notes.",
                                 Modifier.padding(top = 8.dp),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             if (!saving && note(target).isNotBlank())
-                                TextButton({
-                                    deleteNote(target)
-                                    editing = null
-                                }) {
+                                TextButton({ commitDraft(delete = true) }) {
                                     Text("Delete note", color = colors.error)
                                 }
                         }
                     },
                     confirmButton = {
                         TextButton(
-                            ::commitDraft,
+                            { commitDraft() },
                             enabled = !saving && draft.isNotBlank() && draft.length <= NOTE_LIMIT,
                         ) {
-                            Text(if (saving) "Saving…" else "Save note")
+                            Text(if (!saving) "Save note" else if (deleting) "Deleting…" else "Saving…")
                         }
                     },
                     properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !compactEditor),

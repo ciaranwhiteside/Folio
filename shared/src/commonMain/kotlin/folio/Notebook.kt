@@ -65,6 +65,19 @@ internal fun savedSources(
     }
 }
 
+// An Undo action can outlive the result row that launched the editor.
+internal fun undoNoteTarget(
+    deleted: Page,
+    saved: List<Page>,
+    notes: List<Page>,
+    editing: Page?,
+): Page? {
+    if (editing != null) return null
+    fun samePage(page: Page) = page.book == deleted.book && page.path == deleted.path
+    if (notes.any(::samePage)) return null
+    return saved.firstOrNull(::samePage)
+}
+
 internal fun notebookEntries(
     pages: List<Page>,
     books: Map<String, Book>,
