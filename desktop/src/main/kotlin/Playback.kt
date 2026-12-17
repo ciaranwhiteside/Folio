@@ -48,6 +48,13 @@ internal class Playback(start: Long = 0) {
         if (duration > 0) seek(origin + delta)
     }
 
+    fun resumeOffset(): Long? {
+        if (duration <= 0) return null
+        val pending = requested.get()
+        if (pending >= 0) return pending.coerceAtMost(duration)
+        return if (ended) 0 else position.coerceIn(0, duration)
+    }
+
     fun takeSeek() = requested.getAndSet(-1)
 
     fun toggle() {
@@ -176,6 +183,30 @@ internal fun mediaClock(ms: Long): String {
     return "$prefix:${two(seconds % 60)}"
 }
 
+internal class PlaybackCheckpoint(
+    private val enabled: () -> Boolean,
+    private val persist: (Long) -> Unit,
+) {
+    private var last: Long? = null
+    private var closed = false
+
+    @Synchronized
+    fun save(player: Playback, closing: Boolean = false) {
+        if (closed) return
+        closed = closing
+        val offset = player.resumeOffset() ?: return
+        if (offset == last) return
+        try {
+            if (enabled()) {
+                persist(offset)
+                last = offset
+            }
+        } catch (_: java.io.IOException) {
+            // A full disk must not interrupt playback. Retry on the next checkpoint.
+        }
+    }
+}
+
 @Composable
 internal fun IntegratedMedia(file: File, page: Page, mime: String) {
     val ref =
@@ -183,10 +214,16 @@ internal fun IntegratedMedia(file: File, page: Page, mime: String) {
             "offset-av-" +
                 java.util.UUID.nameUUIDFromBytes((page.book + "\n" + page.path).encodeToByteArray())
         }
-    val tracking = remember { Desktop.read("track") != "false" }
-    val player = remember { Playback(if (tracking) Desktop.read(ref)?.toLongOrNull() ?: 0 else 0) }
-    var failed by remember { mutableStateOf(false) }
-    var ready by remember { mutableStateOf(false) }
+    val tracking = LocalDesktopTracking.current ?: remember(ref) { Desktop.read("track") != "false" }
+    val player = remember(ref) { Playback(if (tracking) Desktop.read(ref)?.toLongOrNull() ?: 0 else 0) }
+    val allowed = rememberUpdatedState(tracking)
+    val checkpoint = remember(player) {
+        PlaybackCheckpoint({ allowed.value && Desktop.read("track") != "false" }) {
+            Desktop.write(ref, it.toString())
+        }
+    }
+    var failed by remember(player) { mutableStateOf(false) }
+    var ready by remember(player) { mutableStateOf(false) }
     LaunchedEffect(player) {
         withContext(Dispatchers.IO) {
             var temp: File? = null
@@ -205,11 +242,16 @@ internal fun IntegratedMedia(file: File, page: Page, mime: String) {
             }
         }
     }
-    DisposableEffect(player) {
-        onDispose {
-            if (tracking && !failed && player.duration > 0)
-                Desktop.write(ref, if (player.ended) "0" else player.position.toString())
+    LaunchedEffect(player, tracking, failed) {
+        if (tracking && !failed) withContext(Dispatchers.IO) {
+            while (isActive) {
+                delay(15000)
+                checkpoint.save(player)
+            }
         }
+    }
+    DisposableEffect(player) {
+        onDispose { if (!failed) checkpoint.save(player, closing = true) }
     }
     if (failed || player.silent && mime.startsWith("audio")) {
         MediaHandoff(file, page, mime)

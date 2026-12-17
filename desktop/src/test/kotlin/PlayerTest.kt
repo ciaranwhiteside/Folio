@@ -9,6 +9,42 @@ import kotlin.test.*
 import kotlinx.coroutines.*
 
 class PlayerTest {
+    @Test fun checkpointsRespectPrivacyAndPendingSeeks() {
+        var enabled = true
+        val writes = mutableListOf<Long>()
+        val checkpoint = PlaybackCheckpoint({ enabled }) { writes.add(it) }
+        val player = Playback(12000)
+        checkpoint.save(player)
+        assertTrue(writes.isEmpty())
+        player.duration = 80000
+        player.takeSeek()
+        player.position = 24000
+        checkpoint.save(player)
+        checkpoint.save(player)
+        enabled = false
+        player.position = 32000
+        checkpoint.save(player)
+        enabled = true
+        player.ended = true
+        checkpoint.save(player)
+        player.seek(42000)
+        checkpoint.save(player, closing = true)
+        player.seek(60000)
+        checkpoint.save(player)
+        assertEquals(listOf(24000L, 0L, 42000L), writes)
+    }
+
+    @Test fun failedCheckpointRetries() {
+        val player = Playback(12000).apply { duration = 30000 }
+        var attempts = 0
+        val checkpoint = PlaybackCheckpoint({ true }) {
+            if (++attempts == 1) throw java.io.IOException("Disk full")
+            assertEquals(12000L, it)
+        }
+        repeat(3) { checkpoint.save(player) }
+        assertEquals(2, attempts)
+    }
+
     @Test fun keyboardTransport() {
         val player = Playback().apply { duration = 3723000 }
         val scene = ImageComposeScene(width = 440, height = 500) {

@@ -74,10 +74,15 @@ internal fun OfflinePlayer(
     var length by remember { mutableIntStateOf(1) }
     var dragging by remember { mutableStateOf(false) }
     var disposed by remember { mutableStateOf(false) }
+    fun checkpoint() {
+        if (ready && !failed && !dragging)
+            positions.save(positionKey, if (time >= length - 5000) 0 else time)
+    }
     DisposableEffect(player) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
                 if (ready && !failed) player.pause()
+                checkpoint()
                 stopped = true
             }
         }
@@ -89,6 +94,7 @@ internal fun OfflinePlayer(
         player.setOnCompletionListener {
             stopped = true
             time = length
+            checkpoint()
         }
         player.setOnVideoSizeChangedListener { _, w, h ->
             if (w > 0 && h > 0) ratio = w.toFloat() / h
@@ -103,8 +109,7 @@ internal fun OfflinePlayer(
             }
         }
         onDispose {
-            if (ready && !failed)
-                positions.save(positionKey, if (time >= length - 5000) 0 else time)
+            checkpoint()
             disposed = true
             owner?.lifecycle?.removeObserver(observer)
             player.release()
@@ -152,6 +157,13 @@ internal fun OfflinePlayer(
         }
     }
     LaunchedEffect(ready, stopped, failed) {
+        if (stopped) checkpoint()
+        while (ready && !stopped && !failed) {
+            delay(15000)
+            checkpoint()
+        }
+    }
+    LaunchedEffect(player, ready, stopped, failed) {
         while (ready && !stopped && !failed) {
             if (!dragging) time = player.currentPosition.coerceIn(0, length)
             delay(250)
