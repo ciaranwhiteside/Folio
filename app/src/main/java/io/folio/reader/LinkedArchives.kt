@@ -39,7 +39,10 @@ internal class LinkedArchives(private val context: Context) {
 
     fun document(id: String): ArticleSource {
         val data = JSONObject(requireNotNull(links.getString(id, null)))
-        return object : ArticleSource {
+        return object : LinkedDocumentSource {
+            override fun asset() = requireNotNull(
+                resolver.openAssetFileDescriptor(data.getString("uri").toUri(), "r")
+            )
             override fun canonical(path: String) = "document." + data.getString("format")
 
             override fun resource(path: String): Pair<String, ByteArray> =

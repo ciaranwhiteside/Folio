@@ -2,7 +2,8 @@ package io.folio.reader
 
 import folio.PdfSection
 import java.io.File
-import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.util.zip.InflaterInputStream
 import kotlinx.coroutines.*
 
@@ -10,13 +11,13 @@ import kotlinx.coroutines.*
 // A malformed or unsupported index leaves the platform renderer in charge of the PDF.
 internal suspend fun pdfBookmarks(file: File, count: Int): List<PdfSection> = withContext(Dispatchers.IO) {
     try {
-        RandomAccessFile(file, "r").use { input -> pdfBookmarks(input, count) }
+        file.inputStream().use { input -> pdfBookmarks(input.channel, count) }
     } catch (e: CancellationException) { throw e }
     catch (_: Exception) { emptyList() }
 }
 
 // Android unlinks staged content immediately after opening the renderer.
-internal suspend fun pdfBookmarks(input: RandomAccessFile, count: Int): List<PdfSection> = withContext(Dispatchers.IO) {
+internal suspend fun pdfBookmarks(input: FileChannel, count: Int): List<PdfSection> = withContext(Dispatchers.IO) {
     try {
         synchronized(input) { BookmarkIndex(input) { ensureActive() }.read(count) }
     } catch (e: CancellationException) { throw e }
@@ -193,7 +194,7 @@ private class Tokens(val data: ByteArray, var pos: Int = 0) {
     }
 }
 
-private class BookmarkIndex(val input: RandomAccessFile, val check: () -> Unit) {
+private class BookmarkIndex(val input: FileChannel, val check: () -> Unit) {
     private data class Location(val offset: Int, val generation: Int, val packed: Boolean = false)
     private val locations = hashMapOf<Int, Location>()
     private var remaining = 32_000_000
@@ -212,15 +213,19 @@ private class BookmarkIndex(val input: RandomAccessFile, val check: () -> Unit) 
     private var base = -1
     private fun load(offset: Int, size: Int): Tokens {
         check()
-        require(offset >= 0 && offset < input.length() && ++reads <= 100000)
-        val length = minOf(input.length() - offset, size.toLong()).toInt()
+        require(offset >= 0 && offset < input.size() && ++reads <= 100000)
+        val length = minOf(input.size() - offset, size.toLong()).toInt()
         if (base < 0 || offset < base || offset - base + length > buffer.size) {
             base = offset
-            buffer = ByteArray(minOf(input.length() - offset, maxOf(65536, length).toLong()).toInt())
+            buffer = ByteArray(minOf(input.size() - offset, maxOf(65536, length).toLong()).toInt())
             diskBudget -= buffer.size
             require(diskBudget >= 0)
-            input.seek(offset.toLong())
-            input.readFully(buffer)
+            // Positional reads leave the renderer's shared file offset untouched.
+            val target = ByteBuffer.wrap(buffer)
+            while (target.hasRemaining()) {
+                check()
+                require(input.read(target, offset.toLong() + target.position()) > 0)
+            }
         }
         return Tokens(buffer, offset - base)
     }
@@ -308,7 +313,7 @@ private class BookmarkIndex(val input: RandomAccessFile, val check: () -> Unit) 
     }
 
     fun read(count: Int): List<PdfSection> {
-        val tail = load((input.length() - 4096).coerceAtLeast(0).toInt(), 4096)
+        val tail = load((input.size() - 4096).coerceAtLeast(0).toInt(), 4096)
         val trailer = String(tail.data, Charsets.ISO_8859_1)
         var offset = trailer.substringAfterLast("startxref").trimStart().takeWhile { it.isDigit() }.toInt()
         var root: PdfRef? = null

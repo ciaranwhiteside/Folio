@@ -2278,7 +2278,11 @@ private fun Results(
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
                         FilterChip(
                             selected = includeDocuments,
-                            onClick = { includeDocuments = !includeDocuments; session.invalidate() },
+                            onClick = {
+                                focusManager.clearFocus()
+                                includeDocuments = !includeDocuments
+                                session.invalidate()
+                            },
                             label = { Text("Search linked documents · $linkedCount") },
                             modifier = Modifier.heightIn(min = 48.dp),
                             shape = CircleShape,

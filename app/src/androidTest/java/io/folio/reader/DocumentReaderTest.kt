@@ -752,13 +752,14 @@ class DocumentReaderTest {
             requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10000))
                 .text = "Aurora"
             see("Search linked documents").click()
-            if (device.hasObject(By.pkg("com.google.android.inputmethod.latin"))) device.pressBack()
+            Assert.assertTrue(device.wait(Until.gone(By.pkg("com.google.android.inputmethod.latin")), 5000))
             see("First 30 per document").click()
             see("Polar skies").click()
             device.waitForIdle()
             see("Search linked documents").click()
             see("Up to 960 matching")
             see("35 matches")
+            Assert.assertTrue(device.wait(Until.gone(By.pkg("com.google.android.inputmethod.latin")), 5000))
             val label = if (pdf) "Page 35" else "Chapter 35"
             for (i in 1..16) {
                 if (device.hasObject(By.text(label))) break

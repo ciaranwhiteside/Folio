@@ -31,7 +31,11 @@ import java.io.*
 import kotlin.math.sqrt
 import kotlinx.coroutines.*
 
-internal suspend fun ArticleSource.stageDocument(path: String, file: File) {
+internal interface LinkedDocumentSource : ArticleSource {
+    fun asset(): android.content.res.AssetFileDescriptor
+}
+
+internal suspend fun ArticleSource.stageDocument(path: String, file: File, stream: InputStream? = null) {
     val maxSize =
         minOf(
             512L * 1024 * 1024,
@@ -44,7 +48,7 @@ internal suspend fun ArticleSource.stageDocument(path: String, file: File) {
             zim.use { it.copyEntry(path, out, maxSize) { ctx.ensureActive() } }
             return
         }
-        documentStream(path).use { input ->
+        (stream ?: documentStream(path)).use { input ->
             val buffer = ByteArray(65536)
             var size = 0L
             while (true) {
@@ -59,17 +63,49 @@ internal suspend fun ArticleSource.stageDocument(path: String, file: File) {
     }
 }
 
-internal class PdfBook(file: File) : Closeable {
-    suspend fun sections() = outline?.let { pdfBookmarks(it, count) }.orEmpty()
-    val pdf =
-        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).let {
-            try {
-                PdfRenderer(it)
-            } catch (t: Throwable) {
-                it.close()
-                throw t
-            }
+internal suspend fun ArticleSource.openPdf(path: String, cache: File, purpose: StagedContent): PdfBook {
+    fun direct(input: FileInputStream): PdfBook {
+        try {
+            return PdfBook(input)
+        } catch (error: Throwable) {
+            input.close()
+            throw error
         }
+    }
+    suspend fun staged(stream: InputStream?): PdfBook {
+        val file = readerCache.create(cache, purpose)
+        try {
+            stageDocument(path, file, stream)
+            return direct(file.inputStream())
+        } finally { file.delete() }
+    }
+    if (this !is LinkedDocumentSource) return staged(null)
+    val asset = asset()
+    val whole = try {
+        val size = asset.parcelFileDescriptor.statSize
+        asset.startOffset == 0L && size > 0 &&
+            (asset.declaredLength == -1L || asset.declaredLength == size) &&
+            runCatching { android.system.Os.lseek(asset.fileDescriptor, 0, android.system.OsConstants.SEEK_SET) == 0L }.getOrDefault(false)
+    } catch (e: Exception) {
+        asset.close()
+        throw e
+    }
+    if (whole) {
+        val descriptor = asset.use { ParcelFileDescriptor.dup(it.fileDescriptor) }
+        return direct(ParcelFileDescriptor.AutoCloseInputStream(descriptor))
+    }
+    // Pipes and slices must retain the provider's stream boundaries.
+    return asset.use { it.createInputStream().use { input -> staged(input) } }
+}
+
+internal class PdfBook(private val input: FileInputStream) : Closeable {
+    suspend fun sections() = pdfBookmarks(input.channel, count)
+    private val pdf = ParcelFileDescriptor.dup(input.fd).let {
+        try { PdfRenderer(it) } catch (t: Throwable) {
+            it.close()
+            throw t
+        }
+    }
     val count = pdf.pageCount
 
     @Synchronized
@@ -106,9 +142,8 @@ internal class PdfBook(file: File) : Closeable {
         }
     }
 
-    private val outline = runCatching { java.io.RandomAccessFile(file, "r") }.getOrNull()
     @Synchronized override fun close() {
-        try { pdf.close() } finally { outline?.close() }
+        try { pdf.close() } finally { input.close() }
     }
 }
 
@@ -134,10 +169,14 @@ internal fun DocumentReader(
         var opened: Closeable? = null
         try {
             withContext(Dispatchers.IO) {
+                if (format == "pdf") {
+                    opened = source.openPdf(path, context.cacheDir, StagedContent.READER)
+                    return@withContext
+                }
                 val f = readerCache.create(context.cacheDir, StagedContent.READER)
                 temp = f
                 source.stageDocument(path, f)
-                opened = if (format == "pdf") PdfBook(f) else EpubSource.open(f)
+                opened = EpubSource.open(f)
                 f.delete()
             }
             book = opened

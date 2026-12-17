@@ -21,7 +21,6 @@ internal suspend fun searchLinkedDocument(
     val pdf = path.endsWith(".pdf")
     if (pdf && android.os.Build.VERSION.SDK_INT < 35)
         throw UnsupportedOperationException("PDF text requires Android 15")
-    val file = readerCache.create(cache, StagedContent.SEARCH)
     val hits = mutableListOf<Page>()
     var total = 0
     suspend fun hit(key: String, title: String, excerpt: String) {
@@ -33,25 +32,24 @@ internal suspend fun searchLinkedDocument(
             hits.clear()
         }
     }
-    try {
-        source.stageDocument(path, file)
-        if (pdf) {
-            PdfBook(file).use { doc ->
-                file.delete()
-                for (i in 0 until doc.count) {
-                    currentCoroutineContext().ensureActive()
-                    val text = doc.excerpt(i, term) ?: continue
-                    hit((i + 1).toString(), "Page ${i + 1}", text)
-                    if (total >= limit) break
-                }
-            }
-        } else {
-            EpubSource.open(file).use { doc ->
-                file.delete()
-                return doc.searchChapters(book.id, term, early, limit)
+    if (pdf) {
+        source.openPdf(path, cache, StagedContent.SEARCH).use { doc ->
+            for (i in 0 until doc.count) {
+                currentCoroutineContext().ensureActive()
+                val text = doc.excerpt(i, term) ?: continue
+                hit((i + 1).toString(), "Page ${i + 1}", text)
+                if (total >= limit) break
             }
         }
         return hits
+    }
+    val file = readerCache.create(cache, StagedContent.SEARCH)
+    try {
+        source.stageDocument(path, file)
+        EpubSource.open(file).use { doc ->
+            file.delete()
+            return doc.searchChapters(book.id, term, early, limit)
+        }
     } finally {
         file.delete()
     }
