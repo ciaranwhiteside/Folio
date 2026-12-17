@@ -135,10 +135,11 @@ class ExploreFilterTest {
         try {
             with(ReaderControls(scene)) {
                 await("29 editions loaded")
+                // Move onto the control before clicking, as a desktop mouse does.
                 val center = await("With images").boundsInRoot.center
-                scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, center)
+                scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, center)
                 scene.render().close()
-                scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, center)
+                click("With images")
                 await("No matches in loaded editions")
                 click("Find more matches · Up to 10 pages")
                 await("0 of 58 editions match")

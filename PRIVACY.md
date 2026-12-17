@@ -1,6 +1,6 @@
 # Folio for Android · privacy draft
 
-This draft covers version 0.33, including the offline catalog. The publisher must supply a public contact, effective date and hosting location before release.
+This draft covers version 0.34, including the offline catalog. The publisher must supply a public contact, effective date and hosting location before release.
 
 ## Removing a collection
 
