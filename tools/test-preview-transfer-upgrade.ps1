@@ -1,6 +1,7 @@
 # Use only on a fresh offline disposable emulator. No network requests are required.
 param(
     [Parameter(Mandatory)][ValidatePattern('^emulator-\d+$')][string]$Serial,
+    [switch]$IncludeReader,
     [int]$FromCode = 46,
     [int]$ToCode = 47
 )
@@ -48,9 +49,16 @@ foreach ($code in $FromCode,$ToCode) {
         if (!((adb -s $Serial shell pm list instrumentation) -like "instrumentation:$runner *")) {
             throw 'Rebuild the instrumentation APK with -PpreviewProbe=true'
         }
+        if ($IncludeReader) {
+            & "$PSScriptRoot/test-preview-upgrade.ps1" -Serial $Serial -Phase seed -FromCode $FromCode -ToCode $ToCode
+        }
         Invoke-TransferProbe seed
     } else {
         Invoke-TransferProbe paused
+        if ($IncludeReader) {
+            & "$PSScriptRoot/test-preview-upgrade.ps1" -Serial $Serial -Phase verify -FromCode $FromCode -ToCode $ToCode
+            Invoke-TransferProbe paused
+        }
     }
     adb -s $Serial shell am start -S -W -n io.folio.reader/.MainActivity | Out-Null
     Find-FolioControl 'Paused · Manage transfers' -Tap

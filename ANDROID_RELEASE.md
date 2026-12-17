@@ -82,15 +82,15 @@ Use a fresh disposable emulator with the debug app and instrumentation APKs. Run
 
 ## Paused transfer upgrade
 
-Use a fresh offline English API 36 x86_64 emulator named FolioQA followed by digits. Set $Serial to its adb serial. Use the staged 0.46 and 0.47 previews with SHA256SUMS.txt. Both APKs must share the probe signer.
+Use a fresh offline English API 36 x86_64 emulator named FolioQA followed by digits. Enable airplane mode and disable Wi-Fi after boot on that emulator. Mobile data can reconnect during initial setup. Set $Serial to its adb serial. Use the staged 0.46 and 0.47 previews with SHA256SUMS.txt. Both APKs must share the probe signer.
 
 ```powershell
 .\gradlew.bat -PpreviewProbe=true -PqaAbi=x86_64 :app:assembleDebugAndroidTest
-.\tools\test-preview-transfer-upgrade.ps1 -Serial $Serial
+.\tools\test-preview-transfer-upgrade.ps1 -Serial $Serial -IncludeReader
 .\gradlew.bat -PqaAbi=x86_64 :app:assembleDebugAndroidTest
 ```
 
-The final build restores AndroidJUnitRunner. The probe seeds synthetic data in the old app and checks it across the upgrade. Also test a live download on physical hardware through reconnection and completion.
+The final build restores AndroidJUnitRunner. The probe seeds synthetic data in the old app and checks it across the upgrade. With `-IncludeReader`, the script saves a tagged article note and an Explore preference before seeding the transfer. After the upgrade it checks the paused data before and after exercising note search, export review, the reader and Explore. Omit the switch for the transfer-only check. Also test a live download on physical hardware through reconnection and completion.
 
 ## Changed download recovery
 
