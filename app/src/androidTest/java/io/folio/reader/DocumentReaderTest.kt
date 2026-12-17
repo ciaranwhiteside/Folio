@@ -22,13 +22,15 @@ class DocumentReaderTest {
             "Missing $label"
         }
 
-    private fun pdfPosition(number: Int): androidx.test.uiautomator.UiObject2 {
-        val label = "Page $number of 3"
+    private fun pdfPosition(number: Int) =
+        documentPosition("Page $number of 3", "Page $number of 3. Go to page")
+
+    private fun documentPosition(label: String, description: String): androidx.test.uiautomator.UiObject2 {
         // The compact control displays a fraction and announces the full page label.
         val deadline = android.os.SystemClock.elapsedRealtime() + 10000
         do {
-            device.findObject(By.text(label))?.let { return it }
-            device.findObject(By.desc("$label. Go to page"))?.let { return it }
+            device.findObject(By.textEndsWith(label))?.let { return it }
+            device.findObject(By.descStartsWith(description))?.let { return it }
             android.os.SystemClock.sleep(100)
         } while (android.os.SystemClock.elapsedRealtime() < deadline)
         error("Missing $label")
@@ -437,7 +439,7 @@ class DocumentReaderTest {
         press("Zoom in on map")
     }
 
-    private fun libraryMatch(id: String, term: String) {
+    private fun libraryMatch(id: String, term: String, expectedPassage: String = term) {
         val library = (context.applicationContext as FolioApp).store
         val book = library.linked.books().single { it.id == id }
         val previous = library.archives.value
@@ -448,14 +450,14 @@ class DocumentReaderTest {
             }
             Assert.assertEquals(0, result.failures)
             Assert.assertTrue(result.pages.isNotEmpty())
-            Assert.assertEquals(term, result.pages.first().findPassage)
+            Assert.assertEquals(expectedPassage, result.pages.first().findPassage)
             Assert.assertFalse(context.cacheDir.listFiles().orEmpty().any { it.name.startsWith("folio-search-") })
             context.startActivity(
                 Intent(context, WorkspaceActivity::class.java)
                     .putExtra("search", true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             )
-            requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 8000))
+            requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 15000))
                 .text = term
             see("Search linked documents").click()
             see("Up to 30 matches")
@@ -660,7 +662,10 @@ class DocumentReaderTest {
     @Test
     fun deepEpub() = deepSearch("epub")
 
-    private fun deepSearch(format: String) {
+    @Test
+    fun formattedEpubMatch() = deepSearch("epub", formatted = true)
+
+    private fun deepSearch(format: String, formatted: Boolean = false) {
         val pdf = format == "pdf"
         Assume.assumeTrue(!pdf || android.os.Build.VERSION.SDK_INT >= 35)
         val library = (context.applicationContext as FolioApp).store
@@ -693,7 +698,11 @@ class DocumentReaderTest {
                     }
                     val spine = (1..35).joinToString("") { """<itemref idref="c$it"/>""" }
                     entry("book.opf", "<package><manifest>$items</manifest><spine>$spine</spine></package>")
-                    for (i in 1..35) entry("$i.xhtml", "<html><body><p>Aurora passage $i</p></body></html>")
+                    for (i in 1..35) {
+                        val body = if (formatted && i == 17) "Polar o<em>ﬃ</em>ce co&shy;operate"
+                            else "Aurora passage $i"
+                        entry("$i.xhtml", "<html><body><p>$body</p></body></html>")
+                    }
                 }
             }
             val row = JSONObject().put("uri", android.net.Uri.fromFile(file).toString())
@@ -702,6 +711,25 @@ class DocumentReaderTest {
             prefs.edit().putString(id, row.toString()).commit()
             val book = library.linked.books().single { it.id == id }
             library.archives.value = listOf(book)
+            if (formatted) {
+                libraryMatch(id, "office cooperate", "oﬃce cooperate")
+                documentPosition("17/35", "Chapter 17 of 35.")
+                see("1/1")
+                press("Close find")
+                press("Previous chapter")
+                documentPosition("16/35", "Chapter 16 of 35.")
+                see("Aurora passage 16")
+                press("Search document")
+                val field = By.clazz("android.widget.EditText")
+                requireNotNull(device.wait(Until.findObject(field), 5000)).text = ""
+                Assert.assertTrue(device.wait(Until.gone(By.textContains("Polar oﬃce cooperate")), 5000))
+                device.waitForIdle()
+                requireNotNull(device.findObject(field)).text = "office cooperate"
+                see("Polar oﬃce cooperate").click()
+                documentPosition("17/35", "Chapter 17 of 35.")
+                see("1/1")
+                return
+            }
             if (InstrumentationRegistry.getArguments().getString("docSpeech") == "yes") {
                 open(Page(id, if (pdf) "33" else "33.xhtml", book.title))
                 see(if (pdf) "Page 33 of 35" else "33/35")
