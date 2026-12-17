@@ -31,6 +31,23 @@ class LegacyArchiveTest {
         assertTrue(archive.resource("-/j/body.js").second.isNotEmpty())
     }
 
+    @Test fun indexedWikibooksMatchesDirectReads() = fixture("wikibooks_be_all_nopic_2017-02") { archive ->
+        var total = 0
+        val elapsed = kotlin.system.measureTimeMillis {
+            for (i in 0 until archive.entryCount) {
+                val (_, _, bytes) = archive.indexEntry(i) ?: continue
+                assertTrue(bytes.isNotEmpty())
+                total++
+            }
+        }
+        println("Indexed $total Wikibooks articles in $elapsed ms")
+        assertEquals(66, total)
+        for (i in archive.entryCount - 1 downTo 0) {
+            val (path, _, bytes) = archive.indexEntry(i) ?: continue
+            assertContentEquals(archive.resource(path).second, bytes, path)
+        }
+    }
+
     @Test fun wikipedia() = fixture("wikipedia_en_climate_change_mini_2024-06") { archive ->
         val hit = archive.search("climate change").first()
         assertTrue(archive.article(hit.path).second.contains("climate", ignoreCase = true))

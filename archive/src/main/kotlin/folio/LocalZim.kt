@@ -158,32 +158,76 @@ class LocalZim(
     }
 
     fun copyEntry(path: String, out: OutputStream, limit: Long, check: () -> Unit) {
-        blob(target(path), out, limit, check)
+        blob(target(path), out, limit, check = check)
     }
+
+    // One bounded decompressed cluster per indexing cursor. Reader and media paths
+    // keep streaming individual blobs without allocating an indexing buffer.
+    private class IndexCluster {
+        private val bytes = ByteArray(2 * 1024 * 1024)
+        private val offsets = ByteBuffer.wrap(bytes).order(LITTLE_ENDIAN)
+        private var cluster = -1
+        private var table = 0
+        private var size = 0
+
+        fun get(e: Entry): ByteArray? {
+            if (cluster != e.first) return null
+            require(e.second < table / 4 - 1)
+            val start = offsets.getInt(e.second * 4)
+            val end = offsets.getInt(e.second * 4 + 4)
+            require(start in table..size && end in start..size)
+            return bytes.copyOfRange(start, end)
+        }
+
+        fun load(e: Entry, data: DataInputStream): ByteArray? {
+            cluster = -1
+            data.readFully(bytes, 0, 4)
+            table = offsets.getInt(0)
+            require(table >= 8 && table % 4 == 0)
+            if (table > 65536) return null
+            data.readFully(bytes, 4, table - 4)
+            size = offsets.getInt(table - 4)
+            if (size !in table..bytes.size) return null
+            data.readFully(bytes, table, size - table)
+            cluster = e.first
+            return get(e)
+        }
+    }
+
+    private var indexCluster: IndexCluster? = null
+    private var lastIndexCluster = -1
 
     private fun blob(
         e: Entry,
         out: OutputStream? = null,
         limit: Long = 8_000_000,
+        indexing: Boolean = false,
         check: () -> Unit = {},
     ): ByteArray {
         require(e.first in 0 until header.getInt(28) && e.second >= 0)
+        // Directory order can be unrelated to cluster order. Only read ahead after
+        // consecutive requests for the same cluster, retaining a previous hit across gaps.
+        val repeated = indexing && lastIndexCluster == e.first
+        if (indexing) {
+            lastIndexCluster = e.first
+            indexCluster?.get(e)?.let { return it }
+        }
         val offset = number(header.getLong(48) + e.first * 8L)
         seek(offset)
         val kind = input.readUnsignedByte()
         val width = if (kind and 16 == 0) 4 else 8
-        if (kind and 15 != 4) return decodeBlob(e, kind, width, out, limit, check)
+        if (kind and 15 != 4) return decodeBlob(e, kind, width, out, limit, check, repeated)
         while (!xzSlot.tryAcquire(50, TimeUnit.MILLISECONDS)) check()
         try {
             check()
-            return decodeBlob(e, kind, width, out, limit, check)
+            return decodeBlob(e, kind, width, out, limit, check, repeated)
         } finally {
             xzSlot.release()
         }
     }
 
     private fun decodeBlob(
-        e: Entry, kind: Int, width: Int, out: OutputStream?, limit: Long, check: () -> Unit,
+        e: Entry, kind: Int, width: Int, out: OutputStream?, limit: Long, check: () -> Unit, indexing: Boolean,
     ): ByteArray {
         val raw = Channels.newInputStream(channel)
         val stream =
@@ -207,7 +251,15 @@ class LocalZim(
                 else -> error("Unsupported compression")
             }
         try {
-            val data = DataInputStream(stream)
+            val data = if (indexing && width == 4 && (kind and 15) in 4..5) {
+                val buffered = DataInputStream(BufferedInputStream(stream))
+                buffered.mark(65536)
+                val cache = indexCluster ?: IndexCluster().also { indexCluster = it }
+                cache.load(e, buffered)?.let { return it }
+                // Large clusters fall back to the normal bounded streaming path.
+                buffered.reset()
+                buffered
+            } else DataInputStream(stream)
             fun readOffset() =
                 if (width == 4) Integer.reverseBytes(data.readInt()).toLong()
                 else java.lang.Long.reverseBytes(data.readLong())
@@ -314,7 +366,7 @@ class LocalZim(
             // A path or title straddles the window. The normal reader handles long strings.
             entry(index)
         }
-        return Triple(row.readerPath(), row.title, blob(row, limit = 6000000))
+        return Triple(row.readerPath(), row.title, blob(row, limit = 6000000, indexing = true))
     }
 
     internal fun mapPlaces(query: String): List<String> = buildList {

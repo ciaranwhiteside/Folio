@@ -123,6 +123,20 @@ class DocumentsTest {
     }
 
     @Test
+    fun largeClusterIndexFallsBackToStreaming() {
+        val file = File.createTempFile("folio-stream", ".zim")
+        try {
+            val content = ByteArray(2 * 1024 * 1024 + 1) { it.toByte() }
+            zim(file, content, "text/html", compression = 5)
+            LocalZim(file).use { archive ->
+                repeat(2) { assertContentEquals(content, archive.indexEntry(0)?.third) }
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun compressedLegacyMainPage() {
         val file = File.createTempFile("folio-legacy", ".zim")
         try {
