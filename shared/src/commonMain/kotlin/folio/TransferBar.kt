@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -67,8 +68,29 @@ private fun remaining(seconds: Long) =
         else -> "About ${seconds/3600} h ${seconds%3600/60} min"
     }
 
+private enum class QueueFilter(val label: String) {
+    All("All"), Review("Needs attention"), Active("Active"), Paused("Paused")
+}
+
+private val Transfer.group: QueueFilter
+    get() = when {
+        !paused -> QueueFilter.Active
+        status == "Paused" && !networkSavePending -> QueueFilter.Paused
+        else -> QueueFilter.Review
+    }
+
+private fun editionDetails(label: String) =
+    label.substringAfter(" · ", "").split(" · ").joinToString(" · ") { code ->
+        when (code) {
+            "mini" -> "Mini"
+            "full", "maxi" -> "Full"
+            "nopic" -> "Text only"
+            else -> catalogLanguages[code]?.takeIf { code.isNotBlank() } ?: code
+        }
+    }
+
 @Composable
-internal fun DownloadCenter(
+fun DownloadCenter(
     queue: Transfers,
     archives: List<Book>,
     open: (Book) -> Unit,
@@ -77,6 +99,38 @@ internal fun DownloadCenter(
     val tasks by queue.tasks.collectAsState()
     val colors = MaterialTheme.colorScheme
     var remove by remember { mutableStateOf<Transfer?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(QueueFilter.All) }
+    val filtering = query.isNotEmpty() || filter != QueueFilter.All
+    LaunchedEffect(tasks.isEmpty()) {
+        if (tasks.isEmpty()) {
+            query = ""
+            filter = QueueFilter.All
+        }
+    }
+    // Progress changes should not rebuild the searchable edition descriptions.
+    val labels by remember(queue) { derivedStateOf { tasks.map { it.label } } }
+    val terms = remember(query) { query.split(Regex("\\s+")).filter { it.isNotEmpty() } }
+    val matches = if (terms.isEmpty()) null else remember(labels, terms) {
+        BooleanArray(labels.size) { index ->
+            val label = labels[index]
+            val detail = editionDetails(label)
+            terms.all { label.contains(it, true) || detail.contains(it, true) }
+        }
+    }
+    val counts = remember(tasks, matches) {
+        IntArray(QueueFilter.entries.size).apply {
+            tasks.forEachIndexed { i, task ->
+                if (matches == null || matches[i]) {
+                    this[QueueFilter.All.ordinal]++
+                    this[task.group.ordinal]++
+                }
+            }
+        }
+    }
+    val visible = if (!filtering) tasks else tasks.filterIndexed { i, task ->
+        (matches == null || matches[i]) && (filter == QueueFilter.All || task.group == filter)
+    }
     val space = rememberDownloadSpace(queue)
     val free = space?.free
     val local =
@@ -129,7 +183,39 @@ internal fun DownloadCenter(
                     }
                 }
             }
-        items(tasks, key = { it.id }) { t ->
+        if (tasks.isNotEmpty() && (tasks.size > 1 || filtering)) {
+            item("queue-controls") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SearchBox(query, { query = it }, Modifier.fillMaxWidth(), hint = "Find a transfer")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (group in QueueFilter.entries) {
+                            FilterChip(
+                                selected = filter == group,
+                                onClick = { filter = group },
+                                label = { Text("${group.label} · ${counts[group.ordinal]}") },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            if (visible.isEmpty()) item {
+                Column {
+                    Text(
+                        if (query.isNotBlank()) "No matching transfers"
+                        else if (filter == QueueFilter.Review) "Nothing needs attention"
+                        else "No ${filter.label.lowercase()} transfers",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    TextButton({
+                        query = ""
+                        filter = QueueFilter.All
+                    }) { Text("Show all transfers") }
+                }
+            }
+        }
+        items(visible, key = { "transfer-" + it.id }) { t ->
             Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceVariant) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -146,16 +232,7 @@ internal fun DownloadCenter(
                             )
                         }
                     }
-                    val detail =
-                        t.label.substringAfter(" · ", "").split(" · ").joinToString(" · ") { code ->
-                            when (code) {
-                                "mini" -> "Mini"
-                                "full",
-                                "maxi" -> "Full"
-                                "nopic" -> "Text only"
-                                else -> catalogLanguages[code]?.takeIf { code.isNotBlank() } ?: code
-                            }
-                        }
+                    val detail = editionDetails(t.label)
                     val subtitle =
                         listOf(
                                 detail,
@@ -168,10 +245,11 @@ internal fun DownloadCenter(
                     val fraction =
                         t.progress
                             ?: if (t.total > 0) (t.retained.toFloat() / t.total).coerceIn(0f, 1f)
-                            else 0f
-                    TransferProgress(fraction, Modifier.fillMaxWidth().height(8.dp))
+                            else null
+                    if (fraction != null) TransferProgress(fraction, Modifier.fillMaxWidth().height(8.dp))
                     Text(
                         t.status.removeSuffix(" · Unmetered only"),
+                        color = if (t.group == QueueFilter.Review) colors.error else colors.onSurface,
                         style = MaterialTheme.typography.titleMedium,
                     )
                     if (t.progress == null && (t.retained > 0 || t.total > 0))
@@ -216,7 +294,11 @@ internal fun DownloadCenter(
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Button({ if (t.paused) queue.resume(t.id) else queue.pause(t.id) }) {
                             Icon(
                                 if (t.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
@@ -228,13 +310,12 @@ internal fun DownloadCenter(
                                 else if (t.status == "Paused") "Resume" else "Retry"
                             )
                         }
-                        Spacer(Modifier.weight(1f))
                         TextButton({ remove = t }) { Text("Cancel") }
                     }
                 }
             }
         }
-        if (local.isNotEmpty())
+        if (!filtering && local.isNotEmpty())
             item {
                 Text(
                     "Offline copies",
@@ -242,7 +323,7 @@ internal fun DownloadCenter(
                     style = MaterialTheme.typography.titleLarge,
                 )
             }
-        items(local, key = { "copy-" + it.id }) { b ->
+        items(if (filtering) emptyList() else local, key = { "copy-" + it.id }) { b ->
             Row(
                 Modifier.fillMaxWidth().clickable { open(b) }.padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

@@ -4,6 +4,8 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
+**In development** In Downloads, use Needs attention to find interrupted transfers and pending actions. Search by title, language or edition, such as “English text only”. Counts follow the search. Filters leave the queue order and network preferences unchanged.
+
 **In development** Large downloads and Android imports check the archive size against available storage before replacing partial data. If space runs low, the transfer shows how much to free, including a 16 MB reserve. Retry resumes compatible downloads and seekable local copies. Other document providers may restart from the beginning.
 
 **In development** If library search reports incomplete collections, Retry searches just those collections. Successful results stay available while Folio replaces partial matches and updates the ranking. Changing the query or scope starts a fresh search.
