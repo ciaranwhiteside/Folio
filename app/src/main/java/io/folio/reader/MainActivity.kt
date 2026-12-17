@@ -692,22 +692,15 @@ class Library(private val app: Application, private val directory: String = "arc
                         return@withLock linked.open(book.id).use { zim ->
                             val prefixes = zim.search(query, if (expanded) folio.LIBRARY_LIMIT + 1 else 30) { ensureActive() }.distinctBy { it.path }.map { it.copy(book = book.id) }
                             if (expanded && early != null) {
-                                val indexed = mutableListOf<Page>()
+                                if (prefixes.isNotEmpty()) early(prefixes)
+                                ensureActive()
+                                native
+                                val handle = Archive(zim.descriptor)
                                 try {
-                                    native
-                                    val handle = Archive(zim.descriptor)
-                                    try {
-                                        indexed.addAll(indexedSearch(handle, book, query, true) { indexed.addAll(it) })
-                                    } finally {
-                                        handle.dispose()
-                                    }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    early(folio.mergeArchiveHits(prefixes, indexed))
-                                    throw e
+                                    return@withLock indexedSearch(handle, book, query, true, early)
+                                } finally {
+                                    handle.dispose()
                                 }
-                                return@withLock folio.mergeArchiveHits(prefixes, indexed)
                             }
                             val paths = prefixes.mapTo(hashSetOf()) { it.path }
                             if (early != null && prefixes.isNotEmpty()) early(prefixes)

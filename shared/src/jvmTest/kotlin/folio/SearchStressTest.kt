@@ -6,6 +6,39 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class SearchStressTest {
+    @Test fun expandedTitlesArriveBeforeBodyAndGainExcerpts() = runBlocking {
+        val book = Book("zim-1", "Climate", "")
+        val page = Page(book.id, "Sea", "Sea ice")
+        val release = CompletableDeferred<Unit>()
+        val events = mutableListOf<Batch>()
+        withTimeout(5000) {
+            expandedArchiveSearch(book, "ice", 2) { _, _, early ->
+                withContext(Dispatchers.IO) { early(listOf(page)) }
+                release.await()
+                early(listOf(page))
+                listOf(page.copy(matchText = "Sea ice forms"), Page(book.id, "a", "ice"),
+                    Page(book.id, "b", "Winter"))
+            }.collect {
+                events.add(it)
+                release.complete(Unit)
+            }
+        }
+        assertEquals(2, events.size)
+        assertEquals(listOf(page), events.first().pages)
+        assertEquals(0, events.first().scanned)
+        val final = events.last()
+        assertEquals(listOf("ice", "Sea ice"), final.pages.map { it.title })
+        assertEquals("Sea ice forms", final.pages.last().matchText)
+        assertEquals(3, final.matchesByBook[book.id])
+        assertTrue(final.more)
+        val broken = expandedArchiveSearch(book, "ice", 2) { _, _, early ->
+            early(listOf(page))
+            error("Index unavailable")
+        }.last()
+        assertEquals(listOf(page), broken.pages)
+        assertEquals(setOf(book.id), broken.incomplete)
+    }
+
     @Test fun lateTitleHitsDisplaceBodyAndPartialWordHitsEvenAfterRetry() = runBlocking {
         val books = List(3) { Book("$it", "Volume $it", "") }
         val published = CompletableDeferred<Unit>()

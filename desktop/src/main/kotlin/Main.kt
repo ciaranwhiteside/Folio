@@ -91,13 +91,10 @@ internal object Desktop : Platform {
         val file = File(paths.get(book.id, ""))
         val titles = LocalZim(file).use { it.search(query, LIBRARY_LIMIT + 1) { ensureActive() } }
         ensureActive()
-        try {
-            val indexed = index.search(file, book, query, LIBRARY_LIMIT + 1)
-            mergeArchiveHits(titles, indexed.map { (page, snippet) -> page.copy(matchText = snippet) })
-        } catch (e: Exception) {
-            ensureActive()
-            if (titles.isNotEmpty()) early(titles)
-            throw e
+        if (titles.isNotEmpty()) early(titles)
+        ensureActive()
+        index.search(file, book, query, LIBRARY_LIMIT + 1).map { (page, snippet) ->
+            page.copy(matchText = snippet)
         }
     }
 

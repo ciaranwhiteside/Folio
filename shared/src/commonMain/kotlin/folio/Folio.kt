@@ -2065,9 +2065,12 @@ private fun Results(
         // Single-volume title lookups should respond at typing speed.
         val previous = result.takeIf { retry > 0 && it.incomplete.isNotEmpty() }
         if (previous == null && (sources.size > 8 || query.trim().length < 3)) delay(140)
+        if (deeper && archive != null) {
+            expandedArchiveSearch(archive, query, LIBRARY_LIMIT, platform::searchArchive).collect { result = it }
+            return@LaunchedEffect
+        }
         searchSources(sources, query, LIBRARY_LIMIT, previous) { book, term, early ->
-            if (deeper && archive != null) platform.searchArchive(book, term, early)
-            else if (sources.size == 1 && isDocumentId(book.id))
+            if (sources.size == 1 && isDocumentId(book.id))
                 platform.searchSingleDocument(book, term, early)
             else platform.searchInStages(book, term, early)
         }.collect { result = it }

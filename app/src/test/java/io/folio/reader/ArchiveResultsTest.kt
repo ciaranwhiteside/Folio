@@ -11,6 +11,16 @@ class ArchiveResultsTest {
     private val title = Page(book.id, "a", "Ice")
     private val body = Page(book.id, "b", "Glacier")
 
+    @Test fun expandedTitlesPublishBeforeBody() = runBlocking {
+        val early = mutableListOf<Page>()
+        val enriched = title.copy(matchText = "Ice forms")
+        val results = archiveResults(title, { early.addAll(it) }, { listOf(title) }, { true }, {
+            assertEquals(listOf(title), early)
+            listOf(enriched, body)
+        }, expand = true)
+        assertEquals(listOf(enriched, body), results)
+    }
+
     private suspend fun staged(
         suggestions: () -> List<Page> = { listOf(title) },
         indexed: () -> Boolean = { true },

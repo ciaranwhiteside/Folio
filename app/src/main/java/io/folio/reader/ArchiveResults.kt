@@ -29,6 +29,8 @@ internal suspend fun archiveResults(
     currentCoroutineContext().ensureActive()
     val indexed = attempt(false, hasBody)
     if (expand) {
+        if (indexed && titles.isNotEmpty()) early?.invoke(titles)
+        currentCoroutineContext().ensureActive()
         val merged = folio.mergeArchiveHits(titles, if (indexed) attempt(emptyList(), body) else emptyList())
         if (early != null) failure?.let {
             if (merged.isNotEmpty()) early(merged)

@@ -106,6 +106,46 @@ private fun Page.tier(q: String): Int {
     return if (prefix) Match.Prefix.ordinal else Match.Fragment.ordinal
 }
 
+// Expanded searches can return the same path first as a title, then with an excerpt.
+// The callback can run on a platform IO dispatcher, so publish through a channel.
+internal fun expandedArchiveSearch(
+    book: Book, query: String, limit: Int,
+    search: suspend (Book, String, suspend (List<Page>) -> Unit) -> List<Page>,
+) = kotlinx.coroutines.flow.channelFlow {
+    val q = query.trim()
+    require(limit > 0)
+    if (q.isEmpty()) return@channelFlow
+    val hits = linkedMapOf<String, Page>()
+    suspend fun publish(batch: List<Page>, done: Boolean, failed: Boolean = false) {
+        var changed = false
+        for (page in batch) {
+            val prior = hits[page.path]
+            if (prior == null) {
+                hits[page.path] = page
+                changed = true
+            } else if (prior.matchText.isBlank() && page.matchText.isNotBlank()) {
+                hits[page.path] = prior.copy(matchText = page.matchText)
+                changed = true
+            }
+        }
+        if (!changed && !done) return
+        val tiers = List(Match.entries.size) { mutableListOf<Page>() }
+        for (page in hits.values) tiers[page.tier(q)].add(page)
+        send(Batch(tiers.asSequence().flatten().take(limit).toList(), if (done) 1 else 0,
+            hits.size > limit, if (failed) 1 else 0,
+            if (done && hits.isNotEmpty()) mapOf(book.id to hits.size) else emptyMap(),
+            if (failed) setOf(book.id) else emptySet()))
+    }
+    val final = try {
+        search(book, q) { publish(it, false) }
+    } catch (e: Exception) {
+        ensureActive()
+        publish(emptyList(), true, true)
+        return@channelFlow
+    }
+    publish(final, true)
+}.flowOn(Dispatchers.Default).buffer(1)
+
 // A retry belongs to the same query, ordered library and result limit.
 internal fun searchSources(
     books: List<Book>,
