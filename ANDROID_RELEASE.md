@@ -1,5 +1,11 @@
 # Folio Android release checks
 
+## Android UI checks
+
+The android-ui job uses a fresh API 36 Pixel 5 emulator. It runs Explore filter recovery at 200% text, then EPUB and PDF search at 160%. Each test runs offline in its own instrumentation invocation. The Folio-android-ui artifact contains raw test status and the emulator log.
+
+For a local run, assemble debug and debugAndroidTest, boot a fresh API 36 emulator named FolioQA followed by digits and run `./tools/test-android-ui.ps1 -Serial $Serial`. The script disables networking, changes font scale and leaves both packages installed. Dispose of the test emulator afterward.
+
 ## Wikipedia citation navigation
 
 Use a fresh disposable FolioQA emulator with both debug APKs installed and the pinned nopic15 fixture from tools/test-archives.ps1. Set $Serial to its emulator serial. This test requires the Glacier article and skips unless explicitly enabled.
