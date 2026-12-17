@@ -1005,6 +1005,7 @@ fun Folio(
                                     val scroll = if (journal) savedScroll else historyScroll
                                     key(journal) {
                                         Notebook(
+                                            platform,
                                             entries,
                                             !journal,
                                             tracking,

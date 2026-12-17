@@ -42,6 +42,17 @@ class NotebookFlowTest {
         get(By.desc("Back")).click()
         get(By.text("Saved")).click()
         get(By.text("#sky")).click()
+        get(By.text("Export Markdown")).click()
+        get(By.textContains("1 private note"))
+        get(By.text("Cancel")).click()
+        if (InstrumentationRegistry.getArguments().getString("saveMarkdown") == "true") {
+            get(By.text("Export Markdown")).click()
+            get(By.text("Choose file")).click()
+            // Wait for DocumentsUI so a slow transition cannot edit Folio's search field.
+            get(By.clazz("android.widget.EditText").textContains("Folio-notebook"))
+            get(By.text(java.util.regex.Pattern.compile("(?i)save"))).click()
+            get(By.text("Markdown saved"))
+        }
         get(By.text("August nights #sky")).click()
         get(By.text("Delete note")).click()
         get(By.text("Undo")).click()

@@ -95,7 +95,11 @@ interface UpdateChecks {
     fun cancel()
 }
 
+typealias MarkdownExport = (Appendable) -> Unit
+
 interface Platform {
+    @Composable fun rememberMarkdownSaver(): ((MarkdownExport) -> Unit)? = null
+
     val updates: UpdateChecks?
         get() = null
 

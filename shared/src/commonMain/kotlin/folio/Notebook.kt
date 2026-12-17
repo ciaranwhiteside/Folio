@@ -44,6 +44,7 @@ internal data class Clip(val page: Page, val source: String, val note: String) {
 
 @Composable
 internal fun Notebook(
+    platform: Platform,
     entries: List<Clip>,
     history: Boolean,
     tracking: Boolean,
@@ -73,6 +74,36 @@ internal fun Notebook(
     LaunchedEffect(selected) { if (selected != filter) choose(selected) }
     val rows =
         remember(entries, query, selected) { entries.filter { it.matches(query.trim(), selected) } }
+    val save = if (history) null else platform.rememberMarkdownSaver()
+    var selection by remember { mutableStateOf<List<Clip>?>(null) }
+    val snapshot = selection
+    if (snapshot != null && save != null) {
+        AlertDialog(
+            onDismissRequest = { selection = null },
+            title = { Text("Export to Markdown") },
+            text = {
+                val notes = snapshot.count { it.note.isNotBlank() }
+                val detail =
+                    when (notes) {
+                        0 -> ""
+                        1 -> " and 1 private note"
+                        else -> " and $notes private notes"
+                    }
+                Text(
+                    "Save ${clipCount(snapshot.size)}$detail? The file includes page titles and collection names."
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    selection = null
+                    save { out -> snapshot.writeMarkdown(out) }
+                }) {
+                    Text("Choose file")
+                }
+            },
+            dismissButton = { TextButton({ selection = null }) { Text("Cancel") } },
+        )
+    }
     LazyColumn(state = scroll, contentPadding = PaddingValues(bottom = 24.dp)) {
         if (history && !tracking)
             item {
@@ -130,6 +161,26 @@ internal fun Notebook(
                         }
                     }
                 }
+            if (save != null && rows.isNotEmpty()) {
+                item(key = "export") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            clipCount(rows.size),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = c.onSurfaceVariant,
+                        )
+                        TextButton({ selection = rows }, Modifier.heightIn(min = 48.dp)) {
+                            Icon(Icons.Outlined.FileDownload, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Export Markdown")
+                        }
+                    }
+                }
+            }
             if (rows.isEmpty())
                 item {
                     Text(

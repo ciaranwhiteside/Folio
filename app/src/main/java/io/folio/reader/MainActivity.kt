@@ -316,6 +316,39 @@ class Library(private val app: Application, private val directory: String = "arc
     }
 
     @Composable
+    override fun rememberMarkdownSaver(): (MarkdownExport) -> Unit {
+        var pending by remember { mutableStateOf<MarkdownExport?>(null) }
+        val picker =
+            rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
+                    "text/markdown"
+                )
+            ) { uri ->
+                val write = pending
+                pending = null
+                if (uri != null) {
+                    if (write == null) notice.value = "Selection expired. Please export again."
+                    else
+                        scope.launch {
+                            notice.value =
+                                try {
+                                    requireNotNull(app.contentResolver.openOutputStream(uri, "wt"))
+                                        .bufferedWriter()
+                                        .use { write(it) }
+                                    "Markdown saved"
+                                } catch (_: Exception) {
+                                    "Could not save Markdown. Check available space and try again."
+                                }
+                        }
+                }
+            }
+        return { write ->
+            pending = write
+            picker.launch("Folio-notebook.md")
+        }
+    }
+
+    @Composable
     override fun NotebookTools(
         saved: List<Page>,
         notes: List<Page>,
