@@ -92,6 +92,8 @@ $nativeRows = @(foreach ($item in $graphics) {
     $item
 })
 if ($nativeRows.Count -ne 3) { throw 'Incomplete graphics inventory' }
+$filtered = @(Import-Csv "$metadata/windows-native.tsv" -Delimiter "`t")
+$binaries = [Collections.Generic.List[object]]::new()
 $inventory = @(foreach ($jar in Get-ChildItem -LiteralPath "$imageRoot/$jars" -Filter '*.jar' -File | Sort-Object Name) {
     $zip = [IO.Compression.ZipFile]::OpenRead($jar.FullName)
     try {
@@ -115,11 +117,31 @@ $inventory = @(foreach ($jar in Get-ChildItem -LiteralPath "$imageRoot/$jars" -F
             $row = $resolved.Values | Where-Object Coordinate -like 'org.jetbrains.skiko:skiko-awt-runtime-all:*'
         }
         if (!$row) { throw "Unrecognized JAR $($jar.Name). Rebuild :desktop:createDistributable." }
+        $origin = $row.SHA256
+        $variant = @($filtered | Where-Object PackagedSHA256 -eq $digest)
+        $native = @($zip.Entries | Where-Object Name -Match '^(node|.+\.(exe|dll|jnilib|dylib|so(\.\d+)*))$')
+        if ($variant.Count) {
+            if ($variant.Count -ne 1 -or $native.Count -ne 1 -or $native[0].FullName -cne $variant[0].NativeEntry -or
+                $row.Coordinate -ne $variant[0].Coordinate) { throw "Unexpected native variant $($jar.Name)" }
+            $origin = $variant[0].OriginalSHA256
+        }
+        foreach ($binary in $native) {
+            $stream = $binary.Open()
+            try { $binaryHash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+            finally { $stream.Dispose() }
+            if ($variant.Count -and $variant[0].NativeSHA256 -ne $binaryHash) {
+                throw "Native digest mismatch for $($binary.FullName)"
+            }
+            $binaries.Add([pscustomobject]@{
+                Coordinate=$row.Coordinate; Component=$jar.Name; Entry=$binary.FullName
+                Bytes=$binary.Length; SHA256=$binaryHash
+            })
+        }
         $chain = [Collections.Generic.List[string]]::new()
         $declaration = Read-Declaration $row $chain
         [pscustomobject]@{
             Component=$jar.Name; SHA256=$digest; EmbeddedNotices=$n
-            OriginalSHA256=$row.SHA256; Coordinate=$row.Coordinate; Artifact=$row.Artifact; PomSHA256=($row.Pom -replace '\.pom$','')
+            OriginalSHA256=$origin; Coordinate=$row.Coordinate; Artifact=$row.Artifact; PomSHA256=($row.Pom -replace '\.pom$','')
             LicenseMetadata=$declaration; ParentMetadata=($chain -join " -> ")
         }
     } finally { $zip.Dispose() }
@@ -164,6 +186,14 @@ function Confirm-Table($Rows, $Name) {
     }
 }
 Confirm-Table $nativeRows 'Graphics.csv'
+if (!$binaries.Count) { throw 'Native inventory is empty' }
+Confirm-Table $binaries 'NativeEntries.csv'
+if ($filtered.Count) {
+    if ($filtered.Count -ne 2 -or @($filtered | Where-Object { $_.PackagedSHA256 -notin $inventory.SHA256 }).Count) {
+        throw 'Incomplete Windows native filtering inventory'
+    }
+    Confirm-Table $filtered 'WindowsLibraries.csv'
+}
 Confirm-Table $inventory 'Components.csv'
 Confirm-Table $records 'Notices.csv'
 Confirm-Table $pins 'Sources.csv'

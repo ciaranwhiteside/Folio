@@ -119,8 +119,37 @@ val localBrowserDriver=tasks.register<Jar>("localBrowserDriver"){
         include("driver/$driverDirectory/**","META-INF/maven/**","META-INF/LICENSE*","META-INF/NOTICE*")
     }
 }
+// Repack only the verified Windows x64 variants. Keep upstream manifests, services,
+// classes and notices, and reject signed archives rather than invalidating signatures.
+val windowsLibraries = mutableMapOf<TaskProvider<Zip>, Pair<Configuration, String>>()
+fun nativeLibrary(name: String, coordinate: String, keep: String) {
+    if (host != "windows-x86_64") {
+        dependencies.add("implementation", coordinate)
+        return
+    }
+    val original = configurations.create("original$name") { isTransitive = false }
+    dependencies.add(original.name, coordinate)
+    val task = tasks.register<Zip>("windows$name") {
+        archiveFileName.set("folio-$name-windows-x64.jar")
+        destinationDirectory.set(layout.buildDirectory.dir("windows-libraries"))
+        includeEmptyDirs = false
+        duplicatesStrategy = DuplicatesStrategy.FAIL
+        from({ zipTree(original.singleFile) }) {
+            exclude { entry ->
+                val path = entry.path
+                check(!path.matches(Regex("(?i)META-INF/[^/]+[.](SF|RSA|DSA|EC)"))) {
+                    "Cannot filter signed JAR: $coordinate"
+                }
+                path != keep && path.substringAfterLast('.') in setOf("dll", "so", "dylib", "jnilib")
+            }
+        }
+    }
+    windowsLibraries[task] = original to keep
+    dependencies.add("implementation", files(task))
+}
+nativeLibrary("SQLite", "org.xerial:sqlite-jdbc:3.55.0.0", "org/sqlite/native/Windows/x86_64/sqlitejdbc.dll")
+nativeLibrary("Zstd", "com.github.luben:zstd-jni:1.6.0-2", "win/amd64/libzstd-jni-1.6.0-2.dll")
 dependencies {
-    implementation("org.xerial:sqlite-jdbc:3.55.0.0")
     implementation("com.microsoft.playwright:playwright:1.66.0"){exclude(group="com.microsoft.playwright",module="driver-bundle")}
     add(browserDrivers.name,"com.microsoft.playwright:driver-bundle:1.66.0")
     runtimeOnly(files(localBrowserDriver))
@@ -130,7 +159,6 @@ dependencies {
     implementation("org.bytedeco:ffmpeg:8.1.2-1.5.14")
     runtimeOnly("org.bytedeco:ffmpeg:8.1.2-1.5.14:$host")
     implementation("com.google.zxing:core:3.5.4")
-    implementation("com.github.luben:zstd-jni:1.6.0-2")
     implementation("org.apache.pdfbox:pdfbox:3.0.8")
     implementation("org.json:json:20250517")
     implementation("org.tukaani:xz:1.13")
@@ -165,7 +193,11 @@ val provenance = tasks.register("desktopProvenance") {
         val folder = report.get().asFile.apply { mkdirs() }
         val artifacts = desktopRuntime.incoming.artifacts.artifacts
         val driver = browserDrivers.incoming.artifacts.artifacts.single().id.componentIdentifier
-        val modules = (artifacts.map { it.id.componentIdentifier } + driver)
+        val originals = windowsLibraries.entries.associate { (task, source) ->
+            task.get().archiveFile.get().asFile to (source.first.incoming.artifacts.artifacts.single() to source.second)
+        }
+        val modules = (artifacts.map { it.id.componentIdentifier } + driver +
+            originals.values.map { it.first.id.componentIdentifier })
             .filterIsInstance<ModuleComponentIdentifier>().distinct()
         val poms = pomQuery.forComponents(modules)
             .withArtifacts(MavenModule::class.java, MavenPomArtifact::class.java)
@@ -186,6 +218,29 @@ val provenance = tasks.register("desktopProvenance") {
             return sha.digest().joinToString("") { "%02x".format(it) }
         }
         fun digest(file: File) = digestStream(file.inputStream())
+        folder.resolve("windows-native.tsv").printWriter().use { out ->
+            out.println("Coordinate\tOriginalSHA256\tPackagedSHA256\tNativeEntry\tNativeSHA256\tRemovedBytes")
+            for ((filtered, source) in originals) {
+                val (artifact, keep) = source
+                ZipFile(artifact.file).use { original ->
+                    ZipFile(filtered).use { packaged ->
+                        val files = original.entries().asSequence().filterNot { it.isDirectory }.toList()
+                        val removed = files.filter { it.name != keep && it.name.substringAfterLast('.') in
+                            setOf("dll", "so", "dylib", "jnilib") }
+                        val retained = files - removed.toSet()
+                        check(retained.any { it.name == keep })
+                        check(packaged.entries().asSequence().count { !it.isDirectory } == retained.size)
+                        for (entry in retained) {
+                            val other = requireNotNull(packaged.getEntry(entry.name))
+                            check(digestStream(original.getInputStream(entry)) == digestStream(packaged.getInputStream(other)))
+                        }
+                        out.println(listOf(artifact.id.componentIdentifier.displayName, digest(artifact.file), digest(filtered),
+                            keep, digestStream(original.getInputStream(original.getEntry(keep))),
+                            removed.sumOf { it.size }).joinToString("\t"))
+                    }
+                }
+            }
+        }
         val skiko = artifacts.single { it.file.name.startsWith("skiko-awt-runtime-all-") }
         val cpu = if (arch == "arm64") arch else "x64"
         val native = when {
@@ -222,7 +277,8 @@ val provenance = tasks.register("desktopProvenance") {
         }
         val driverJar = localBrowserDriver.get().archiveFile.get().asFile
         val rows = artifacts.map { artifact ->
-            val id = if (artifact.file == driverJar) driver else artifact.id.componentIdentifier
+            val id = if (artifact.file == driverJar) driver else
+                originals[artifact.file]?.first?.id?.componentIdentifier ?: artifact.id.componentIdentifier
             val pom = poms[id]
             val source = if (pom == null) "" else digest(pom) + ".pom"
             if (pom != null) pom.copyTo(folder.resolve(source), overwrite = true)

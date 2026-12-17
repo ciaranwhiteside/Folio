@@ -1,12 +1,22 @@
 # Folio 0.36 preview
 
+## Windows x64 package update 0.36.2
+
+The ZIP is 185,894,217 bytes, down from 203,449,930 bytes in 0.36.1. The Windows x64 build removes SQLite and Zstandard native binaries intended for other architectures and systems. Gradle compares the contents of each retained entry with its upstream JAR. The launcher version remains 1.0.36.
+
+The Notices folder includes WindowsLibraries.csv for the original and filtered hashes and NativeEntries.csv for the 72 executable and native library entries in application JARs. Graphics.csv separately covers the extracted Skiko files. These inventories do not enumerate statically linked code or the Java runtime.
+
+All 320 packaged files matched the build image. The extracted application passed runtime checks including SQLite FTS5, Zstandard, XZ, WebM, PDF rendering and search, narration and the interactive engine. Native dependency redistribution review remains open.
+
+SHA-256 for Folio-Windows-0.36.2-x64.zip is `15E06EE998ECE476E7B2B977EE74B10CE55EB006C86A2A38A3BDE9D858FCB1C6`. Run `./tools/verify-windows-preview.ps1` with the corresponding build image.
+
 ## Windows notice update 0.36.1
 
 The updated portable ZIP includes release-tagged JSON-java, JavaCPP, JavaCV, preset and FFmpeg texts in the app and Notices folder. Sources.csv records the upstream URLs and hashes. All 318 extracted files matched the build image and packaged runtime checks passed. The 74-JAR inventory includes 45 with embedded notices, 21 with supplemental texts, six with release-tagged texts and two Folio modules.
 
 Only the Windows package and notice resources changed. The internal launcher version remains 1.0.36. Review of native library redistribution, source availability and attribution remains open. The original 0.36 results below apply to the earlier ZIP.
 
-SHA-256 for Folio-Windows-0.36.1-x64.zip is `40760D8291B1B01803F7588886BFA1A6A92FCBBB5A8343F8EC2FC3EFAC8578C0`. Run `./tools/verify-windows-preview.ps1` against the matching local image or `./tools/windows-notice-report.ps1` against the ZIP and checksum.
+SHA-256 for Folio-Windows-0.36.1-x64.zip is `40760D8291B1B01803F7588886BFA1A6A92FCBBB5A8343F8EC2FC3EFAC8578C0`. Use `./tools/windows-notice-report.ps1 -Package Previews/Folio-Windows-0.36.1-x64.zip` to inspect this older ZIP.
 
 ## Reading and search
 

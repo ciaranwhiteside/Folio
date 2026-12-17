@@ -1,5 +1,5 @@
 # Package the tested Windows app image with component hashes and available notices.
-param([string]$Version='0.36.1', [string]$OutputFolder = "$PSScriptRoot/../Previews")
+param([string]$Version='0.36.2', [string]$OutputFolder = "$PSScriptRoot/../Previews")
 $ErrorActionPreference='Stop'
 if($Version -notmatch '^\d+\.\d+(\.\d+)?$'){throw 'Invalid version'}
 $root=Split-Path $PSScriptRoot -Parent
@@ -14,7 +14,7 @@ tar.exe -a -cf $target -C (Split-Path $image -Parent) Folio
 if($LASTEXITCODE){throw 'Packaging failed'}
 $check=[IO.Compression.ZipFile]::OpenRead($target)
 try{
- foreach($name in @('Folio/Folio.exe','Folio/Notices/Components.csv','Folio/Notices/Notices.csv','Folio/Notices/Sources.csv','Folio/Notices/Graphics.csv','Folio/runtime/bin/server/jvm.dll')){
+ foreach($name in @('Folio/Folio.exe','Folio/Notices/Components.csv','Folio/Notices/Notices.csv','Folio/Notices/Sources.csv','Folio/Notices/NativeEntries.csv','Folio/Notices/WindowsLibraries.csv','Folio/Notices/Graphics.csv','Folio/runtime/bin/server/jvm.dll')){
  if(!$check.GetEntry($name)){throw "Missing $name"}
  }
 }finally{$check.Dispose()}
