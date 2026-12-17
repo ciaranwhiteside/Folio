@@ -20,6 +20,7 @@ internal fun decodePhoto(
     source: ArticleSource,
     photo: ArchivePhoto,
     preview: Boolean = false,
+    thumbnail: Boolean = false,
 ): ImageBitmap? {
     val (type, bytes) = source.resource(photo.path)
     if (!type.startsWith("image/")) return null
@@ -30,7 +31,7 @@ internal fun decodePhoto(
         inJustDecodeBounds = false
         inSampleSize = 1
         while (
-            maxOf(outWidth, outHeight) / inSampleSize > (if (preview) 960 else 3000) ||
+            maxOf(outWidth, outHeight) / inSampleSize > (if (thumbnail) 320 else if (preview) 960 else 3000) ||
                 outWidth.toLong() * outHeight / inSampleSize / inSampleSize >
                     (if (preview) 500000 else 4000000)
         ) inSampleSize *= 2
@@ -91,7 +92,11 @@ internal fun PhotoViewer(
                         Text(
                             "Image ${index+1} of ${photos.size}",
                             style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
                         )
+                        folio.GalleryButton(remember(photos) { photos.map { it.caption } }, index, select) { i ->
+                            withContext(Dispatchers.IO) { decodePhoto(source, photos[i], thumbnail = true) }
+                        }
                         IconButton(::toggle, enabled = bitmap != null) {
                             if (scale > 1) Icon(Icons.Outlined.ZoomOut, "Reset zoom")
                             else Icon(Icons.Outlined.ZoomIn, "Zoom in")

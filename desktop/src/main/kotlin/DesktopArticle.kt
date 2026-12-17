@@ -5,7 +5,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
@@ -115,6 +114,9 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
     }
     LaunchedEffect(page.anchor, blocks) { jump(page.anchor) }
     var find by remember(blocks, page.findPassage) { mutableStateOf(page.findPassage) }
+    val pictures = remember(blocks) { blocks.filter { it.image != null }.distinctBy { it.image } }
+    var photo by remember(blocks) { mutableIntStateOf(-1) }
+    if (photo in pictures.indices) ArticlePhoto(file, pictures, photo, { photo = it }, { photo = -1 })
     val primary = MaterialTheme.colorScheme.primary
     val phrase = remember(find) { DesktopPhrase(find) }
     val scrolls = remember(blocks) { mutableMapOf<Int, ScrollState>() }
@@ -140,19 +142,14 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
                 if (src != null) {
                     val bitmap by
                         produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, src) {
-                            value =
-                                withContext(Dispatchers.IO) {
-                                    runCatching {
-                                            val bytes = file.source { it.resource(src).second }
-                                            org.jetbrains.skia.Image.makeFromEncoded(bytes).use {
-                                                require(it.width.toLong() * it.height <= 16000000)
-                                                it.toComposeImageBitmap()
-                                            }
-                                        }
-                                        .getOrNull()
-                                }
+                            value = articleImage(file, src)
                         }
-                    bitmap?.let { ArticlePhoto(it, block.text) }
+                    bitmap?.let { image ->
+                        Image(image, block.text.ifBlank { block.caption.ifBlank { "Article image" } },
+                            Modifier.fillMaxWidth().heightIn(max = 440.dp).clickable(onClickLabel = "View full image") {
+                                photo = pictures.indexOfFirst { it.image == src }
+                            })
+                    }
                         ?: Text(block.text, style = MaterialTheme.typography.bodySmall)
                 } else {
                     val heading = block.tag in listOf("h1", "h2", "h3", "h4", "h5", "h6")

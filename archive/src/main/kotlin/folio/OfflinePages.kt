@@ -29,6 +29,7 @@ data class ArticleBlock(
     val image: String? = null,
     val anchor: String = "",
     val row: TableRow? = null,
+    val caption: String = "",
 ) {
     val text
         get() = spans.joinToString("") { it.text }
@@ -131,7 +132,9 @@ fun readingBlocks(path: String, html: ByteArray): List<ArticleBlock> {
             val src = localReference(path, node.attr("src").ifBlank { node.attr("data-src") })
             if (src != null && (node.attr("width").toIntOrNull() ?: 200) > 40) {
                 flush()
-                blocks.add(ArticleBlock("img", listOf(ArticleSpan(node.attr("alt"))), src))
+                val caption = node.closest("figure,.thumb,.gallerybox")
+                    ?.selectFirst("figcaption,.thumbcaption,.gallerytext")?.text().orEmpty().take(1200)
+                blocks.add(ArticleBlock("img", listOf(ArticleSpan(node.attr("alt"))), src, caption = caption))
             }
         }
         val next = if (name == "a") localReference(path, node.attr("href")) else link

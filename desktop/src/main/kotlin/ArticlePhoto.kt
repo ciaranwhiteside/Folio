@@ -4,29 +4,65 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import kotlinx.coroutines.*
+import java.io.File
+import folio.*
+
+internal suspend fun articleImage(file: File, src: String, small: Boolean = false): ImageBitmap? =
+    withContext(Dispatchers.IO) {
+        try {
+            val bytes = file.source { it.resource(src).second }
+            org.jetbrains.skia.Image.makeFromEncoded(bytes).use { image ->
+                require(image.width.toLong() * image.height <= 16_000_000)
+                val factor = 320f / maxOf(image.width, image.height)
+                if (!small || factor >= 1f) image.toComposeImageBitmap()
+                else {
+                    val w = (image.width * factor).toInt().coerceAtLeast(1)
+                    val h = (image.height * factor).toInt().coerceAtLeast(1)
+                    org.jetbrains.skia.Surface.makeRasterN32Premul(w, h).use { surface ->
+                        surface.canvas.drawImageRect(image, org.jetbrains.skia.Rect.makeWH(w.toFloat(), h.toFloat()))
+                        surface.makeImageSnapshot().use { it.toComposeImageBitmap() }
+                    }
+                }
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { null }
+    }
 
 @Composable
-internal fun ArticlePhoto(bitmap: ImageBitmap, alt: String) {
-    var show by remember { mutableStateOf(false) }
-    Image(
-        bitmap,
-        alt,
-        Modifier.fillMaxWidth().heightIn(max = 440.dp).clickable(onClickLabel = "View full image") {
-            show = true
-        },
-    )
-    if (show)
-        Dialog({ show = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+internal fun ArticlePhoto(file: File, pictures: List<ArticleBlock>, index: Int, select: (Int) -> Unit, close: () -> Unit) {
+    val captions = remember(pictures) { pictures.map { it.caption.ifBlank { it.text } } }
+    Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        key(index) {
+            val alt = captions[index]
+            var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+            var loading by remember { mutableStateOf(true) }
+            LaunchedEffect(index) {
+                bitmap = articleImage(file, pictures[index].image!!)
+                loading = false
+            }
             var scale by remember { mutableFloatStateOf(1f) }
             Surface(Modifier.fillMaxSize(), color = Color(0xff091b19), contentColor = Color.White) {
                 Column(Modifier.fillMaxSize().padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton({ select(index - 1) }, enabled = index > 0) { Icon(Icons.Outlined.ChevronLeft, "Previous image") }
+                        Text("Image ${index + 1} of ${pictures.size}", Modifier.weight(1f))
+                        GalleryButton(captions, index, select) { articleImage(file, pictures[it].image!!, true) }
+                        IconButton({ select(index + 1) }, enabled = index < pictures.lastIndex) { Icon(Icons.Outlined.ChevronRight, "Next image") }
+                    }
                     BoxWithConstraints(
                         Modifier.fillMaxWidth().weight(1f),
                         contentAlignment = Alignment.Center,
                     ) {
+                        val bitmap = bitmap
+                        if (bitmap == null) {
+                            if (loading) CircularProgressIndicator() else Text("Image unavailable in this archive")
+                            return@BoxWithConstraints
+                        }
                         val w =
                             minOf(
                                 maxWidth,
@@ -44,13 +80,10 @@ internal fun ArticlePhoto(bitmap: ImageBitmap, alt: String) {
                             )
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            alt,
-                            Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    if (alt.isNotBlank()) Text(alt, Modifier.fillMaxWidth().heightIn(max = 120.dp)
+                        .verticalScroll(rememberScrollState()).padding(vertical = 8.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.weight(1f))
                         TextButton({ scale -= .5f }, enabled = scale > 1f) {
                             Text("−", color = Color.White)
                         }
@@ -60,9 +93,10 @@ internal fun ArticlePhoto(bitmap: ImageBitmap, alt: String) {
                         TextButton({ scale += .5f }, enabled = scale < 5f) {
                             Text("+", color = Color.White)
                         }
-                        FilledTonalButton({ show = false }) { Text("Done") }
+                        FilledTonalButton(close) { Text("Done") }
                     }
                 }
             }
         }
+    }
 }

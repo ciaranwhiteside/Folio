@@ -190,6 +190,10 @@ Select the page number to browse thumbnails. With more than four pages, drag the
 
 In Saved, narrow the notebook with search or tags, then choose **Export → Reading guide (EPUB)**. Review the selected pages before saving. The book contains titles, source names and standalone quotations by default. Turn on private notes only when you intend to share those too. Full articles and archive files stay out of the export. Folio groups notebooks larger than 512 pages into chapters of up to 50 entries.
 
+### Browse article images
+
+Open an illustration, then select **Browse images** in an article with multiple pictures. Search by caption or image number, or select a thumbnail to jump to it. Clear the search to return to the current image. Pictures come from the offline archive.
+
 ### Read a citation in place
 
 Select a numbered citation in a supported offline article to read and select its text. **Back to reading** closes the reference without scrolling the article. Choose **Add to note** to review a quotation in the current article or chapter’s note. Save it explicitly or discard the draft. Saved quotations can appear in quotation exports and reading guides. This works for same-page Wikipedia references and marked HTML or EPUB footnotes. For EPUBs, Folio can also open marked notes from a separate HTML file in the book, even if that file is absent from the chapter list. The reader looks up a cross-chapter reference only when tapped, in files up to 1.5 MB. Ordinary section links retain their navigation behaviour. Previews are plain text and limited to 512 notes and 128,000 characters per page. Android skips preview preparation for HTML larger than 1.5 MB.
