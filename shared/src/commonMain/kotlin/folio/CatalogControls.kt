@@ -52,6 +52,7 @@ private fun Option(label: String, checked: Boolean, count: Int?, modifier: Modif
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CatalogControls(
     lang: String,
@@ -138,19 +139,20 @@ internal fun CatalogControls(
                     }
                 }
             }
-            Option("Under 1 GB", small, counts[CatalogConstraint.Size], Modifier.weight(1f)) {
+            val cell = Modifier.weight(1f).fillMaxRowHeight()
+            Option("Under 1 GB", small, counts[CatalogConstraint.Size], cell) {
                 focus.clearFocus()
                 onSize(it)
             }
-            Option("With images", images, counts[CatalogConstraint.Images], Modifier.weight(1f)) {
+            Option("With images", images, counts[CatalogConstraint.Images], cell) {
                 focus.clearFocus()
                 onImages(it)
             }
-            Option("Fits storage", fits, counts[CatalogConstraint.Space], Modifier.weight(1f)) {
+            Option("Fits storage", fits, counts[CatalogConstraint.Space], cell) {
                 focus.clearFocus()
                 onFits(it)
             }
-            Option("Full-text index", indexed, counts[CatalogConstraint.Index], Modifier.weight(1f)) {
+            Option("Full-text index", indexed, counts[CatalogConstraint.Index], cell) {
                 focus.clearFocus()
                 onIndex(it)
             }

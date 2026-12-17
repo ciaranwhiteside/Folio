@@ -194,6 +194,14 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val browseKey = if (browse && !offline) topic.term else ""
     var pickingSource by remember(showSources) { mutableStateOf(false) }
     val state = rememberLazyListState()
+    var expandedFilters by rememberSaveable { mutableStateOf(true) }
+    val filterScope = rememberCoroutineScope()
+    val filterFocus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun showFilters(expanded: Boolean) {
+        filterFocus.clearFocus()
+        expandedFilters = expanded
+        if (expanded) filterScope.launch { state.scrollToItem(0) }
+    }
     var start by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
     var next by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
@@ -346,6 +354,9 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     },
                 )
             }
+            IconToggleButton(expandedFilters, { showFilters(it) }) {
+                Icon(Icons.Outlined.Tune, if (expandedFilters) "Hide filters" else "Show filters")
+            }
             if (store != null)
                 IconButton({ managing = true }) {
                     Icon(
@@ -458,7 +469,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     }
                 }
             item {
-                CatalogControls(
+                if (expandedFilters) CatalogControls(
                     lang,
                     { languages = true },
                     order,
@@ -475,7 +486,18 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     else selection?.afterToggle.orEmpty(),
                 )
                 val active = CatalogDefaults(order, small, images, indexed, fits)
-                if (active != CatalogDefaults() || defaults != CatalogDefaults()) {
+                if (!expandedFilters) {
+                    val summary = listOfNotNull(
+                        catalogLanguages[lang] ?: lang, order.label,
+                        "Under 1 GB".takeIf { small }, "With images".takeIf { images },
+                        "Fits storage".takeIf { fits }, "Full-text index".takeIf { indexed },
+                    ).joinToString(" · ")
+                    TextButton({ showFilters(true) }, Modifier.padding(horizontal = 12.dp)) {
+                        Text(summary, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                        Icon(Icons.Outlined.ExpandMore, null)
+                    }
+                }
+                if (expandedFilters && (active != CatalogDefaults() || defaults != CatalogDefaults())) {
                     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween) {
                         if (defaults != CatalogDefaults() && defaults != active)

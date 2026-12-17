@@ -7,6 +7,41 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.*
 
 class ExploreFilterTest {
+    @Test fun compactFiltersKeepRowsAlignedAndRevealResults() {
+        val platform = object : Platform by Desktop {
+            override val archives = MutableStateFlow(emptyList<Book>())
+            override val offlineCatalog: OfflineCatalog? = null
+            override val updates: UpdateChecks? = null
+            override fun read(key: String): String? = null
+            override suspend fun browseSnapshot(topic: String, language: String) = emptyList<Listing>()
+            override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) = Unit
+            override suspend fun catalog(query: String, language: String, start: Int) =
+                listOf(Listing("Ocean", "https://example.org/zim/wikipedia/ocean.zim", 120, ""))
+        }
+        val dispatcher = FrameDispatcher()
+        val scene = ImageComposeScene(width = 360, height = 800, density = Density(1f, 1.25f),
+            coroutineContext = dispatcher) { Folio(platform, initial = Destination(tab = 1)) }
+        try {
+            with(ReaderControls(scene, dispatcher::drain)) {
+                val before = await("1 edition loaded").boundsInRoot.top
+                fun button(label: String) = generateSequence(await(label)) { it.parent }
+                    .first { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) }.boundsInRoot
+                val space = button("Fits storage")
+                val index = button("Full-text index")
+                assertEquals(space.top, index.top)
+                assertEquals(space.bottom, index.bottom)
+                assertTrue(space.height >= 48f)
+                click("Hide filters")
+                await("English · Relevance")
+                val after = await("1 edition loaded").boundsInRoot.top
+                assertTrue(before - after >= 100f, "Summary moved from $before to $after")
+                click("Show filters")
+                click("Under 1 GB")
+                await("1 of 1 editions match")
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun categoryPickerCombinesWithMediaAndSearchWithoutRefetching() {
         val requests = mutableListOf<String>()
         val platform = object : Platform by Desktop {
@@ -65,6 +100,11 @@ class ExploreFilterTest {
                 await("Show 2")
                 click("With images")
                 await("2 of 12 editions match")
+                await("Remove to show 4")
+                click("Hide filters")
+                await("English · Relevance · With images")
+                await("2 of 12 editions match")
+                click("Show filters")
                 await("Remove to show 4")
                 search("coast")
                 await("2 of 12 editions match")
