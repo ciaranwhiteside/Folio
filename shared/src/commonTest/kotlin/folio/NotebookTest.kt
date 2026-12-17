@@ -4,6 +4,24 @@ import kotlin.test.*
 
 class NotebookTest {
     @Test
+    fun referencesRespectFiltersAndKeepPrivateTextOut() {
+        val page = Page("private-id", "file:///secret", "東京\r\nAU  - injected", "unpublished")
+        val clips = listOf(
+            Clip(page, "Atlas\u2028ER  -", "private #sky"),
+            Clip(page.copy(title = "Skipped"), "Source", "#other"),
+            Clip(page.copy(title = "Moon"), "Field notes", "#sky", available = false),
+        )
+        val result = buildString {
+            clips.filter { it.matches("", "#sky") }.writeReferences(this)
+        }
+        assertEquals(
+            "TY  - CHAP\r\nTI  - 東京  AU  - injected\r\nT2  - Atlas ER  -\r\nER  -\r\n\r\n" +
+                "TY  - CHAP\r\nTI  - Moon\r\nT2  - Field notes\r\nER  -\r\n\r\n",
+            result,
+        )
+    }
+
+    @Test
     fun reconnectOnlyUnambiguousUnoccupiedPaths() {
         val uuid = "zim-" + "a".repeat(32)
         val page = Page(uuid, "A/sky", "Sky")

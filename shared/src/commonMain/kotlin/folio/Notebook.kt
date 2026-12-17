@@ -4,6 +4,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
@@ -130,29 +132,49 @@ internal fun Notebook(
     LaunchedEffect(selected) { if (selected != filter) choose(selected) }
     val search = remember(query) { NotebookQuery(query) }
     val rows = remember(entries, search, selected) { entries.filter { it.matches(search, selected) } }
-    val save = if (history) null else platform.rememberMarkdownSaver()
+    val save = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Markdown)
+    val references = if (history) null else platform.rememberNotebookSaver(NotebookFormat.References)
     var selection by remember { mutableStateOf<List<Clip>?>(null) }
     val snapshot = selection
     if (snapshot != null && save != null) {
+        var ris by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { selection = null },
-            title = { Text("Export to Markdown") },
+            title = { Text("Export " + clipCount(snapshot.size)) },
             text = {
                 val notes = snapshot.count { it.note.isNotBlank() }
                 val detail =
                     when (notes) {
                         0 -> ""
-                        1 -> " and 1 private note"
-                        else -> " and $notes private notes"
+                        1 -> " plus 1 private note"
+                        else -> " plus $notes private notes"
                     }
-                Text(
-                    "Save ${clipCount(snapshot.size)}$detail? The file includes page titles and collection names."
-                )
+                Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                    for (option in listOf(false, true)) {
+                        if (option && references == null) continue
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                .selectable(ris == option, role = Role.RadioButton) { ris = option },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(ris == option, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(if (option) "References (RIS)" else "Notebook (Markdown)")
+                        }
+                    }
+                    Text(
+                        if (ris) "Page and collection titles only. Private notes and tags stay in Folio. Check authors and dates before citing."
+                        else "Includes page titles and collection names$detail.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
             },
             confirmButton = {
                 TextButton({
                     selection = null
-                    save { out -> snapshot.writeMarkdown(out) }
+                    if (ris && references != null) references { out -> snapshot.writeReferences(out) }
+                    else save { out -> snapshot.writeMarkdown(out) }
                 }) {
                     Text("Choose file")
                 }
@@ -232,7 +254,7 @@ internal fun Notebook(
                         TextButton({ selection = rows }, Modifier.heightIn(min = 48.dp)) {
                             Icon(Icons.Outlined.FileDownload, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Export Markdown")
+                            Text("Export")
                         }
                     }
                 }

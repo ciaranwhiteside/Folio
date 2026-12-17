@@ -147,13 +147,13 @@ internal object Desktop : Platform {
     }
 
     @Composable
-    override fun rememberMarkdownSaver(): (MarkdownExport) -> Unit {
+    override fun rememberNotebookSaver(format: NotebookFormat): (NotebookWriter) -> Unit {
         val scope = rememberCoroutineScope()
         return { write ->
-            val dialog = FileDialog(null as java.awt.Frame?, "Save Markdown", FileDialog.SAVE)
+            val dialog = FileDialog(null as java.awt.Frame?, "Save ${format.label}", FileDialog.SAVE)
             val file =
                 try {
-                    dialog.file = "Folio-notebook.md"
+                    dialog.file = format.filename
                     dialog.isVisible = true
                     dialog.files.firstOrNull()
                 } finally {
@@ -168,11 +168,11 @@ internal object Desktop : Platform {
                                     java.nio.file.StandardOpenOption.CREATE_NEW,
                                 )
                                 .use { write(it) }
-                            "Markdown saved"
+                            "${format.label} saved"
                         } catch (_: java.nio.file.FileAlreadyExistsException) {
                             "Choose a new filename to keep the existing file."
                         } catch (_: Exception) {
-                            "Could not save Markdown. Check available space and try again."
+                            "Could not save ${format.label}. Check available space and try again."
                         }
                 }
         }

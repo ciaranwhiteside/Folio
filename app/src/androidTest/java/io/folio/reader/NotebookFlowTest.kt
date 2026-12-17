@@ -96,11 +96,18 @@ class NotebookFlowTest {
         get(By.desc("Back")).click()
         get(By.text("Saved")).click()
         get(By.text("#sky")).click()
-        get(By.text("Export Markdown")).click()
+        get(By.text("Export")).click()
         get(By.textContains("1 private note"))
-        get(By.text("Cancel")).click()
+        get(By.text("References (RIS)")).click()
+        get(By.textContains("Private notes and tags stay in Folio"))
+        if (InstrumentationRegistry.getArguments().getString("saveReferences") == "true") {
+            get(By.text("Choose file")).click()
+            get(By.clazz("android.widget.EditText").textContains("Folio-references"))
+            get(By.text(java.util.regex.Pattern.compile("(?i)save"))).click()
+            get(By.text("RIS saved"))
+        } else get(By.text("Cancel")).click()
         if (InstrumentationRegistry.getArguments().getString("saveMarkdown") == "true") {
-            get(By.text("Export Markdown")).click()
+            get(By.text("Export")).click()
             get(By.text("Choose file")).click()
             // Wait for DocumentsUI so a slow transition cannot edit Folio's search field.
             get(By.clazz("android.widget.EditText").textContains("Folio-notebook"))

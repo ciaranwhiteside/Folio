@@ -31,3 +31,20 @@ internal fun List<Clip>.writeMarkdown(out: Appendable) =
         }
         Unit
     }
+
+// Keep each value on one line so a publisher cannot inject additional RIS fields.
+private fun Appendable.risField(tag: String, value: String) {
+    append(tag).append("  - ")
+    for (ch in value)
+        append(if (ch.isISOControl() || ch == '\u2028' || ch == '\u2029') ' ' else ch)
+    append("\r\n")
+}
+
+internal fun List<Clip>.writeReferences(out: Appendable) {
+    for (clip in this) {
+        out.risField("TY", "CHAP")
+        out.risField("TI", clip.page.title.ifBlank { "Untitled" })
+        if (clip.source.isNotBlank()) out.risField("T2", clip.source)
+        out.append("ER  -\r\n\r\n")
+    }
+}

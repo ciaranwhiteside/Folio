@@ -102,7 +102,12 @@ interface UpdateChecks {
     fun cancel()
 }
 
-typealias MarkdownExport = (Appendable) -> Unit
+enum class NotebookFormat(val label: String, val filename: String, val mime: String) {
+    Markdown("Markdown", "Folio-notebook.md", "text/markdown"),
+    References("RIS", "Folio-references.ris", "application/x-research-info-systems"),
+}
+
+typealias NotebookWriter = (Appendable) -> Unit
 
 interface OfflineCatalog {
     suspend fun readCatalog(): CatalogCopy?
@@ -118,7 +123,7 @@ interface Platform {
     val offlineCatalog: OfflineCatalog?
         get() = null
 
-    @Composable fun rememberMarkdownSaver(): ((MarkdownExport) -> Unit)? = null
+    @Composable fun rememberNotebookSaver(format: NotebookFormat): ((NotebookWriter) -> Unit)? = null
 
     val updates: UpdateChecks?
         get() = null
