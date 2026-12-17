@@ -175,7 +175,16 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val browse = text.isBlank()
     val term = if (browse && !offline) topic.term else text.trim()
     val showSources = !offline && (!browse || topic.term.isEmpty())
-    var onlineSource by rememberSaveable(browse, lang, offline, topicIndex) { mutableStateOf("") }
+    // The initial Wikipedia shelf is a suggestion. Only an explicit pick scopes a search.
+    var onlineSource by rememberSaveable { mutableStateOf("") }
+    fun chooseTopic(index: Int) {
+        topicIndex = index
+        onlineSource = topics[index].term
+    }
+    fun chooseSource(key: String) {
+        onlineSource = key
+        if (key != topic.term) topicIndex = topics.indexOfFirst { it.term.isEmpty() }
+    }
     val scopeSource = if (showSources) onlineSource else ""
     var pickingSource by remember(showSources) { mutableStateOf(false) }
     val state = rememberLazyListState()
@@ -319,7 +328,11 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     text,
                     { if (local) localText = it else onlineText = it },
                     Modifier.weight(1f),
-                    hint = if (offline) "Search offline catalog" else "Search Kiwix catalog",
+                    hint = when {
+                        offline -> "Search offline catalog"
+                        onlineSource.isNotEmpty() -> "Search ${sourceName(onlineSource)}"
+                        else -> "Search Kiwix catalog"
+                    },
                 )
             }
             if (store != null)
@@ -341,12 +354,12 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     Text(sourceName(scopeSource))
                     Icon(Icons.Outlined.ArrowDropDown, null)
                 }
-                if (scopeSource.isNotEmpty()) IconButton({ onlineSource = "" }) {
+                if (scopeSource.isNotEmpty()) IconButton({ chooseSource("") }) {
                     Icon(Icons.Outlined.Close, "Clear source")
                 }
             }
             if (pickingSource) SourceDialog(books, "", scopeSource, true,
-                { pickingSource = false }, { onlineSource = it })
+                { pickingSource = false }, { chooseSource(it) })
         }
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 30.dp)) {
             if (browse && !offline)
@@ -367,7 +380,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                             }
                         }
                         val roomy = density.fontScale <= 1.05f && constraints.maxWidth >= required
-                        if (!roomy) CompactTopics(topicIndex) { topicIndex = it }
+                        if (!roomy) CompactTopics(topicIndex) { chooseTopic(it) }
                         else
                             Row(
                                 Modifier.fillMaxWidth()
@@ -381,7 +394,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                     Column(
                                         Modifier.widthIn(min = tileSize)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .selectable(chosen, role = Role.Tab) { topicIndex = i },
+                                            .selectable(chosen, role = Role.Tab) { chooseTopic(i) },
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
                                         Box(
@@ -510,7 +523,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     selection?.count ?: -1,
                     filters.active || updatesOnly || scopeSource.isNotEmpty(),
                 ) {
-                    onlineSource = ""
+                    if (scopeSource.isNotEmpty()) chooseSource("")
                     updatesOnly = false
                     small = false
                     images = false
@@ -601,7 +614,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                 }
                             }
                             if (source.isNotEmpty() || scopeSource.isNotEmpty())
-                                TextButton({ category = ""; onlineSource = "" }) { Text("Search all sources") }
+                                TextButton({ if (offline) category = "" else chooseSource("") }) { Text("Search all sources") }
                             if (lang.isNotEmpty())
                                 TextButton({ languages = true }) { Text("Change language") }
                         }

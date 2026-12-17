@@ -19,7 +19,11 @@ class ExploreFilterTest {
             override suspend fun catalog(query: String, language: String, start: Int): List<Listing> {
                 requests.add(query)
                 return List(12) { i ->
-                    val source = if (i % 3 == 0) "wikivoyage" else "ted"
+                    val source = when {
+                        i % 3 == 0 -> "wikivoyage"
+                        query == "repair" -> "ifixit"
+                        else -> "ted"
+                    }
                     Listing("Ocean $i", "https://example.org/zim/$source/$i.zim", 120, "", pictures = i % 2 == 0)
                 }
             }
@@ -38,6 +42,15 @@ class ExploreFilterTest {
                     androidx.compose.ui.text.AnnotatedString("iFixit")))
                 click("Repair guides")
                 await("12 editions loaded")
+                fun search(value: String) = assertTrue(
+                    await("input").config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
+                        androidx.compose.ui.text.AnnotatedString(value)))
+                search("repair")
+                await("8 of 12 editions match")
+                await("iFixit")
+                search("")
+                await("12 editions loaded")
+                await("Search iFixit")
                 click("Browse topics")
                 click("All categories")
                 await("12 editions loaded")
@@ -46,6 +59,9 @@ class ExploreFilterTest {
                 await("4 of 12 editions match")
                 click("With images")
                 await("2 of 12 editions match")
+                search("coast")
+                await("2 of 12 editions match")
+                await("Wikivoyage")
                 click("Clear source")
                 await("6 of 12 editions match")
                 assertTrue(await("input").config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
@@ -56,9 +72,35 @@ class ExploreFilterTest {
                 await("4 of 12 editions match")
                 click("Clear filters")
                 await("12 editions loaded")
-                assertEquals(listOf("wikipedia", "ifixit", "", "Ocean"), requests)
+                assertEquals(listOf("wikipedia", "ifixit", "repair", "ifixit", "", "coast", "Ocean"), requests)
             }
         } finally { scene.close() }
+    }
+
+    @Test fun realCatalogFindsBooksAcrossBothGutenbergDirectories() {
+        val folder = java.io.File("../build/catalog-replay20")
+        org.junit.Assume.assumeTrue(folder.resolve("0.xml").isFile)
+        val items = folder.listFiles()!!.filter { it.extension == "xml" }.flatMap { file ->
+            file.inputStream().use { parseCatalog(it) }
+        }.distinctBy { it.url }
+        val english = items.filter { item -> item.language.split(',').any { it.trim() == "eng" } }
+        val books = english.filter { it.url.substringAfterLast('/').startsWith("gutenberg_") }
+        assertTrue(books.any { "/zim/books/" in it.url })
+        assertTrue(books.any { "/zim/gutenberg/" in it.url })
+        withOfflineCatalog(CatalogCopy(items, "Replay")) {
+            await("${english.size} editions loaded")
+            click("All sources")
+            await("Browse by source")
+            val field = generateSequence(await("Find a source")) { it.parent }
+                .first { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) }
+            assertTrue(field.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
+                androidx.compose.ui.text.AnnotatedString("ebooks")))
+            click("Project Gutenberg")
+            await("${books.size} editions loaded")
+            click("Project Gutenberg")
+            click("Clear source")
+            await("${english.size} editions loaded")
+        }
     }
 
     @Test fun offlineSourcePickerAppliesAndClears() {
@@ -66,6 +108,27 @@ class ExploreFilterTest {
             val source = if (i % 3 == 0) "ted" else "devdocs"
             Listing("Book $i", "https://example.org/zim/$source/book$i.zim", 120, "", language = "eng")
         }, "Today")
+        withOfflineCatalog(saved) {
+            await("6000 editions loaded")
+            click("All sources")
+            await("2000")
+            click("TED")
+            await("2000 editions loaded")
+            click("TED")
+            await("Browse by source")
+            val field = generateSequence(await("Find a source")) { it.parent }
+                .first { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) }
+            assertTrue(field.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
+                androidx.compose.ui.text.AnnotatedString("Dev Docs")))
+            click("DevDocs")
+            await("4000 editions loaded")
+            click("DevDocs")
+            click("All sources")
+            await("6000 editions loaded")
+        }
+    }
+
+    private fun withOfflineCatalog(saved: CatalogCopy, test: ReaderControls.() -> Unit) {
         val platform = object : Platform by Desktop {
             override val archives = MutableStateFlow(emptyList<Book>())
             override val updates: UpdateChecks? = null
@@ -83,24 +146,7 @@ class ExploreFilterTest {
             Folio(platform, initial = Destination(tab = 1))
         }
         try {
-            with(ReaderControls(scene, dispatcher::drain)) {
-                await("6000 editions loaded")
-                click("All sources")
-                await("2000")
-                click("TED")
-                await("2000 editions loaded")
-                click("TED")
-                val sourceInput = await("Find a source")
-                val field = generateSequence(sourceInput) { it.parent }
-                    .first { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) }
-                val setText = field.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!
-                assertTrue(setText(androidx.compose.ui.text.AnnotatedString("Dev Docs")))
-                click("DevDocs")
-                await("4000 editions loaded")
-                click("DevDocs")
-                click("All sources")
-                await("6000 editions loaded")
-            }
+            ReaderControls(scene, dispatcher::drain).test()
         } finally { scene.close() }
     }
 
