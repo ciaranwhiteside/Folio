@@ -1,5 +1,6 @@
 package folio
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.*
@@ -20,7 +21,9 @@ enum class Paper(val label: String, val bg: String, val ink: String, val night: 
     Auto("Auto", "#fbf8ef", "#102e29", false),
     Day("Day", "#ffffff", "#172723", false),
     Warm("Sepia", "#f6e7ca", "#402f20", false),
-    Night("Night", "#081412", "#e4eee5", true);
+    Night("Night", "#081412", "#e4eee5", true),
+    Mist("Mist", "#e3eee9", "#16362f", false),
+    Dusk("Dusk", "#202337", "#f4e8da", true);
 
     fun resolve(dark: Boolean) = if (this == Auto && dark) Night else this
 
@@ -83,6 +86,7 @@ private fun Options(title: String, choices: List<String>, selected: Int, change:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReadingSheet(
+    platform: Platform,
     nav: Navigation,
     design: ReadingDesign,
     dark: Boolean,
@@ -104,6 +108,10 @@ internal fun ReadingSheet(
         catch (_: Exception) { "" }
     }
     val paper = draft.paper.resolve(dark)
+    val previewBg by animateColorAsState(paper.background)
+    val previewFg by animateColorAsState(paper.text)
+    var favourite by remember { mutableStateOf(ReaderStyle.read(platform.read("reader-favourite"))) }
+    val current = ReaderStyle(draft, classic, size)
     val c = MaterialTheme.colorScheme
     ModalBottomSheet(
         onDismissRequest = close,
@@ -115,8 +123,8 @@ internal fun ReadingSheet(
             val pin = maxHeight >= 620.dp && LocalDensity.current.fontScale <= 1.4f
             val preview: @Composable () -> Unit = {
                 Surface(
-                    color = paper.background,
-                    contentColor = paper.text,
+                    color = previewBg,
+                    contentColor = previewFg,
                     shape = RoundedCornerShape(20.dp),
                     border = BorderStroke(1.dp, c.outlineVariant),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -155,7 +163,38 @@ internal fun ReadingSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (!pin) preview()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(nav("Quick styles"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        TextButton({
+                            favourite = current
+                            platform.write("reader-favourite", current.encode())
+                        }, enabled = favourite != current) {
+                            Text(if (favourite == current) "Style saved" else if (favourite == null) "Save my style" else "Update my style")
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val styles = listOfNotNull(favourite?.let { "My style" to it }) + readerStyles
+                        styles.forEach { (label, style) ->
+                            val chosen = current == style && (label == "My style" || favourite != current)
+                            val swatch = style.design.paper.resolve(dark)
+                            val shape = RoundedCornerShape(18.dp)
+                            Column(Modifier.width(132.dp).clip(shape).background(swatch.background)
+                                .border(if (chosen) 3.dp else 1.dp, if (chosen) c.primary else c.outlineVariant, shape)
+                                .selectable(chosen, role = Role.RadioButton) {
+                                    encoded = style.design.encode()
+                                    classic = style.serif
+                                    size = style.size
+                                }.padding(14.dp)) {
+                                Text(nav(label), color = swatch.text, fontFamily = if (style.serif) FontFamily.Serif else LocalInterface.current,
+                                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${style.size}% · ${swatch.label}", color = swatch.text,
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
                     tools()
+                    Text("Paper", style = MaterialTheme.typography.titleMedium)
                     FlowRow(
                         Modifier.fillMaxWidth().selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -235,29 +274,7 @@ internal fun ReadingSheet(
                     Options("Margins", listOf("Narrow", "Standard", "Wide"), draft.margin) {
                         encoded = draft.copy(margin = it).encode()
                     }
-                    HorizontalDivider()
-                    Text(nav("Quick styles"), style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        @Composable
-                        fun style(label: String, book: Boolean, zoom: Int, spacing: Int, margin: Int) {
-                            val selected = classic == book && size == zoom &&
-                                draft.spacing == spacing && draft.margin == margin
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    classic = book
-                                    size = zoom
-                                    encoded = draft.copy(spacing = spacing, margin = margin).encode()
-                                },
-                                label = { Text(nav(label)) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                shape = CircleShape,
-                            )
-                        }
-                        style("Book", true, 110, 1, 1)
-                        style("Compact", false, 100, 0, 0)
-                        style("Large print", false, 130, 2, 0)
-                    }
+
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 8.dp),

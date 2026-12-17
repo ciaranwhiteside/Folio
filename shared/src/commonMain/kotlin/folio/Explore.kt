@@ -151,14 +151,15 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val text = if (offline) localText else onlineText
     var topicIndex by rememberSaveable { mutableIntStateOf(0) }
     val topic = topics[topicIndex]
-    var order by rememberSaveable { mutableStateOf(CatalogOrder.Relevant) }
+    var defaults by remember { mutableStateOf(CatalogDefaults.read(platform.read("explore-defaults"))) }
+    var order by rememberSaveable { mutableStateOf(defaults.order) }
 
     var lang by rememberSaveable { mutableStateOf(platform.read("catalog-language") ?: "eng") }
     var languages by remember { mutableStateOf(false) }
-    var small by rememberSaveable { mutableStateOf(false) }
-    var images by rememberSaveable { mutableStateOf(false) }
-    var indexed by rememberSaveable { mutableStateOf(false) }
-    var fits by rememberSaveable { mutableStateOf(false) }
+    var small by rememberSaveable { mutableStateOf(defaults.small) }
+    var images by rememberSaveable { mutableStateOf(defaults.images) }
+    var indexed by rememberSaveable { mutableStateOf(defaults.indexed) }
+    var fits by rememberSaveable { mutableStateOf(defaults.fits) }
     val budget = if (fits) platform.transfers?.let { rememberDownloadSpace(it) } else null
     val checkingSpace = fits && budget == null && platform.transfers != null
     val filters = EditionFilters(small, images, indexed, if (fits) budget?.available ?: 0L else null,
@@ -412,6 +413,34 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     fits,
                     { fits = it },
                 )
+                val active = CatalogDefaults(order, small, images, indexed, fits)
+                if (active != CatalogDefaults() || defaults != CatalogDefaults()) {
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        if (defaults != CatalogDefaults() && defaults != active)
+                            TextButton({
+                                order = defaults.order
+                                small = defaults.small
+                                images = defaults.images
+                                indexed = defaults.indexed
+                                fits = defaults.fits
+                            }) { Text("Use my filters") }
+                        val saved = active == defaults
+                        TextButton({
+                            defaults = if (saved) CatalogDefaults() else active
+                            platform.write("explore-defaults", defaults.encode())
+                        }) {
+                            Icon(if (saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                                null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(when {
+                                saved || active == CatalogDefaults() -> "Forget defaults"
+                                defaults == CatalogDefaults() -> "Set as default"
+                                else -> "Update defaults"
+                            })
+                        }
+                    }
+                }
                 if (fits) Text(
                     when {
                         checkingSpace -> "Checking storage…"

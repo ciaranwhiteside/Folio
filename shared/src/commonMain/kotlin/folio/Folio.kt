@@ -1314,6 +1314,7 @@ fun Folio(
         if (about) Notices(notices) { about = false }
         if (settings && !about && page != null)
             ReadingSheet(
+                platform,
                 nav,
                 design,
                 dark,
@@ -2272,7 +2273,31 @@ private fun Results(
                     )
                 }
         }
+        val shortcuts = remember(result.matchesByBook, books, loading, scoped, browse, query) {
+            if (loading || browse || scoped != null || query.isBlank() || result.matchesByBook.size < 2) emptyList()
+            else topSources(books, result.matchesByBook)
+        }
         LazyColumn(state = scroll) {
+            if (shortcuts.size > 1) item(key = "matching-sources") {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    shortcuts.forEach { (book, count) ->
+                        Surface(onClick = {
+                            focusManager.clearFocus()
+                            choose(book.id)
+                            scope.launch { scroll.scrollToItem(0) }
+                        }, shape = RoundedCornerShape(16.dp), color = colors.primary.copy(alpha = .08f)) {
+                            Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(book.title, Modifier.widthIn(max = 160.dp), maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                                Spacer(Modifier.width(10.dp))
+                                Text("$count", color = colors.primary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
             if (linkedCount > 0 && !browse && query.isNotBlank())
                 item(key = "linked-documents") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
