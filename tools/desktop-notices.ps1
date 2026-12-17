@@ -4,6 +4,7 @@ param(
     [switch]$Verify
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/embedded-notices.ps1"
 $root = Split-Path $PSScriptRoot -Parent
 $bundle = if ($IsMacOS) { 'Folio.app' } else { 'Folio' }
 if (!$Image) { $Image = "$root/desktop/build/compose/binaries/main/app/$bundle" }
@@ -99,7 +100,7 @@ $inventory = @(foreach ($jar in Get-ChildItem -LiteralPath "$imageRoot/$jars" -F
     try {
         $n = 0
         foreach ($entry in $zip.Entries) {
-            if ($entry.Name -notmatch '^(?:(LICENSE|NOTICE|COPYING|COPYRIGHT|AUTHORS|THIRD[-_]?PARTY(?:NOTICES)?)(\.(txt|md|LGPLv2\.1|zentus))?|.+\.LICENSE)$') { continue }
+            if ($entry.Name -notmatch $noticePattern) { continue }
             if ($entry.Length -gt 2000000) { throw "Oversize notice in $($jar.Name)" }
             $n++
             # Never use an archive-controlled path as an output filename.

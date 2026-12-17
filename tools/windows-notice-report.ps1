@@ -4,6 +4,7 @@ param(
     [string]$Report = "$PSScriptRoot/../build/windows-notice-review.csv"
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/embedded-notices.ps1"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $packageHash = (Get-FileHash -LiteralPath $Package).Hash
 if ((Get-Content -LiteralPath "$Package.sha256" -Raw).Trim() -ne "$packageHash  $(Split-Path $Package -Leaf)") {
@@ -50,6 +51,9 @@ try {
     }
     $texts = @{}
     foreach ($notice in $notices) {
+        if ($notice.Component -cne 'Folio' -and $notice.Component -cnotin $components.Component) {
+            throw "Unknown notice component $($notice.Component)"
+        }
         Confirm-PackagedFile "Folio/Notices/$($notice.File)" $notice.SHA256
         if ($notice.Component -eq 'Folio') {
             $local = Join-Path "$PSScriptRoot/../app/src/main/assets/notices" $notice.File
@@ -66,6 +70,7 @@ try {
         Confirm-PackagedFile "Folio/app/$jar" $component.SHA256
         $embedded = @($notices | Where-Object Component -eq $jar)
         if ($embedded.Count -ne [int]$component.EmbeddedNotices) { throw "Notice count mismatch for $jar" }
+        Confirm-JarNotices $entries["Folio/app/$jar"] $embedded
         $metadata = $component.LicenseMetadata
         $text = ''
         $status = 'Review external declaration'
