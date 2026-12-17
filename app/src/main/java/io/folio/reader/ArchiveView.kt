@@ -4,6 +4,9 @@ import android.net.Uri
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -301,6 +304,7 @@ internal fun ArchiveView(
     var reflow by remember { mutableStateOf<Float?>(null) }
     var find by remember(page, initialFind) { mutableStateOf(initialFind.isNotBlank()) }
     var term by remember(page, initialFind) { mutableStateOf(initialFind) }
+    var trail by remember(positionKey) { mutableStateOf(floatArrayOf()) }
     key(dark, retry, section, design, textScale, serif) {
         val redirecting = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
         var web by remember { mutableStateOf<ArticleWebView?>(null) }
@@ -315,6 +319,18 @@ internal fun ArchiveView(
         var preview by remember { mutableStateOf<Page?>(null) }
         var progress by remember { mutableFloatStateOf(0f) }
         var loaded by remember { mutableStateOf(false) }
+        fun depart(target: Float? = null) {
+            val view = web ?: return
+            if (loaded && !view.released) trail = trail.withDeparture(view.scrollY, view.range, target)
+        }
+        fun returnTo(index: Int) {
+            val view = web ?: return
+            if (index !in trail.indices || view.range <= 0 || view.released) return
+            val destination = trail[index]
+            trail = trail.copyOf(index)
+            view.scrollTo(0, destination.readingOffset(view.range))
+            jump = false
+        }
         var passages by remember { mutableStateOf(false) }
         var toc by remember { mutableStateOf(false) }
         var matches by remember { mutableStateOf("") }
@@ -404,6 +420,12 @@ internal fun ArchiveView(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 factory = { context ->
                     ArticleWebView(context).apply {
+                        // Chrome 69 on Android 8 can leave opaque black tiles after fragment
+                        // navigation. Keep current providers on the accelerated path.
+                        if (android.os.Build.VERSION.SDK_INT in 26..27 &&
+                            WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.') == "69") {
+                            setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+                        }
                         setBackgroundColor(design.paper.resolve(dark).bg.toColorInt())
                         settings.apply {
                             allowFileAccess = false
@@ -502,8 +524,10 @@ internal fun ArchiveView(
                                         message("External links are disabled in offline reading")
                                         return true
                                     }
-                                    if (uri.entryPath() == path && uri.fragment != null)
+                                    if (uri.entryPath() == path && uri.fragment != null) {
+                                        if (request.isForMainFrame && request.hasGesture()) depart()
                                         return false
+                                    }
                                     val target = uri.entryPath()
                                     if (
                                         !target.startsWith(".folio/") &&
@@ -688,17 +712,23 @@ internal fun ArchiveView(
                 },
             )
             if (loaded && !folio.LocalReadingFocus.current) folio.ReadingProgress { progress }
-            if (!find && !folio.LocalReadingFocus.current)
+            if (!find && !folio.LocalReadingFocus.current) BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
+                    if (trail.isNotEmpty()) {
+                        IconButton({ returnTo(trail.lastIndex) }, enabled = loaded) {
+                            Icon(Icons.AutoMirrored.Outlined.Undo, "Return to previous position",
+                                Modifier.semantics { stateDescription = "${(trail.lastOrNull() ?: 0f).readingOffset(100)}%" })
+                        }
+                    }
                     if (archive !is EpubSource)
                         IconButton({ directory = "browse" }) {
                             Icon(Icons.Outlined.LibraryBooks, "Browse collection")
                         }
-                    if (compactBar)
+                    if (compactBar || trail.isNotEmpty())
                         IconButton({ toc = true }) {
                             Icon(Icons.AutoMirrored.Outlined.List, "Contents")
                         }
@@ -722,7 +752,7 @@ internal fun ArchiveView(
                         IconButton({ photo = 0 }) {
                             Icon(Icons.Outlined.PhotoLibrary, "View ${photos.size} images")
                         }
-                    if (compactBar || photos.isNotEmpty())
+                    if (compactBar || photos.isNotEmpty() || trail.isNotEmpty())
                         IconButton({ find = true }) { Icon(Icons.Outlined.Search, "Find") }
                     else
                         TextButton({ find = true }) {
@@ -731,6 +761,7 @@ internal fun ArchiveView(
                             Text("Find")
                         }
                 }
+            }
             if (jump) {
                 var fraction by remember { mutableFloatStateOf(progress) }
                 AlertDialog(
@@ -751,11 +782,23 @@ internal fun ArchiveView(
                                 TextButton({ fraction = 0f }) { Text("Start") }
                                 TextButton({ fraction = 1f }) { Text("End") }
                             }
+                            if (trail.isNotEmpty()) {
+                                HorizontalDivider()
+                                Text("Previous positions", Modifier.padding(top = 12.dp),
+                                    style = MaterialTheme.typography.labelLarge)
+                                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                    trail.indices.reversed().forEach { index ->
+                                        val percent = trail[index].readingOffset(100)
+                                        TextButton({ returnTo(index) }) { Text("↶ $percent%") }
+                                    }
+                                }
+                            }
                         }
                     },
                     confirmButton = {
                         TextButton({
-                            web?.let { it.scrollTo(0, (it.range * fraction).toInt()) }
+                            depart(fraction)
+                            web?.let { it.scrollTo(0, fraction.readingOffset(it.range)) }
                             jump = false
                         }) {
                             Text("Jump")
@@ -821,6 +864,7 @@ internal fun ArchiveView(
                     close = { passages = false },
                 ) {
                     passages = false
+                    depart()
                     term = it.contextPhrase
                     fallback = it.match.takeIf { value -> value.isNotEmpty() && value != term }
                     find = true
@@ -884,6 +928,7 @@ internal fun ArchiveView(
                         LazyColumn(state = outlineState) {
                             if (filter.isBlank()) item {
                                 TextButton({
+                                    depart(0f)
                                     web?.scrollTo(0, 0)
                                     toc = false
                                 }) {
@@ -916,6 +961,7 @@ internal fun ArchiveView(
                                 Column(
                                     Modifier.fillMaxWidth()
                                         .clickable {
+                                            depart()
                                             if (anchor.isBlank()) {
                                                 term = title
                                                 find = true

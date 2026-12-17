@@ -1,5 +1,5 @@
 # Requires the indexed climate fixture imported via Copy into Folio.
-param([Parameter(Mandatory)][ValidatePattern('^emulator-\d+$')][string]$Serial)
+param([Parameter(Mandatory)][ValidatePattern('^emulator-\d+$')][string]$Serial, [switch]$Trail)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/preview-controls.ps1"
 if ((adb -s $Serial emu avd name | Select-Object -First 1) -notmatch '^FolioQA\d+$') {
@@ -28,6 +28,26 @@ function Get-ReaderPercent {
     [int]$percent[0].TrimEnd('%')
 }
 Open-ClimateArticle
+if ($Trail) {
+    Find-FolioControl 'Jump to position' -Tap
+    Find-FolioControl 'Start' -Tap
+    Find-FolioControl 'Jump' -Tap
+    Find-FolioControl 'Jump to position' -Tap
+    Find-FolioControl 'Reading position' -Tap
+    Find-FolioControl 'Jump' -Tap
+    $middle = Get-ReaderPercent
+    if ($middle -lt 45 -or $middle -gt 55) { throw "Expected midpoint, saw $middle%" }
+    Find-FolioControl 'Jump to position' -Tap
+    Find-FolioControl 'End' -Tap
+    Find-FolioControl 'Jump' -Tap
+    if ((Get-ReaderPercent) -lt 98) { throw 'Jump to end failed' }
+    Find-FolioControl 'Return to previous position' -Tap
+    if ([Math]::Abs((Get-ReaderPercent) - $middle) -gt 1) { throw 'Lost midpoint' }
+    Find-FolioControl 'Return to previous position' -Tap
+    if ((Get-ReaderPercent) -gt 1) { throw 'Lost start' }
+    "Offline reader returned from end to $middle% and start"
+    return
+}
 Find-FolioControl 'Jump to position' -Tap
 Find-FolioControl 'Start' -Tap
 Find-FolioControl 'Jump' -Tap
