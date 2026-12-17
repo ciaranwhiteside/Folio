@@ -35,6 +35,15 @@ function Find-FolioControl([string]$Label, [switch]$Tap) {
     }
     throw "Missing $Label"
 }
+function Enter-FolioText([string]$Value) {
+    # Wait for the IME and avoid dropping key events during Compose recomposition.
+    Start-Sleep -Milliseconds 800
+    foreach ($ch in $Value.ToCharArray()) {
+        $key = if ($ch -eq ' ') { '%s' } elseif ($ch -eq '#') { "'#'" } else { "$ch" }
+        adb -s $Serial shell input text $key
+        if ($LASTEXITCODE) { throw 'Text input failed' }
+    }
+}
 adb -s $Serial shell am start -S -W -n io.folio.reader/.MainActivity | Out-Null
 Find-FolioControl 'Search your library'
 if ($Phase -eq 'seed') {
@@ -47,7 +56,7 @@ if ($Phase -eq 'seed') {
     Find-FolioControl 'Meteor showers' -Tap
     Find-FolioControl 'Article note' -Tap
     Find-FolioControl 'Save note'
-    adb -s $Serial shell input text 'Perseids%sat%sdawn%s#upgrade'
+    Enter-FolioText 'Perseids at dawn #upgrade'
     Find-FolioControl 'Perseids at dawn #upgrade'
     Find-FolioControl 'Save note' -Tap
     Start-Sleep -Seconds 1
@@ -57,6 +66,17 @@ Find-FolioControl 'Saved' -Tap
 Find-FolioControl '#upgrade' -Tap
 Find-FolioControl 'Perseids at dawn #upgrade'
 if ($Phase -eq 'verify') {
+    if ($ToCode -ge 23) {
+        Find-FolioControl 'Search notes, titles or #tags' -Tap
+        Start-Sleep -Seconds 1
+        Enter-FolioText 'meteor night dawn #upgrad'
+        Find-FolioControl 'No matches with this filter.'
+        adb -s $Serial shell input text e
+        Find-FolioControl 'meteor night dawn #upgrade'
+        adb -s $Serial shell input keyevent KEYCODE_BACK
+        Find-FolioControl 'Meteor showers'
+        Find-FolioControl 'Perseids at dawn #upgrade'
+    }
     Find-FolioControl 'Export Markdown' -Tap
     Find-FolioControl 'Export to Markdown'
     Find-FolioControl 'Cancel' -Tap
