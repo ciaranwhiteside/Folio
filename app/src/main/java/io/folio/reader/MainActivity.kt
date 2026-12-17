@@ -101,6 +101,7 @@ class WorkspaceActivity : ComponentActivity() {
                     notices =
                         remember {
                             mapOf(
+                                    "Library versions" to "runtime",
                                     "Kiwix · GPL v3" to "GPL-3.0",
                                     "AndroidX & Kotlin · Apache 2.0" to "Apache-2.0",
                                     "jsoup · MIT" to "jsoup",

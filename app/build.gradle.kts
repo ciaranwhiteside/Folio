@@ -66,6 +66,38 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("org.kiwix:libkiwix:2.7.0")
 }
+abstract class RuntimeVersions : DefaultTask() {
+    @get:Input abstract val modules: ListProperty<String>
+    @get:OutputDirectory abstract val destination: DirectoryProperty
+
+    @TaskAction fun writeList() {
+        val coordinates = modules.get()
+        check(coordinates.isNotEmpty())
+        val file = destination.file("notices/runtime.txt").get().asFile
+        file.parentFile.mkdirs()
+        file.writeText(buildString {
+            appendLine("External Android dependencies before code shrinking. Each group lists the module and version.")
+            for ((group, entries) in coordinates.groupBy { it.substringBefore(':') }) {
+                appendLine()
+                appendLine(group)
+                for (entry in entries) appendLine("  " + entry.substringAfter(':').replace(':', ' '))
+            }
+        })
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val dependencies = variant.runtimeConfiguration.incoming.artifactView {
+        componentFilter { it is ModuleComponentIdentifier }
+    }.artifacts.resolvedArtifacts
+    val versions = tasks.register<RuntimeVersions>("${variant.name}RuntimeVersions") {
+        modules.set(dependencies.map { artifacts ->
+            artifacts.map { it.id.componentIdentifier.displayName }.distinct().sorted()
+        })
+    }
+    variant.sources.assets!!.addGeneratedSourceDirectory(versions, RuntimeVersions::destination)
+}
+
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
 val runtime = variant.runtimeConfiguration
 val external = runtime.incoming.artifactView {

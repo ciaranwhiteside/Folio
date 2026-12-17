@@ -12,6 +12,7 @@ if ($changes) {
     $changes | Format-Table -AutoSize | Out-String | Write-Warning
     throw 'Android runtime dependencies changed. Review release-inventory.tsv against gradle/android-runtime.tsv before packaging.'
 }
+& "$PSScriptRoot/verify-android-notices.ps1" -Package $Package
 $merged = "$build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib"
 $stripped = "$build/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib"
 $expected = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)

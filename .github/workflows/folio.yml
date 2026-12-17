@@ -90,7 +90,7 @@ jobs:
         with:
           name: Folio-android-ui
           path: build/android-ui/
-      - name: Verify APK and bundle native libraries
+      - name: Verify APK and bundle native libraries, versions and notices
         shell: pwsh
         run: |
           ./tools/check-native.ps1 -Package app/build/outputs/apk/preview/app-preview.apk
@@ -98,6 +98,7 @@ jobs:
           ./tools/verify-inventory.ps1
           ./tools/verify-inventory.ps1 -Package app/build/outputs/apk/preview/app-preview.apk
           ./tools/test-native-check.ps1 -Package app/build/outputs/apk/preview/app-preview.apk
+          ./tools/test-android-notices.ps1 -Package app/build/outputs/apk/preview/app-preview.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Folio-android-inventory
