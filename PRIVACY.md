@@ -1,6 +1,6 @@
 # Folio for Android · privacy draft
 
-This draft covers version 0.21. The publisher must supply a public contact, effective date and hosting location before release.
+This draft covers version 0.21 and the upcoming offline catalog. The publisher must supply a public contact, effective date and hosting location before release.
 
 ## Removing a collection
 
@@ -11,6 +11,10 @@ By default Folio keeps saved page titles, collection names, page identifiers and
 Folio JSON backups include saved page titles, archive identifiers, article paths, notes and available collection names. The backup is unencrypted. Imported bookmarks can remain on this device even without their source collections.
 
 When you select Export Markdown in Saved, the file contains the matching page titles, collection names and notes, including tags. The file is unencrypted. The destination you choose may sync it to a cloud provider. Deleting notes in Folio leaves exported copies intact.
+
+## Offline catalog
+
+Choosing Save catalog or Refresh catalog downloads public listings from Kiwix without sending your search terms. In offline catalog mode Explore searches this local copy and keeps the query separate from online search. Remove saved catalog deletes the full local listing file and returns Explore to online search. The smaller topic previews remain separate. Saving a catalog does not change the schedule for optional edition checks.
 
 ## Edition checks
 

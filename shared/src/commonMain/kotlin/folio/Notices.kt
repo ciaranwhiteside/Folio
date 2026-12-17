@@ -33,7 +33,7 @@ internal fun Notices(documents: Map<String, suspend () -> String>, close: () -> 
                         )
                         Text("When you go online", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Explore sends catalog searches and language filters to Kiwix. Folio keeps the first page of each browsed topic on this device for offline viewing. Download servers see your IP address and requested files. A cloud file provider may use the network when you open a file. Folio includes no advertising or analytics SDK."
+                            "Online Explore searches send terms and language filters to Kiwix. Folio caches topic previews. You can save all listings and search them locally in offline catalog mode. Download servers see your IP address and requested files. A cloud file provider may use the network when you open a file. Folio includes no advertising or analytics SDK."
                         )
                         Text("Your files", style = MaterialTheme.typography.titleMedium)
                         Text(

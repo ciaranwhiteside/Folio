@@ -213,6 +213,10 @@ internal object Desktop : Platform {
                 .getOrNull()
         }
 
+    override val offlineCatalog: OfflineCatalog by lazy {
+        CatalogFile(File(state, "catalog-v1.json"))
+    }
+
     private fun snapshotKey(topic: String, language: String) =
         "browse-" + java.util.UUID.nameUUIDFromBytes("$topic:$language".encodeToByteArray())
 

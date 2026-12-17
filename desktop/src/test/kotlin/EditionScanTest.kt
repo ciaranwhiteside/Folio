@@ -4,6 +4,40 @@ import kotlinx.coroutines.*
 
 class EditionScanTest {
     @Test
+    fun offlineCatalogSurvivesInterruptedRefresh() =
+        runBlocking<Unit> {
+            val folder = java.io.File("../build/catalog-replay20")
+            org.junit.Assume.assumeTrue(folder.resolve("0.xml").exists())
+            val root = java.nio.file.Files.createTempDirectory("catalog-test").toFile()
+            val file = root.resolve("saved.json")
+            try {
+                val progress = mutableListOf<Float>()
+                val initial = CatalogFile(file) { folder.resolve("$it.xml").readText() }
+                assertNull(initial.readCatalog())
+                val saved = initial.refreshCatalog { progress.add(it) }
+                assertEquals(1f, progress.last())
+                assertTrue(saved.items.size > 3000)
+                assertTrue(saved.items.any { it.url.contains("maps_en_bhutan") })
+                val disconnected =
+                    CatalogFile(file) {
+                        if (it == 0) folder.resolve("0.xml").readText() else error("offline")
+                    }
+                assertFails { disconnected.refreshCatalog {} }
+                assertEquals(saved, disconnected.readCatalog())
+                val job = launch { initial.refreshCatalog { cancel() } }
+                job.join()
+                assertTrue(job.isCancelled)
+                assertEquals(saved, disconnected.readCatalog())
+                assertEquals(saved.items, initial.refreshCatalog {}.items)
+                disconnected.deleteCatalog()
+                assertNull(disconnected.readCatalog())
+                assertTrue(root.listFiles()!!.isEmpty())
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+
+    @Test
     fun catalogReplayAndRestore() =
         runBlocking<Unit> {
             val folder = java.io.File("../build/catalog-replay20")

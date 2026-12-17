@@ -98,7 +98,20 @@ interface UpdateChecks {
 
 typealias MarkdownExport = (Appendable) -> Unit
 
+interface OfflineCatalog {
+    suspend fun readCatalog(): CatalogCopy?
+
+    suspend fun refreshCatalog(progress: (Float) -> Unit): CatalogCopy
+
+    suspend fun deleteCatalog()
+}
+
+data class CatalogCopy(val items: List<Listing>, val date: String)
+
 interface Platform {
+    val offlineCatalog: OfflineCatalog?
+        get() = null
+
     @Composable fun rememberMarkdownSaver(): ((MarkdownExport) -> Unit)? = null
 
     val updates: UpdateChecks?

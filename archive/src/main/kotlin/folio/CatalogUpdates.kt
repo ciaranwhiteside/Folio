@@ -11,15 +11,20 @@ import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 
-// Walk the public feed with no query or library identifiers. Match locally and
-// keep only the newest candidate for each installed language and variant.
-internal suspend fun scanEditions(
-    index: EditionIndex,
+internal fun fetchCatalogPage(offset: Int): String {
+    val conn = https("https://library.kiwix.org/catalog/v2/entries?count=250&start=$offset")
+    return try {
+        conn.inputStream.use { it.limitedBytes(4000000).decodeToString() }
+    } finally {
+        conn.disconnect()
+    }
+}
+
+internal suspend fun walkCatalog(
     progress: (Float) -> Unit,
     load: suspend (Int) -> String,
-): UpdateReport {
-    val matched = mutableSetOf<String>()
-    val updates = mutableMapOf<String, Listing>()
+    consume: (List<Listing>) -> Unit,
+) {
     var offset = 0
     var total = 0
     do {
@@ -31,7 +36,23 @@ internal suspend fun scanEditions(
         if (offset == 0) total = count else require(count == total)
         val entries = feed.select("entry").size
         require(entries in 1..500 && offset + entries <= total)
-        for (item in catalogListings(feed)) {
+        consume(catalogListings(feed))
+        offset += entries
+        progress(offset.toFloat() / total)
+    } while (offset < total)
+}
+
+// Walk the public feed with no query or library identifiers. Match locally and
+// keep only the newest candidate for each installed language and variant.
+internal suspend fun scanEditions(
+    index: EditionIndex,
+    progress: (Float) -> Unit,
+    load: suspend (Int) -> String,
+): UpdateReport {
+    val matched = mutableSetOf<String>()
+    val updates = mutableMapOf<String, Listing>()
+    walkCatalog(progress, load) { items ->
+        for (item in items) {
             val series = index.series(item) ?: continue
             matched += series
             if (!index.update(item)) continue
@@ -39,9 +60,7 @@ internal suspend fun scanEditions(
             if (prev == null || item.url.substringAfterLast('/') > prev.url.substringAfterLast('/'))
                 updates[series] = item
         }
-        offset += entries
-        progress(offset.toFloat() / total)
-    } while (offset < total)
+    }
     return UpdateReport(
         items = updates.values.sortedBy { it.title.lowercase() },
         matched = matched.size,
@@ -116,15 +135,7 @@ internal class CatalogUpdates(
                     scanEditions(index, { p -> report.update { it.copy(progress = p) } }) { offset
                         ->
                         if (fetch != null) return@scanEditions fetch(offset)
-                        val conn =
-                            https(
-                                "https://library.kiwix.org/catalog/v2/entries?count=250&start=$offset"
-                            )
-                        try {
-                            conn.inputStream.use { it.limitedBytes(4000000).decodeToString() }
-                        } finally {
-                            conn.disconnect()
-                        }
+                        fetchCatalogPage(offset)
                     }
                 ensureActive()
                 val stamp = System.currentTimeMillis()

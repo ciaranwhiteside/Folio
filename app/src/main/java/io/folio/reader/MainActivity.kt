@@ -737,6 +737,9 @@ class Library(private val app: Application, private val directory: String = "arc
     }
 
     // Only chosen browse topics are cached, never typed search terms.
+    override val offlineCatalog: OfflineCatalog by lazy {
+        CatalogFile(File(app.filesDir, "catalog-v1.json"))
+    }
     private val catalogCache by lazy { app.getSharedPreferences("browse", 0) }
 
     override suspend fun browseSnapshot(topic: String, language: String) =

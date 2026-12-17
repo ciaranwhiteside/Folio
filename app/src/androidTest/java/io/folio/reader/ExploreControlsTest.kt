@@ -16,6 +16,55 @@ class ExploreControlsTest {
         find(By.checkable(true).checked(checked).hasDescendant(By.text(name)))
 
     @Test
+    fun offlineSearch() {
+        Assume.assumeTrue(
+            InstrumentationRegistry.getArguments().getString("catalogReplay") == "yes"
+        )
+        val library = (context.applicationContext as FolioApp).store
+        val file = context.filesDir.resolve("catalog-v1.json")
+        Assume.assumeTrue(!file.exists() && library.read("offline-catalog") == null)
+        try {
+            val replay =
+                folio.CatalogFile(file) { offset ->
+                    context.cacheDir.resolve("catalog-replay20/$offset.xml").readText()
+                }
+            val copy = kotlinx.coroutines.runBlocking { replay.refreshCatalog {} }
+            Assert.assertTrue(copy.items.size > 3000)
+            library.write("offline-catalog", "yes")
+            context.startActivity(
+                Intent(context, WorkspaceActivity::class.java)
+                    .putExtra("tab", 1)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            )
+            find(By.textStartsWith("Offline catalog ·"))
+            find(By.clazz("android.widget.EditText")).text = "bhutan"
+            find(By.text("Bhutan"))
+            option("Under 1 GB", false).click()
+            option("Under 1 GB", true)
+            find(By.text("Bhutan"))
+            device.waitForIdle()
+            device.takeScreenshot(context.cacheDir.resolve("offline-catalog.png"))
+            find(By.desc("Offline catalog")).click()
+            find(By.textStartsWith("${copy.items.size} editions"))
+            find(By.text("Switch to online search")).click()
+            find(By.desc("Search Kiwix catalog"))
+            Assert.assertFalse(device.hasObject(By.text("bhutan")))
+            find(By.desc("Offline catalog")).click()
+            find(By.text("Search saved catalog")).click()
+            find(By.text("bhutan"))
+            find(By.text("Bhutan"))
+            find(By.desc("Offline catalog")).click()
+            find(By.text("Remove saved catalog")).click()
+            find(By.text("Remove")).click()
+            find(By.desc("Search Kiwix catalog"))
+            Assert.assertFalse(file.exists())
+        } finally {
+            context.getSharedPreferences("folio", 0).edit().remove("offline-catalog").commit()
+            file.delete()
+        }
+    }
+
+    @Test
     fun filtersAreIndependentlySelectable() {
         context.startActivity(
             Intent(context, WorkspaceActivity::class.java)

@@ -75,7 +75,36 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         )
         return
     }
-    var text by rememberSaveable { mutableStateOf("") }
+    val store = platform.offlineCatalog
+    var offline by remember {
+        mutableStateOf(store != null && platform.read("offline-catalog") == "yes")
+    }
+    var managing by remember { mutableStateOf(false) }
+    var copy by remember { mutableStateOf<CatalogCopy?>(null) }
+    var ready by remember { mutableStateOf(store == null) }
+    var damaged by remember { mutableStateOf(false) }
+    LaunchedEffect(store) {
+        try {
+            copy = store?.readCatalog()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            damaged = true
+        }
+        ready = true
+    }
+    if (managing && store != null) {
+        CatalogManager(store, copy, ready, damaged, offline, { managing = false }) { saved, use ->
+            platform.write("offline-catalog", if (use) "yes" else "no")
+            copy = saved
+            damaged = false
+            offline = use
+            managing = false
+        }
+    }
+    var onlineText by rememberSaveable { mutableStateOf("") }
+    var localText by rememberSaveable { mutableStateOf("") }
+    val text = if (offline) localText else onlineText
     var topicIndex by rememberSaveable { mutableIntStateOf(0) }
     val topic = topics[topicIndex]
     var order by rememberSaveable { mutableStateOf(CatalogOrder.Relevant) }
@@ -88,17 +117,37 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val browse = text.isBlank()
     val term = if (browse) topic.term else text.trim()
     val state = rememberLazyListState()
-    var start by remember(term, lang, browse) { mutableIntStateOf(0) }
+    var start by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
-    var books by remember(term, lang, browse) { mutableStateOf(emptyList<Listing>()) }
-    var loading by remember(term, lang, browse) { mutableStateOf(true) }
-    var cached by remember(term, lang, browse) { mutableStateOf(false) }
-    var more by remember(term, lang, browse) { mutableStateOf(false) }
-    var error by remember(term, lang, browse) { mutableStateOf(false) }
-    LaunchedEffect(term, browse) { state.scrollToItem(0) }
-    LaunchedEffect(term, lang, browse, start, retry) {
+    var books by remember(term, lang, browse, offline) { mutableStateOf(emptyList<Listing>()) }
+    var loading by remember(term, lang, browse, offline) { mutableStateOf(true) }
+    var cached by remember(term, lang, browse, offline) { mutableStateOf(false) }
+    var more by remember(term, lang, browse, offline) { mutableStateOf(false) }
+    var error by remember(term, lang, browse, offline) { mutableStateOf(false) }
+    LaunchedEffect(term, browse, offline, lang) { state.scrollToItem(0) }
+    LaunchedEffect(
+        term,
+        lang,
+        browse,
+        start,
+        retry,
+        offline,
+        if (offline) copy else null,
+        offline && ready,
+    ) {
         error = false
         loading = true
+        if (offline) {
+            if (!ready) return@LaunchedEffect
+            val saved = copy
+            error = saved == null
+            books =
+                withContext(Dispatchers.Default) {
+                    saved?.items.orEmpty().localCatalogSearch(term, lang, browse)
+                }
+            loading = false
+            return@LaunchedEffect
+        }
         if (browse && start == 0 && books.isEmpty()) {
             books = platform.browseSnapshot(term, lang)
             cached = books.isNotEmpty()
@@ -125,18 +174,38 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val checker = platform.updates
     if (checking && checker != null)
         UpdatePanel(checker, installed, { checking = false }) { selected = listOf(it) }
-    var updatesOnly by remember(term, lang, browse) { mutableStateOf(false) }
+    var updatesOnly by remember(term, lang, browse, offline) { mutableStateOf(false) }
     val updates = remember(books, installed) { books.filter(installed::update) }
     val visible = if (updatesOnly) updates else books
     val groups =
         remember(visible, small, images, order) { editions(visible, small, images).ordered(order) }
     Column {
-        SearchBox(
-            text,
-            { text = it },
-            Modifier.padding(horizontal = 20.dp),
-            hint = "Search Kiwix catalog",
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            key(offline) {
+                val local = offline
+                SearchBox(
+                    text,
+                    { if (local) localText = it else onlineText = it },
+                    Modifier.weight(1f),
+                    hint = if (offline) "Search offline catalog" else "Search Kiwix catalog",
+                )
+            }
+            if (store != null)
+                IconButton({ managing = true }) {
+                    Icon(
+                        if (offline) Icons.Outlined.CloudOff else Icons.Outlined.CloudDownload,
+                        "Offline catalog",
+                        tint = palette.primary,
+                    )
+                }
+        }
+        if (offline)
+            TextButton({ managing = true }, Modifier.padding(horizontal = 12.dp)) {
+                Text(copy?.let { "Offline catalog · ${it.date}" } ?: "Manage offline catalog")
+            }
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 30.dp)) {
             if (browse)
                 item {
@@ -258,6 +327,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     ) {
                         Text(
                             when {
+                                offline -> "Saved catalog unavailable. Download a fresh copy."
                                 cached && error ->
                                     "Offline · Showing the last catalog snapshot. Downloads need a connection."
                                 cached -> "Updating saved catalog…"
@@ -267,7 +337,10 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                             Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        if (error) TextButton({ retry++ }) { Text("Retry") }
+                        if (error)
+                            TextButton({ if (offline) managing = true else retry++ }) {
+                                Text(if (offline) "Manage" else "Retry")
+                            }
                     }
                 if (!loading && !error && groups.isEmpty())
                     Column(Modifier.padding(20.dp)) {
