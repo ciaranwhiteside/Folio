@@ -9,6 +9,39 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ArticleIndexTest {
+    @Test fun fullIndex() = runBlocking<Unit> {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fullIndex") == "yes")
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val library = (ctx.applicationContext as FolioApp).store
+        library.ready.await()
+        val book = library.archives.value.single { it.id == "noindex92" }
+        val index = library.articleIndex
+        assertFalse(index.exists(book))
+        val clock = android.os.SystemClock::elapsedRealtime
+        val start = clock()
+        withTimeout(1200000) {
+            index.start(book)
+            var report = 0
+            val final = index.states.mapNotNull { it[book.id] }.first { state ->
+                if (state.articles >= report + 5000 || !state.active) {
+                    android.util.Log.i("FullIndex", "$state elapsed=${clock() - start}ms bytes=${index.bytes()}")
+                    report = state.articles
+                }
+                !state.active
+            }
+            assertEquals(IndexProgress(705601, 705601, 50002), final)
+            assertEquals(final, index.inspect(book))
+            for (term in listOf("London", "Paris", "Earth")) {
+                val rows = index.search(book, term, 120)
+                assertTrue(rows.any { it.matchText.contains(term, true) })
+                assertEquals(rows.size, rows.distinctBy { it.path }.size)
+            }
+            index.remove(book)
+            index.states.first { it[book.id] == IndexProgress() }
+            assertFalse(index.exists(book))
+        }
+    }
+
     @Test fun concurrentSearch() = runBlocking<Unit> {
         assumeTrue(InstrumentationRegistry.getArguments().getString("indexScale") == "yes")
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext

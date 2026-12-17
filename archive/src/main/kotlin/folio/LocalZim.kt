@@ -91,6 +91,10 @@ class LocalZim(
     private fun entry(index: Int): Entry {
         require(index in 0 until count)
         seek(number(header.getLong(32) + 8L * index), true)
+        return readEntry()
+    }
+
+    private fun readEntry(): Entry {
         val data = ByteBuffer.wrap(bytes(12)).order(LITTLE_ENDIAN)
         val mime = data.getShort(0).toInt() and 65535
         val second = if (mime == 65535) -1 else Integer.reverseBytes(input.readInt())
@@ -213,9 +217,47 @@ class LocalZim(
 
     private fun Entry.isArticle() = articleTypes.getOrNull(mime) == true
 
+    // Index scans alternate between the pointer table, directory and article clusters.
+    // Read the two metadata streams independently without disturbing the blob cursor.
+    private inner class Window {
+        val buffer: ByteBuffer = ByteBuffer.allocate(65536).order(LITTLE_ENDIAN)
+        private var base = -1L
+
+        fun at(offset: Long, needed: Int): Int {
+            require(offset >= 0)
+            if (base < 0 || offset < base || offset - base > buffer.limit() - needed) {
+                base = -1L
+                buffer.clear()
+                while (buffer.hasRemaining()) {
+                    if (channel.read(buffer, offset + buffer.position()) <= 0) break
+                }
+                buffer.flip()
+                if (buffer.remaining() < needed) throw EOFException()
+                base = offset
+            }
+            return (offset - base).toInt()
+        }
+    }
+
+    private val pointers by lazy { Window() }
+    private val directory by lazy { Window() }
+
     internal fun indexEntry(index: Int): Triple<String, String, ByteArray>? {
-        val row = entry(index)
-        if (!row.key.startsWith('C') || !row.isArticle()) return null
+        require(index in 0 until count)
+        val pointer = pointers.at(header.getLong(32) + 8L * index, 8)
+        val offset = pointers.buffer.getLong(pointer)
+        val pos = directory.at(offset, 4)
+        val buf = directory.buffer
+        val mime = buf.getShort(pos).toInt() and 65535
+        if (mime == 65535 || buf.get(pos + 3) != 'C'.code.toByte() ||
+            articleTypes.getOrNull(mime) != true) return null
+        input = DataInputStream(ByteArrayInputStream(buf.array(), pos, buf.limit() - pos))
+        val row = try {
+            readEntry()
+        } catch (_: EOFException) {
+            // A path or title straddles the window. The normal reader handles long strings.
+            entry(index)
+        }
         return Triple(row.key.drop(1), row.title, blob(row, limit = 6000000))
     }
 

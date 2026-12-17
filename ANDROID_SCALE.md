@@ -19,6 +19,21 @@ The test runs 40 FTS4 queries for “the” with a 20-row limit and a 75 ms inte
 
 On the API 36 x86-64 emulator, starting after 512 indexed articles, the original implementation failed 39 of 40 queries with database locks. With HTML parsing outside transactions and write-ahead logging enabled, all 40 succeeded (median 2 ms, p95 4 ms). Repeating from 5,001 through 5,724 indexed articles also passed (median 2 ms, p95 3 ms, maximum 26 ms). The latter scan reached entry 80,896 of 705,601. This is a concurrent-read test on a partial index. Full build throughput and physical-device performance remain unmeasured.
 
+## Complete archive scan and local text index
+
+Use the same Top mini setup described above, with no existing index. Run the following separately from the concurrent read test.
+
+```powershell
+adb -s $Serial shell am instrument -w -e fullIndex yes -e class io.folio.reader.ArticleIndexTest#fullIndex io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+adb -s $Serial logcat -d -s FullIndex:I
+```
+
+The Android test records elapsed time and index bytes every 5,000 articles. It checks all 705,601 directory entries, verifies the final checkpoint, searches for London, Paris and Earth, checks for duplicate paths in each result set, and removes the test index. Use an emulator with at least 2 GiB free before copying the test file. The full-index run has a 20-minute timeout.
+
+On a disposable Pixel 5 profile running API 36 x86-64 with 3 GiB RAM, the debug build finished in 232,378 ms. It indexed 50,002 articles with zero skipped entries. The index occupied 308,256,768 bytes for a 296,858,160-byte archive. All three searches and index removal passed. Host tests ran concurrently for part of the run. This single emulator measurement does not predict throughput, battery use or storage ratios on physical devices or other editions.
+
+For the desktop reader run `./gradlew.bat :desktop:test --tests LargeArchiveTest.scanWikipediaTop` with the original pinned archive. The digest includes every article path and title separated by zero bytes, followed by the decompressed HTML. The baseline read 50,002 articles in 26,024 ms. Using separate 64 KiB windows for the directory and its pointer table took 22,958 ms and 22,927 ms in two runs with identical SHA-256 output. These local timings include digest computation and exclude HTML parsing and database insertion. Cache state and concurrent host load can affect results.
+
 ## Transfer recovery beyond 2 GiB
 
 Install the debug APK and its Android test APK on a disposable API 36 emulator named FolioQA followed by digits with at least 3 GiB free. Run `./tools/test-large-transfer.ps1 -Serial emulator-5586` with its actual serial. The script force-stops Folio between two instrumentation runs. A deterministic synthetic HTTP response ends at 2,149,580,923 bytes. The script checks the saved length after force-stop. The second run verifies a 64 KiB overlap request, appends the remaining bytes, verifies the ZIM trailer and independent SHA-256, and removes the staged file.

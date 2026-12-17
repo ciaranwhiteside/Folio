@@ -13,13 +13,16 @@ class LargeArchiveTest {
 
     @Test fun alternateHtmlArticle() = verifySingleArticle("Application/HTML; charset=UTF-8", 256L)
 
-    private fun verifySingleArticle(mime: String, offset: Long) {
+    @Test fun titleCrossingDirectoryWindow() =
+        verifySingleArticle("text/html", 70000L, "界".repeat(21840))
+
+    private fun verifySingleArticle(mime: String, offset: Long, title: String = "") {
         val dir = Files.createTempDirectory("folio-offset")
         val path = dir.resolve("wide.zim")
         try {
             val content = "<p>Beyond the boundary</p>".toByteArray()
             Files.newByteChannel(path, CREATE_NEW, WRITE, SPARSE).use { out ->
-                val header = ByteBuffer.allocate(200).order(LITTLE_ENDIAN)
+                val header = ByteBuffer.allocate(200 + title.toByteArray().size).order(LITTLE_ENDIAN)
                 header.putInt(0x044d495a).putShort(6).putShort(1)
                 header.position(24)
                 header.putInt(1).putInt(1).putLong(128).putLong(136).putLong(144).putLong(80)
@@ -29,7 +32,7 @@ class LargeArchiveTest {
                 header.putLong(128, 152).putLong(144, offset)
                 header.put(155, 'C'.code.toByte())
                 header.position(168)
-                header.put("Beyond".toByteArray())
+                header.put("Beyond".toByteArray()).put(0).put(title.toByteArray())
                 header.rewind()
                 out.write(header)
                 out.position(offset)
@@ -42,15 +45,43 @@ class LargeArchiveTest {
                 val hit = zim.search("beyond").single()
                 assertContentEquals(content, zim.resource(hit.path).second)
                 assertEquals("Beyond the boundary", zim.article(hit.path).second)
-                assertEquals(hit.path, zim.nearbyTitles("book", "beynod").single().path)
+                if (title.isEmpty()) assertEquals(hit.path, zim.nearbyTitles("book", "beynod").single().path)
                 assertEquals(hit.path, zim.random()?.path)
                 assertEquals(hit.path, zim.titles(0).second.single().first)
-                assertEquals(hit.path, zim.indexEntry(0)?.first)
+                val indexed = requireNotNull(zim.indexEntry(0))
+                assertEquals(hit.path, indexed.first)
+                assertEquals(title.ifBlank { "Beyond" }, indexed.second)
+                assertContentEquals(content, indexed.third)
             }
         } finally {
             Files.deleteIfExists(path)
             Files.deleteIfExists(dir)
         }
+    }
+
+    @Test
+    fun scanWikipediaTop() {
+        val file = File("../build/top.zim")
+        org.junit.Assume.assumeTrue("Missing $file", file.isFile)
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        var articles = 0
+        val elapsed = kotlin.system.measureTimeMillis {
+            LocalZim(file).use { zim ->
+                for (i in 0 until zim.entryCount) {
+                    val (path, title, bytes) = zim.indexEntry(i) ?: continue
+                    digest.update(path.toByteArray())
+                    digest.update(0)
+                    digest.update(title.toByteArray())
+                    digest.update(0)
+                    digest.update(bytes)
+                    articles++
+                }
+            }
+        }
+        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+        println("Top scan $articles articles $elapsed ms $hash")
+        assertEquals(50002, articles)
+        assertEquals("b7fcc16b71bc3a4bc863a803fcc895a56e8a7641a71f7730b08f730eb760e774", hash)
     }
 
     @Test
