@@ -43,3 +43,14 @@ On an Android emulator, import that same archive, search for climate, save Clima
 Release builds are unsigned by default. To sign, provide FOLIO_KEYSTORE (absolute path), FOLIO_STORE_PASSWORD, FOLIO_KEY_ALIAS and FOLIO_KEY_PASSWORD in the build environment. Keep credentials out of version control. The preview uses a development key and is unsuitable for store upload. The release bundle is generated under app/build/outputs/bundle/release.
 
 For a production candidate use the [verified signing workflow](android/release.md). Before public distribution, verify signing and update compatibility, Android vitals and accessibility on physical devices, long transfers under background quotas, native ABI support, and third-party license and source distribution requirements. No Kiwix app source or publisher archives are bundled. The Android build depends on [libkiwix](https://github.com/kiwix/java-libkiwix), which includes native libraries. Content downloaded separately retains the terms of its respective publishers.
+
+### Signing public Android packages on Windows
+
+The Gradle preview task produces internal builds. Public APKs use a separate Folio key. On the signing machine, run PowerShell 7.4 or newer with JDK tools available. Verify input checksums and package contents before signing. Use a new output directory.
+
+```powershell
+./tools/sign-android.ps1 -InputDirectory ./build/approved -OutputDirectory ./build/signed
+./tools/sign-android.ps1 -Backup E:\Folio-release.p12
+```
+
+Use your own offline drive path. Enter a unique, strong backup password in the keytool prompt, save it separately in a password manager and compare the backup fingerprint with the release notes. Never commit or upload the backup. The working password uses Windows DPAPI for the current account under %LOCALAPPDATA%\FolioSigning. Copying that folder alone is insufficient for disaster recovery. The Initialize switch is only for a new app identity. Never generate a replacement key for updates.

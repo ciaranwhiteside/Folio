@@ -1,0 +1,191 @@
+External Android dependencies before code shrinking. Each group lists the module and version.
+
+androidx.activity
+  activity-compose 1.13.0
+  activity-ktx 1.13.0
+  activity 1.13.0
+
+androidx.annotation
+  annotation-experimental 1.4.1
+  annotation-jvm 1.10.0
+
+androidx.arch.core
+  core-common 2.2.0
+  core-runtime 2.2.0
+
+androidx.autofill
+  autofill 1.0.0
+
+androidx.collection
+  collection-jvm 1.6.0
+  collection-ktx 1.6.0
+
+androidx.compose.animation
+  animation-android 1.13.0
+  animation-core-android 1.13.0
+
+androidx.compose.foundation
+  foundation-android 1.13.0
+  foundation-layout-android 1.13.0
+
+androidx.compose.material3
+  material3-android 1.5.0
+  material3-ripple-android 1.5.0
+
+androidx.compose.material
+  material-icons-core-android 1.7.6
+  material-icons-extended-android 1.7.6
+  material-ripple-android 1.13.0
+
+androidx.compose.runtime
+  runtime-android 1.13.0
+  runtime-annotation-android 1.13.0
+  runtime-retain-android 1.13.0
+  runtime-saveable-android 1.13.0
+
+androidx.compose.ui
+  ui-android 1.13.0
+  ui-geometry-android 1.13.0
+  ui-graphics-android 1.13.0
+  ui-text-android 1.13.0
+  ui-unit-android 1.13.0
+  ui-util-android 1.13.0
+
+androidx.concurrent
+  concurrent-futures-ktx 1.1.0
+  concurrent-futures 1.1.0
+
+androidx.core
+  core-ktx 1.19.0
+  core-viewtree 1.0.0
+  core 1.19.0
+
+androidx.customview
+  customview-poolingcontainer 1.0.0
+
+androidx.databinding
+  viewbinding 8.11.1
+
+androidx.emoji2
+  emoji2 1.7.0
+
+androidx.graphics
+  graphics-path 1.1.0
+  graphics-shapes-android 1.1.0
+
+androidx.interpolator
+  interpolator 1.0.0
+
+androidx.lifecycle
+  lifecycle-common-java8 2.10.0
+  lifecycle-common-jvm 2.10.0
+  lifecycle-livedata-core-ktx 2.10.0
+  lifecycle-livedata-core 2.10.0
+  lifecycle-livedata 2.10.0
+  lifecycle-process 2.10.0
+  lifecycle-runtime-android 2.10.0
+  lifecycle-runtime-compose-android 2.10.0
+  lifecycle-runtime-ktx-android 2.10.0
+  lifecycle-service 2.10.0
+  lifecycle-viewmodel-android 2.10.0
+  lifecycle-viewmodel-ktx 2.10.0
+  lifecycle-viewmodel-savedstate-android 2.10.0
+
+androidx.navigationevent
+  navigationevent-android 1.1.0
+  navigationevent-compose-android 1.1.0
+
+androidx.profileinstaller
+  profileinstaller 1.4.0
+
+androidx.room
+  room-common-jvm 2.7.0
+  room-runtime-android 2.7.0
+
+androidx.savedstate
+  savedstate-android 1.5.0
+  savedstate-compose-android 1.5.0
+  savedstate-ktx 1.5.0
+
+androidx.sqlite
+  sqlite-android 2.5.0
+  sqlite-framework-android 2.5.0
+
+androidx.startup
+  startup-runtime 1.1.1
+
+androidx.tracing
+  tracing-ktx 1.2.0
+  tracing 1.2.0
+
+androidx.versionedparcelable
+  versionedparcelable 1.1.1
+
+androidx.window
+  window-core-android 1.5.0
+  window 1.5.0
+
+androidx.work
+  work-runtime 2.12.0
+
+com.getkeepsafe.relinker
+  relinker 1.4.5
+
+com.github.luben
+  zstd-jni 1.6.0-2
+
+com.google.guava
+  listenablefuture 1.0
+
+com.google.zxing
+  core 3.5.4
+
+org.jetbrains.compose.animation
+  animation-android 1.13.0
+  animation-core-android 1.13.0
+
+org.jetbrains.compose.foundation
+  foundation-android 1.13.0
+  foundation-layout-android 1.13.0
+
+org.jetbrains.compose.material3
+  material3-android 1.13.0
+  material3-ripple-android 1.13.0
+
+org.jetbrains.compose.material
+  material-ripple-android 1.13.0
+
+org.jetbrains.compose.runtime
+  runtime-android 1.13.0
+  runtime-saveable-android 1.13.0
+
+org.jetbrains.compose.ui
+  ui-android 1.13.0
+  ui-geometry-android 1.13.0
+  ui-graphics-android 1.13.0
+  ui-text-android 1.13.0
+  ui-unit-android 1.13.0
+  ui-util-android 1.13.0
+
+org.jetbrains.kotlin
+  kotlin-stdlib 2.5.0
+
+org.jetbrains.kotlinx
+  kotlinx-coroutines-android 1.11.0
+  kotlinx-coroutines-core-jvm 1.11.0
+  kotlinx-serialization-core-jvm 1.7.3
+
+org.jetbrains
+  annotations 23.0.0
+
+org.jsoup
+  jsoup 1.24.1
+
+org.jspecify
+  jspecify 1.0.0
+
+org.kiwix
+  libkiwix 2.7.0
+
+org.tukaani
+  xz 1.13

@@ -2,7 +2,7 @@
   <a href="https://github.com/ciaranwhiteside/Folio/releases/tag/v0.1.0-preview"><img src="brand/showcase.png" width="100%" alt="Folio — Your library, anywhere. The Windows library alongside Whale song on Android."></a>
 </p>
 
-<h1 align="center">Folio</h1>
+<h1 align="center"><a href="https://ciaranwhiteside.github.io/Folio/">Folio</a></h1>
 
 <p align="center">
   <strong>Read ZIM archives, PDFs and EPUBs offline. Search them together. Keep the passages that matter.</strong>
@@ -62,7 +62,7 @@ Keep several articles open in the sidebar while you read. Press <kbd>Ctrl</kbd> 
 | Other Android devices | [Universal APK](https://github.com/ciaranwhiteside/Folio/releases/download/v0.1.0-preview/Folio-0.1-preview-android-universal.apk) | Choose this if you’re unsure of your processor. |
 | Windows x64 | [Portable ZIP](https://github.com/ciaranwhiteside/Folio/releases/download/v0.1.0-preview/Folio-0.1-preview-windows-x64.zip) | Extract everything and open `Folio/Folio.exe`. The runtime is included. |
 
-**Private preview.** Sign in to GitHub with repository access. Android uses a development certificate and Windows is unsigned. Back up important notes. [Checksums and release notes](https://github.com/ciaranwhiteside/Folio/releases/tag/v0.1.0-preview) · [Format compatibility](docs/compatibility.md)
+**Public preview.** Android is release-signed. If you installed a private Android build, export your data before uninstalling it. Windows is unsigned. [Checksums and release notes](https://github.com/ciaranwhiteside/Folio/releases/tag/v0.1.0-preview) · [Format compatibility](docs/compatibility.md)
 
 
 ## Build from source
@@ -81,3 +81,7 @@ On Windows use `.\gradlew.bat`. See the [build guide](docs/development.md#build)
 Folio is an independent reader built with Kotlin Multiplatform and Compose. It uses [Kiwix](https://kiwix.org/) infrastructure and libraries for archive access. Publisher collections are downloaded separately and retain their own terms.
 
 [Documentation](docs/README.md) · [Field Atlas brand kit](brand/README.md) · [Report a problem](https://github.com/ciaranwhiteside/Folio/issues/new) · [Release boundaries](docs/development.md#release-boundaries)
+
+## License and credits
+
+Folio’s original code is licensed under [GNU GPLv3](LICENSE). See [credits, component inventories and corresponding source links](docs/credits/README.md) for Kiwix, openZIM, FFmpeg and the other projects behind Folio.
