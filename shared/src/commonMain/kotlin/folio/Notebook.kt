@@ -223,7 +223,7 @@ private fun SavedQuotes(rows: List<Clip>, supportsPdf: Boolean, close: () -> Uni
         },
         confirmButton = { TextButton(close) { Text("Close") } },
         dismissButton = {
-            Row {
+            FlowRow {
                 if (offset > 0) TextButton({ offset -= 50 }) { Text("Previous") }
                 if (page?.more == true) TextButton({ offset += 50 }) { Text("Next") }
             }
@@ -494,23 +494,26 @@ internal fun Notebook(
                 }
             if (!history && rows.isNotEmpty() && (save != null || "notes" in labels)) {
                 item(key = "export") {
-                    Row(
+                    FlowRow(
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             clipCount(rows.size),
-                            Modifier.weight(1f),
+                            Modifier.padding(vertical = 8.dp),
                             style = MaterialTheme.typography.labelLarge,
                             color = c.onSurfaceVariant,
                         )
-                        if ("notes" in labels) TextButton({ browsingQuotes = true }, Modifier.heightIn(min = 48.dp)) {
-                            Text("Quotes")
-                        }
-                        if (save != null) TextButton({ selection = rows }, Modifier.heightIn(min = 48.dp)) {
-                            Icon(Icons.Outlined.FileDownload, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Export")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if ("notes" in labels) TextButton({ browsingQuotes = true }, Modifier.heightIn(min = 48.dp)) {
+                                Text("Quotes")
+                            }
+                            if (save != null) TextButton({ selection = rows }, Modifier.heightIn(min = 48.dp)) {
+                                Icon(Icons.Outlined.FileDownload, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Export")
+                            }
                         }
                     }
                 }

@@ -285,6 +285,23 @@ class OutlineTest {
                 }
             }
         }
+        val narrow = ImageComposeScene(width = 320, height = 960, density = Density(1f, 1.6f)) {
+            Folio(platform, initial = Destination(tab = 2))
+        }
+        try {
+            with(ReaderControls(narrow)) {
+                val count = await("1 saved page").boundsInRoot
+                assertTrue(count.width > 100f && count.height < 50f, "Saved count squeezed to $count")
+                val quotes = await("Quotes").boundsInRoot
+                val export = await("Export").boundsInRoot
+                assertTrue(quotes.top >= count.bottom && quotes.right <= export.left)
+                click("Quotes")
+                await("Saved quotes")
+                click("Close")
+            }
+        } finally {
+            narrow.close()
+        }
         val scene = ImageComposeScene(width = 370, height = 760, density = Density(1f)) {
             Folio(platform, initial = Destination(tab = 2))
         }
