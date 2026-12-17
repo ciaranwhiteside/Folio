@@ -158,6 +158,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val term = if (browse && !offline) topic.term else text.trim()
     val state = rememberLazyListState()
     var start by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
+    var next by remember(term, lang, browse, offline) { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
     var books by remember(term, lang, browse, offline) { mutableStateOf(emptyList<Listing>()) }
     var loading by remember(term, lang, browse, offline) { mutableStateOf(true) }
@@ -199,6 +200,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             ensureActive()
             val old = if (start == 0) emptyList() else books
             books = (old + batch).distinctBy { it.url }
+            next = start + 30
             more = batch.size >= 30 && books.size > old.size
             cached = false
             if (browse && start == 0) platform.storeSnapshot(term, lang, batch)
@@ -222,6 +224,28 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     if (checking && checker != null)
         UpdatePanel(checker, installed, { checking = false }) { selected = listOf(it) }
     var updatesOnly by remember(term, lang, browse, offline) { mutableStateOf(false) }
+    val scanKeys = listOf(term, lang, browse, offline, small, images, indexed, fits, updatesOnly)
+    var scanning by remember(scanKeys) { mutableStateOf(false) }
+    var scanProgress by remember(scanKeys) { mutableStateOf<CatalogProgress?>(null) }
+    LaunchedEffect(scanKeys, scanning) {
+        if (!scanning) return@LaunchedEffect
+        scanProgress = null
+        try {
+            scanCatalog(books, next, { filters.matches(it) && (!updatesOnly || installed.update(it)) },
+                { platform.catalog(catalogTerm(term), lang, it) }) { progress ->
+                books = progress.items
+                next = progress.next
+                more = progress.more
+                scanProgress = progress
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            error = true
+        } finally {
+            scanning = false
+        }
+    }
     val updates = remember(books, installed) { books.filter(installed::update) }
     val visible = if (updatesOnly) updates else books
     val groups =
@@ -372,7 +396,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     color = palette.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(6.dp))
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
+                if (loading || scanning) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
                 else Spacer(Modifier.height(3.dp))
                 if (checker != null && installed.seriesCount > 0) {
                     val report by checker.report.collectAsState()
@@ -410,6 +434,21 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     indexed = false
                     fits = false
                 }
+                if (!offline && !loading && !error && (filters.active || updatesOnly) && !checkingSpace) {
+                    val progress = scanProgress
+                    if (progress != null || scanning) Text(
+                        if (progress == null) "Checking more editions…"
+                        else "${progress.pages} of 10 pages checked · ${progress.matches} new matches",
+                        Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (more || scanning) OutlinedButton(
+                        { scanning = !scanning },
+                        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).heightIn(min = 48.dp),
+                    ) {
+                        Text(if (scanning) "Stop search" else "Find more matches · Up to 10 pages")
+                    }
+                }
                 if (error || cached)
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
@@ -428,15 +467,15 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         if (error)
-                            TextButton({ if (offline) managing = true else retry++ }) {
+                            TextButton({ if (offline) managing = true else { start = next; scanProgress = null; retry++ } }) {
                                 Text(if (offline) "Manage" else "Retry")
                             }
                     }
-                if (!loading && !error && !checkingSpace && groups.isEmpty())
+                if (!loading && !scanning && !error && !checkingSpace && groups.isEmpty())
                     Column(Modifier.padding(20.dp)) {
                         Text(
                             if (books.isEmpty()) "No collections found"
-                            else "No editions match these filters",
+                            else if (more) "No matches in loaded editions" else "No editions match these filters",
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
@@ -476,8 +515,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     }
                 }
             }
-            if (!loading && !error && more)
-                item { TextButton({ start += 30 }, Modifier.fillMaxWidth()) { Text("Show more") } }
+            if (!loading && !scanning && !error && more)
+                item { TextButton({ scanProgress = null; start = next }, Modifier.fillMaxWidth()) { Text("Show more") } }
         }
     }
     if (languages)

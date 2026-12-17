@@ -7,6 +7,42 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.*
 
 class ExploreFilterTest {
+    @Test fun searchPastEmptyFilteredPages() {
+        val offsets = mutableListOf<Int>()
+        val platform = object : Platform by Desktop {
+            override val archives = MutableStateFlow(emptyList<Book>())
+            override val offlineCatalog: OfflineCatalog? = null
+            override val updates: UpdateChecks? = null
+            override fun read(key: String): String? = null
+            override suspend fun browseSnapshot(topic: String, language: String) = emptyList<Listing>()
+            override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) = Unit
+            override suspend fun catalog(query: String, language: String, start: Int): List<Listing> {
+                offsets.add(start)
+                if (start == 60 && offsets.size == 3) error("Disconnected")
+                return List(if (start == 60) 4 else 30) {
+                    Listing("Book ${start + it}", "url${start + it}", 123, "", pictures = start >= 60)
+                }
+            }
+        }
+        val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f)) {
+            Folio(platform, initial = Destination(tab = 1))
+        }
+        try {
+            with(ReaderControls(scene)) {
+                await("30 editions loaded")
+                click("With images")
+                await("No matches in loaded editions")
+                click("Find more matches · Up to 10 pages")
+                await("0 of 60 editions match")
+                click("Retry")
+                await("4 of 64 editions match")
+                click("With images")
+                await("64 editions loaded")
+                assertEquals(listOf(0, 30, 60, 60), offsets)
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun combineAndRecover() {
         val active = Transfer("job", "Atlas", "Queued", total = 70_000_000)
         val jobs = MutableStateFlow(listOf(active))
