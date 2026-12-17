@@ -15,28 +15,89 @@ class DesktopRecoveryTest {
     fun confirmedRestartKeepsTheTicketAndRejectsStaleConfirmation() = runBlocking<Unit> {
         assumeTrue(source.isFile)
         val dir = java.nio.file.Files.createTempDirectory("folio-edition").toFile()
+        val mirror = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        val requests = java.util.concurrent.CopyOnWriteArrayList<Pair<String?, String?>>()
         try {
+            mirror.createContext("/archive") { exchange ->
+                exchange.use {
+                    requests.add(it.requestHeaders.getFirst("Range") to it.requestHeaders.getFirst("If-Range"))
+                    it.responseHeaders.add("ETag", "\"new\"")
+                    it.sendResponseHeaders(200, source.length())
+                    source.inputStream().use { stream -> stream.copyTo(it.responseBody) }
+                }
+            }
+            mirror.start()
+            val url = java.net.URI("http://127.0.0.1:${mirror.address.port}/archive").toURL()
             val attempts = AtomicInteger()
             val registered = CompletableDeferred<File>()
-            val queue = DesktopTransfers(dir, { file, _ -> registered.complete(file) }) { stage, _, report ->
+            fun openQueue() = DesktopTransfers(dir, { file, _ -> registered.complete(file) }) { stage, _, report ->
                 val validator = File(stage.part.path + ".validator")
                 if (attempts.incrementAndGet() == 1) {
-                    stage.part.writeBytes(ByteArray(4096))
-                    validator.writeText("old")
-                    throw io.folio.reader.EditionChanged()
+                    val prefix = source.inputStream().use { it.readNBytes(300000) }
+                    // Same header, length and last 64 KiB, different earlier content.
+                    prefix[1024] = (prefix[1024].toInt() xor 1).toByte()
+                    stage.part.writeBytes(prefix)
+                    validator.writeText("\"old\"")
+                } else {
+                    check(!stage.part.exists() && !validator.exists())
                 }
-                check(!stage.part.exists() && !validator.exists())
-                source.inputStream().use { stage.copyStream(it, false, report) }
+                stage.fetchFrom({ url.openConnection() as java.net.HttpURLConnection }, report)
             }
-            queue.enqueue(item, false)
-            val failed = withTimeout(5000) { queue.tasks.first { it.singleOrNull()?.canRestart == true }.single() }
-            assertEquals(4096L, failed.retained)
-            queue.restart(failed.copy(retained = 1))
-            assertEquals(failed, queue.tasks.value.single())
-            queue.restart(failed)
+            val first = openQueue()
+            first.enqueue(item, false)
+            val failed = withTimeout(5000) { first.tasks.first { it.singleOrNull()?.canRestart == true }.single() }
+            val queue = openQueue()
+            val restored = queue.tasks.value.single()
+            assertTrue(restored.canRestart, "Restart action disappeared after relaunch")
+            assertEquals(failed.status, restored.status)
+            assertEquals(300000L, failed.retained)
+            queue.restart(restored.copy(retained = 1))
+            assertEquals(restored, queue.tasks.value.single())
+            queue.restart(restored)
             withTimeout(15000) { queue.tasks.first { it.isEmpty() } }
             assertEquals(2, attempts.get())
+            assertEquals(listOf("bytes=234464-" to "\"old\"", null to null), requests.toList())
             assertEquals(source.length(), registered.await().length())
+            assertEquals(listOf(registered.await()), dir.listFiles()!!.toList())
+        } finally {
+            mirror.stop(0)
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun staleConflictCannotDiscardAnUpdatedPrefix() = runBlocking<Unit> {
+        val dir = java.nio.file.Files.createTempDirectory("folio-new-prefix").toFile()
+        try {
+            val attempts = AtomicInteger()
+            fun queue() = DesktopTransfers(dir, { _, _ -> error("Unexpected registration") }) { stage, _, _ ->
+                attempts.incrementAndGet()
+                stage.part.writeBytes(ByteArray(4096))
+                throw io.folio.reader.EditionChanged()
+            }
+            val original = queue()
+            original.enqueue(item, false)
+            withTimeout(5000) { original.tasks.first { it.singleOrNull()?.canRestart == true } }
+            val restored = queue()
+            val pending = restored.tasks.value.single()
+            assertTrue(pending.canRestart)
+            val part = dir.listFiles()!!.single { it.extension == "part" }
+            val timestamp = part.lastModified()
+            val updated = ByteArray(4096) { 42 }
+            part.writeBytes(updated)
+            assertTrue(part.setLastModified(timestamp + 10000))
+            restored.restart(pending)
+            val result = withTimeout(5000) {
+                restored.tasks.first { it.single().paused && !it.single().canRestart }.single()
+            }
+            assertContains(result.status, "Saved bytes changed")
+            assertContentEquals(updated, part.readBytes())
+            assertEquals(1, attempts.get())
+            val again = queue()
+            assertFalse(again.tasks.value.single().canRestart)
+            again.cancel(item.url)
+            withTimeout(5000) { again.tasks.first { it.isEmpty() } }
+            assertTrue(dir.listFiles()!!.isEmpty())
         } finally { dir.deleteRecursively() }
     }
 
@@ -328,6 +389,15 @@ class DesktopRecoveryTest {
                 assertEquals(source.length(), paused.retained)
                 assertContains(paused.status, "Retry adding")
                 val archive = dir.listFiles()!!.single { it.extension == "zim" }
+                // A stale prefix and its conflict marker cannot supersede a completed ticket.
+                val part = dir.listFiles()!!.single { it.extension == "queue" }.let {
+                    File(dir, it.nameWithoutExtension)
+                }
+                part.writeText("stale")
+                java.io.DataOutputStream(File(part.path + ".conflict").outputStream()).use {
+                    it.writeLong(part.length())
+                    it.writeLong(part.lastModified())
+                }
                 val installed = CompletableDeferred<Pair<File, String>>()
                 val restarted =
                     DesktopTransfers(dir, { file, name -> installed.complete(file to name) }) {
@@ -338,6 +408,7 @@ class DesktopRecoveryTest {
                         error("Unexpected network call")
                     }
                 assertEquals("Downloaded · Ready to add", restarted.tasks.value.single().status)
+                assertFalse(restarted.tasks.value.single().canRestart)
                 restarted.resume(item.url)
                 withTimeout(20000) { restarted.tasks.first { it.isEmpty() } }
                 assertEquals(archive to "climate.zim", installed.await())

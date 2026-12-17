@@ -24,6 +24,33 @@ internal class DesktopTransfers(
 
     private fun removal(id: String) = File(stage(id).part.path + ".removing")
 
+    // Keep the queue record readable by older versions. A conflict belongs to a
+    // specific partial file, never to a completed archive or the URL alone.
+    private fun conflict(part: File) = File(part.path + ".conflict")
+
+    private fun hasConflict(part: File): Boolean {
+        val marker = conflict(part)
+        if (!marker.isFile || marker.length() != 16L || !part.isFile || part.length() == 0L) return false
+        return try {
+            DataInputStream(marker.inputStream()).use {
+                it.readLong() == part.length() && it.readLong() == part.lastModified()
+            }
+        } catch (_: java.io.IOException) { false }
+    }
+
+    private fun markConflict(part: File) {
+        val temp = File.createTempFile("folio-", ".tmp", dir)
+        try {
+            temp.outputStream().use { stream ->
+                val out = DataOutputStream(stream)
+                out.writeLong(part.length())
+                out.writeLong(part.lastModified())
+                stream.fd.sync()
+            }
+            Files.move(temp.toPath(), conflict(part).toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        } finally { temp.delete() }
+    }
+
     // Legacy queue records end after the size. New records can also identify
     // an archive moved into place before the library registration completed.
     private fun record(row: Transfer, hash: String? = null) {
@@ -59,15 +86,23 @@ internal class DesktopTransfers(
                     File(dir, "$hash.zim")
                 }
             val completed = expected?.takeIf { it.isFile }
+            val part = stage(url).part
+            val changed = !removing && expected == null && hasConflict(part)
             Transfer(
                 url,
                 label,
-                if (removing) "Removal interrupted" else if (completed == null) "Paused" else "Downloaded · Ready to add",
+                when {
+                    removing -> "Removal interrupted"
+                    completed != null -> "Downloaded · Ready to add"
+                    changed -> EditionChanged.MESSAGE
+                    else -> "Paused"
+                },
+                canRestart = changed,
                 removing = removing,
                 paused = true,
                 total = size,
                 catalogUrl = url,
-                retained = if (removing) stage(url).part.length() else (completed ?: stage(url).part).length(),
+                retained = if (removing) part.length() else (completed ?: part).length(),
             ) to expected
         }
 
@@ -148,6 +183,7 @@ internal class DesktopTransfers(
                 }
                 Files.deleteIfExists(part.toPath())
                 Files.deleteIfExists(File(part.path + ".validator").toPath())
+                Files.deleteIfExists(conflict(part).toPath())
                 Files.deleteIfExists(marker.toPath())
                 removed = true
             } catch (_: java.io.IOException) {
@@ -201,13 +237,15 @@ internal class DesktopTransfers(
             }
             try {
                 if (!ticket(id).exists()) record(row)
-                val expected = restore(ticket(id)).second
+                val (stored, expected) = restore(ticket(id))
                 completed = expected?.takeIf { it.isFile }
                 partialOnly = expected == null
                 if (confirmed != null) {
                     check(partialOnly) { "This download is already complete. Retry adding it." }
+                    check(stored.canRestart) { "Saved bytes changed. Retry to check the download again." }
                     ensureActive()
                     staging.discardConfirmedPrefix(confirmed.retained)
+                    Files.deleteIfExists(conflict(staging.part).toPath())
                     change(id) { it.copy(retained = 0, progress = null) }
                 }
                 var attempts = 0
@@ -257,6 +295,7 @@ internal class DesktopTransfers(
                             }
                             ensureActive()
                             record(row, hash)
+                            partialOnly = false
                             if (!target.exists()) Files.move(staging.part.toPath(), target.toPath())
                             completed = target
                             target
@@ -266,6 +305,7 @@ internal class DesktopTransfers(
                             "Downloaded · Retry adding to library"
                         }
                         staging.clear()
+                        Files.deleteIfExists(conflict(staging.part).toPath())
                         Files.deleteIfExists(ticket(id).toPath())
                         tasks.update { it.filterNot { row -> row.id == id } }
                     }
@@ -273,13 +313,27 @@ internal class DesktopTransfers(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (e is InvalidArchive && completed == null) staging.clear()
+                if (e is InvalidArchive && completed == null) {
+                    staging.clear()
+                    conflict(staging.part).delete()
+                }
+                val conflictFailed = if (partialOnly && e is EditionChanged && staging.part.length() > 0) {
+                    try {
+                        markConflict(staging.part)
+                        false
+                    } catch (_: java.io.IOException) { true }
+                } else false
+                val restartable = partialOnly && completed == null && hasConflict(staging.part)
                 change(id) {
                     it.copy(
-                        status = if (e is EditionChanged && !partialOnly) EditionChanged.LEGACY
-                            else e.message ?: "Download interrupted",
-                        canRestart = partialOnly && e is EditionChanged && staging.part.length() > 0,
+                        status = when {
+                            conflictFailed -> "Archive changed. Check disk space and retry to save recovery options."
+                            e is EditionChanged && !partialOnly -> EditionChanged.LEGACY
+                            else -> e.message ?: "Download interrupted"
+                        },
+                        canRestart = restartable,
                         paused = true,
+                        progress = null,
                         retained = (completed ?: staging.part).length(),
                     )
                 }
