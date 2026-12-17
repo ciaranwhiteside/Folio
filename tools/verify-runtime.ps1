@@ -46,4 +46,7 @@ try {
     Write-Output "FFmpeg $($media.version) with $($media.decoders.Count) decoders. Report in $work/media.json"
 } finally {
     $env:JAVA_TOOL_OPTIONS=$prior
+    if ($windows -and $process -and $process.HasExited) {
+        & "$PSScriptRoot/clear-runtime-cache.ps1" -Run $folder.Name
+    }
 }
