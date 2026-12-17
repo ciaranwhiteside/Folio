@@ -40,6 +40,77 @@ class DocumentReaderTest {
     }
 
     @Test
+    fun passageNoteRotation() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("passageNotes") == "yes")
+        val library = (context.applicationContext as FolioApp).store
+        runBlocking { library.ready.await() }
+        val keys = listOf("saved", "notes", "saved-sources")
+        Assume.assumeTrue(keys.all { library.read(it).orEmpty().isEmpty() })
+        val (page, selections) = LocalZim(File(context.filesDir, "archives/paper61.zim")).use { zim ->
+            val article = zim.search("Climate change").first()
+            val blocks = readingBlocks(article.path, zim.resource(article.path).second)
+            article.copy(book = "paper61") to runBlocking { keyPassages(blocks) }
+        }
+        val original = "Watching the sea #climate"
+        val expected = "$original\n\n“${selections.first().text}”"
+        fun stored() = library.read("notes").orEmpty().decode(emptyList()).single().title
+        fun passages() {
+            see("Contents").click()
+            see("Key passages").click()
+            see("Selected offline")
+            device.waitForIdle()
+        }
+        fun checkDraft() {
+            see("Save note")
+            val field = requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10000))
+            Assert.assertEquals(expected, field.text)
+            Assert.assertEquals(original, stored())
+        }
+        try {
+            library.write("saved", listOf(page).encode())
+            library.write("notes", listOf(page.copy(title = original)).encode())
+            open(page)
+            passages()
+            see("Add to note").click()
+            shot("draft66")
+            checkDraft()
+            device.setOrientationLeft()
+            val deadline = android.os.SystemClock.elapsedRealtime() + 5000
+            while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                val bounds = device.findObject(By.text("Save note"))?.visibleBounds
+                if (bounds != null && bounds.height() > 0 && bounds.bottom <= device.displayHeight &&
+                    device.displayWidth > device.displayHeight) break
+                android.os.SystemClock.sleep(100)
+            }
+            checkDraft()
+            Assert.assertTrue(see("Save note").visibleBounds.height() > 0)
+            shot("landscape66")
+            Assert.assertTrue(device.displayWidth > device.displayHeight)
+            device.setOrientationNatural()
+            device.waitForIdle()
+            see("Cancel").click()
+            see("Discard changes?")
+            requireNotNull(device.findObject(By.text("Discard"))).click()
+            Assert.assertEquals(original, stored())
+            passages()
+            see("Add to note").click()
+            checkDraft()
+            see("Save note").click()
+            device.waitForIdle()
+            Assert.assertEquals(expected, stored())
+            passages()
+            see("View in note")
+        } finally {
+            device.unfreezeRotation()
+            keys.forEach { key ->
+                val rows = library.read(key).orEmpty().decode(emptyList())
+                if (rows.any { it.book == page.book })
+                    library.write(key, rows.filterNot { it.book == page.book }.encode())
+            }
+        }
+    }
+
+    @Test
     fun keyPassageNavigation() {
         Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("passages") == "yes")
         val (page, selections) = LocalZim(File(context.filesDir, "archives/paper61.zim")).use { zim ->

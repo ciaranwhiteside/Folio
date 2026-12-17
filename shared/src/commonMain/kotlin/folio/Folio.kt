@@ -1135,6 +1135,10 @@ fun Folio(
             fun cancelEdit() {
                 if (draft == note(target)) editing = null else discarding = true
             }
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val availableHeight = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height -
+                WindowInsets.ime.getBottom(density)
+            val compactEditor = availableHeight < with(density) { 480.dp.roundToPx() }
             if (discarding)
                 AlertDialog(
                     { discarding = false },
@@ -1148,7 +1152,9 @@ fun Folio(
             else
                 AlertDialog(
                     ::cancelEdit,
-                    title = { Text(target.notebookTitle(), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    title = if (compactEditor) null else {
+                        { Text(target.notebookTitle(), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    },
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             OutlinedTextField(
@@ -1166,11 +1172,18 @@ fun Folio(
                                         Text("Remove ${draft.length - NOTE_LIMIT} characters to save")
                                     else Text("${draft.length} / $NOTE_LIMIT")
                                 },
-                                label = { Text("Private note") },
-                                minLines = 3,
-                                maxLines = 8,
+                                modifier = Modifier.fillMaxWidth(),
+                                label = {
+                                    Text(
+                                        if (compactEditor) "Private note · ${target.notebookTitle()}" else "Private note",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                minLines = if (compactEditor) 1 else 3,
+                                maxLines = if (compactEditor) 4 else 8,
                             )
-                            Text(
+                            if (!compactEditor) Text(
                                 "Saved on this device with your bookmark. Use #tags to group notes.",
                                 Modifier.padding(top = 8.dp),
                                 style = MaterialTheme.typography.bodySmall,
@@ -1195,6 +1208,7 @@ fun Folio(
                             Text("Save note")
                         }
                     },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !compactEditor),
                     dismissButton = { TextButton(::cancelEdit) { Text("Cancel") } },
                 )
         }
