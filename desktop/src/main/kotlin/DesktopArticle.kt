@@ -106,6 +106,8 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
         }
     }
     val scope = rememberCoroutineScope()
+    var reference by remember(page) { mutableStateOf<String?>(null) }
+    reference?.let { ReferenceDialog(it) { reference = null } }
     fun jump(anchor: String?) {
         if (anchor.isNullOrBlank()) return
         val target = blocks.indexOfFirst { it.anchor == anchor }
@@ -185,7 +187,8 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
                                     ) {
                                         val dest = ref.substringBefore('#')
                                         val anchor = ref.substringAfter('#', "").ifBlank { null }
-                                        if (dest == page.path && anchor != null) jump(anchor)
+                                        if (span.reference != null) reference = span.reference
+                                        else if (dest == page.path && anchor != null) jump(anchor)
                                         else
                                             navigate(
                                                 Page(page.book, dest, span.text, anchor = anchor)

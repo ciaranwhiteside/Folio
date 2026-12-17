@@ -37,12 +37,13 @@ internal fun readingCopy(
     photos: MutableList<ArchivePhoto>? = null,
     onShelf: ((String) -> Unit)? = null,
     archive: ArticleSource? = null,
+    references: MutableList<String>? = null,
     onExcerpt: ((String) -> Unit)? = null,
 ): ByteArray {
     if (bytes.size > 1_500_000) return bytes
     val html = bytes.decodeToString()
     if (
-        photos == null &&
+        references == null && photos == null &&
             onExcerpt == null &&
             !html.contains("infobox") &&
             !html.contains("preview-warning") &&
@@ -70,6 +71,23 @@ internal fun readingCopy(
                     table.parents().any { it.tagName() == "details" || it.tagName() == "table" }
                 }
             var changed = prepareOffline(doc, onShelf)
+            if (references != null) {
+                val notes = folio.referenceTexts(doc)
+                if (notes.isNotEmpty()) {
+                    val indices = mutableMapOf<String, Int>()
+                    for (link in doc.select("a[href]")) {
+                        val href = link.attr("href")
+                        if ('#' !in href) continue
+                        val dest = folio.localReference(path, href) ?: continue
+                        if (!dest.startsWith("$path#")) continue
+                        val id = dest.substringAfter('#')
+                        val note = notes[id] ?: continue
+                        val index = indices.getOrPut(id) { references.add(note); references.lastIndex }
+                        link.attr("href", "https://folio.invalid/.folio/reference/$index")
+                        changed = true
+                    }
+                }
+            }
             if (archive != null && html.contains("<track", true)) addTranscript(doc, path, archive)
             if (archive != null && (html.contains("<video", true) || html.contains("<audio", true)))
                 nativePlayers(doc, path, archive)

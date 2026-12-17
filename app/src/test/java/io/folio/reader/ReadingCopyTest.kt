@@ -5,6 +5,43 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReadingCopyTest {
+    @Test fun wikipediaGlacierReferences() {
+        val file = java.io.File("../build/nopic15.zim")
+        org.junit.Assume.assumeTrue(file.isFile)
+        folio.LocalZim(file).use { zim ->
+            val path = zim.canonical("Glacier")
+            val html = zim.resource(path).second
+            val notes = mutableListOf<String>()
+            val prepared = readingCopy(html, path, references = notes)
+            val targets = Jsoup.parse(prepared.decodeToString()).select("a[href^=https://folio.invalid/.folio/reference/]")
+            val spans = folio.readingBlocks(path, html).flatMap { it.spans }.mapNotNull { it.reference }
+            println("Glacier: ${notes.size} notes, ${targets.size} WebView links, ${spans.size} desktop links")
+            assertTrue(notes.isNotEmpty() && targets.isNotEmpty())
+            assertTrue(targets.all { it.attr("href").substringAfterLast('/').toInt() in notes.indices })
+            assertTrue(spans.any { it in notes })
+        }
+    }
+
+    @Test fun previewSamePageReferencesOnly() {
+        val html = """
+            <p>Sea <a href="#cite_note-1"><span>[</span>1<span>]</span></a> <a href="Sea#cite_note-1">[2]</a>
+            <a href="#foot">[3]</a> <a href="#History">History</a>
+            <a href="Ocean#foot">Ocean</a> <a href="#cite_note-empty">Empty</a></p>
+            <ol><li id="cite_note-1"><span class="mw-cite-backlink">↑</span>
+            <span class="reference-text">Tides <i>and</i> currents.</span></li></ol>
+            <aside id="foot" epub:type="footnote"><a role="doc-backlink">Return</a>Moon phases</aside>
+            <div id="cite_note-empty"></div><h2 id="History">History</h2>
+        """.trimIndent().encodeToByteArray()
+        val notes = mutableListOf<String>()
+        val doc = Jsoup.parse(readingCopy(html, "Sea", references = notes).decodeToString())
+        assertEquals(listOf("Tides and currents.", "Moon phases"), notes)
+        assertEquals(listOf("https://folio.invalid/.folio/reference/0", "https://folio.invalid/.folio/reference/0",
+            "https://folio.invalid/.folio/reference/1", "#History", "Ocean#foot", "#cite_note-empty"),
+            doc.select("p a").eachAttr("href"))
+        val spans = folio.readingBlocks("Sea", html).flatMap { it.spans }
+        assertEquals(listOf(notes[0], notes[0], notes[1]), spans.mapNotNull { it.reference })
+    }
+
     @Test
     fun styleBeforeBodyKeepsPrologueAndByteOffsets() {
         val header = "\uFEFF<!DOCTYPE html>\n<html lang='fr' title='Fôret'><head>"

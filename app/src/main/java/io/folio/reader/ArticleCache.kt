@@ -9,6 +9,7 @@ internal data class ArticleDocument(
     val excerpt: String,
     val shelf: String? = null,
     val photos: List<ArchivePhoto> = emptyList(),
+    val references: List<String> = emptyList(),
 )
 
 /** HTML only. The reader still resolves every resource against its own archive. */
@@ -19,7 +20,7 @@ internal class ArticleCache {
             override fun sizeOf(key: Triple<Long, String, String>, value: ArticleDocument) =
                 value.bytes.size +
                     value.excerpt.length * 2 +
-                    256 +
+                    256 + value.references.sumOf { 64 + it.length * 2 } +
                     value.photos.sumOf { 128 + 2 * (it.path.length + it.caption.length) }
         }
     private val locks = Array(8) { Any() }
@@ -54,8 +55,9 @@ internal class ArticleCache {
             var excerpt = ""
             val photos = mutableListOf<ArchivePhoto>()
             var shelf: String? = null
-            val bytes = readingCopy(raw, path, photos, { shelf = it }, archive) { excerpt = it }
-            return ArticleDocument(mime, bytes, excerpt, shelf, photos).also {
+            val references = mutableListOf<String>()
+            val bytes = readingCopy(raw, path, photos, { shelf = it }, archive, references) { excerpt = it }
+            return ArticleDocument(mime, bytes, excerpt, shelf, photos, references).also {
                 if (key.first == generation.get()) cache.put(key, it)
             }
         }

@@ -263,6 +263,9 @@ internal fun ArchiveView(
     key(dark, retry, section, design, textScale, serif) {
         val redirecting = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
         var web by remember { mutableStateOf<ArticleWebView?>(null) }
+        var references by remember { mutableStateOf(emptyList<String>()) }
+        var reference by remember { mutableStateOf<String?>(null) }
+        reference?.let { folio.ReferenceDialog(it) { reference = null } }
         var photos by remember { mutableStateOf(emptyList<ArchivePhoto>()) }
         var photo by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(-1) }
         if (photo in photos.indices)
@@ -488,6 +491,10 @@ internal fun ArchiveView(
                                         media = target.removePrefix(".folio/play/")
                                         return true
                                     }
+                                    if (target.startsWith(".folio/reference/")) {
+                                        reference = target.substringAfterLast('/').toIntOrNull()?.let { references.getOrNull(it) }
+                                        return true
+                                    }
                                     if (target.startsWith(".folio/photo/")) {
                                         target
                                             .substringAfterLast('/')
@@ -561,6 +568,7 @@ internal fun ArchiveView(
                                                     }
                                                     view.post {
                                                         if (web === view) {
+                                                            references = document.references
                                                             photos = document.photos
                                                             directory = document.shelf
                                                         }

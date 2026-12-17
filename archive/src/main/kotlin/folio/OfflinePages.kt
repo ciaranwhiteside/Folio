@@ -5,7 +5,27 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.*
 import org.jsoup.parser.Parser
 
-data class ArticleSpan(val text: String, val link: String? = null)
+data class ArticleSpan(val text: String, val link: String? = null, val reference: String? = null)
+
+// Extract only labelled notes. Normal section anchors retain their navigation behaviour.
+fun referenceTexts(doc: Document): Map<String, String> {
+    val notes = mutableMapOf<String, String>()
+    var remaining = 128_000
+    for (node in doc.select("[id]")) {
+        if (notes.size >= 512 || remaining <= 0) break
+        val id = node.id()
+        if (id.length !in 1..256) continue
+        if (!id.startsWith("cite_note-") && node.attr("role") !in setOf("doc-footnote", "doc-endnote") &&
+            node.attr("epub:type") !in setOf("footnote", "endnote") && !node.hasClass("footnote")) continue
+        val text = (node.selectFirst(".reference-text, .mw-reference-text") ?: node).clone().apply {
+            select(".mw-cite-backlink, .backlink, [role=doc-backlink], script, style").remove()
+        }.text().trim()
+        if (text.isEmpty() || text.length > minOf(remaining, 6000)) continue
+        notes[id] = text
+        remaining -= text.length
+    }
+    return notes
+}
 
 data class ArticleBlock(
     val tag: String,
@@ -41,6 +61,7 @@ fun readingBlocks(path: String, html: ByteArray): List<ArticleBlock> {
             "style,script,nav,footer,noscript,.mw-editsection,.navbox,.preview-warning,.noprint,form"
         )
         .remove()
+    val references = referenceTexts(doc)
     val blocks = mutableListOf<ArticleBlock>()
     val spans = mutableListOf<ArticleSpan>()
     val counters = mutableMapOf<Element, Long>()
@@ -57,7 +78,13 @@ fun readingBlocks(path: String, html: ByteArray): List<ArticleBlock> {
         if (depth > 96 || blocks.size >= 12000) return
         if (node is TextNode) {
             val text = if (tag == "pre") node.wholeText else node.text()
-            if (text.isNotBlank() || spans.isNotEmpty()) spans.add(ArticleSpan(text, link))
+            if (text.isNotBlank() || spans.isNotEmpty()) {
+                val note = if (link != null && link.startsWith("$path#")) references[link.substringAfter('#')] else null
+                val last = spans.lastOrNull()
+                if (note != null && last != null && last.link == link && last.text.length + text.length <= 128)
+                    spans[spans.lastIndex] = last.copy(text = last.text + text)
+                else spans.add(ArticleSpan(text, link, note))
+            }
             return
         }
         if (node !is Element) return
