@@ -1,10 +1,12 @@
 # Package the tested Windows app image with component hashes and available notices.
-param([string]$Version='0.39.0', [string]$OutputFolder = "$PSScriptRoot/../Previews")
+param([string]$Version='0.43.0', [string]$OutputFolder = "$PSScriptRoot/../Previews")
 $ErrorActionPreference='Stop'
 if($Version -notmatch '^\d+\.\d+(\.\d+)?$'){throw 'Invalid version'}
 $root=Split-Path $PSScriptRoot -Parent
 $image=Join-Path $root 'desktop/build/compose/binaries/main/app/Folio'
 if(!(Test-Path -LiteralPath "$image/Folio.exe")){throw 'Run :desktop:createDistributable first'}
+. "$PSScriptRoot/windows-preview-version.ps1"
+Assert-FolioWindowsVersion $image $Version
 & "$PSScriptRoot/desktop-notices.ps1" -Image $image
 & "$PSScriptRoot/desktop-notices.ps1" -Image $image -Verify
 $target=Join-Path $OutputFolder "Folio-Windows-$Version-x64.zip"

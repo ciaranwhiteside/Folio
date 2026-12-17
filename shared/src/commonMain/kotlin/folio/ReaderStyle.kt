@@ -16,10 +16,10 @@ internal data class ReaderStyle(val design: ReadingDesign, val serif: Boolean, v
     }
 }
 
-internal val readerStyles = listOf(
+internal fun readerStyles(paper: Paper) = listOf(
     "Book" to ReaderStyle(ReadingDesign(Paper.Warm), true, 110),
     "Study" to ReaderStyle(ReadingDesign(Paper.Mist, 2, 1), false, 100),
     "Evening" to ReaderStyle(ReadingDesign(Paper.Dusk, 2, 1), true, 110),
     "Compact" to ReaderStyle(ReadingDesign(Paper.Auto, 0, 0), false, 100),
-    "Large print" to ReaderStyle(ReadingDesign(Paper.Auto, 2, 0), false, 130),
+    "Large print" to ReaderStyle(ReadingDesign(paper, 2, 0), false, 130),
 )

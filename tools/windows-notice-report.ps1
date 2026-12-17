@@ -1,6 +1,6 @@
 # Evidence for review, not a determination of distribution rights.
 param(
-    [string]$Package = "$PSScriptRoot/../Previews/Folio-Windows-0.39.0-x64.zip",
+    [string]$Package = "$PSScriptRoot/../Previews/Folio-Windows-0.43.0-x64.zip",
     [string]$Report = "$PSScriptRoot/../build/windows-notice-review.csv"
 )
 $ErrorActionPreference = 'Stop'

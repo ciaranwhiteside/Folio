@@ -174,7 +174,7 @@ internal fun ReadingSheet(
                     }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val styles = listOfNotNull(favourite?.let { "My style" to it }) + readerStyles
+                        val styles = listOfNotNull(favourite?.let { "My style" to it }) + readerStyles(draft.paper)
                         styles.forEach { (label, style) ->
                             val chosen = current == style && (label == "My style" || favourite != current)
                             val swatch = style.design.paper.resolve(dark)

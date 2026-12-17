@@ -1,5 +1,5 @@
 # Compare the locally packaged preview to the app image before starting its test mode.
-param([string]$Version = '0.39.0')
+param([string]$Version = '0.43.0')
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT' -or $Version -notmatch '^\d+\.\d+(\.\d+)?$') { throw 'Expected a Windows preview version' }
 $root = Split-Path $PSScriptRoot -Parent
@@ -15,6 +15,8 @@ New-Item -ItemType Directory -Path $work | Out-Null
 try {
     [IO.Compression.ZipFile]::ExtractToDirectory($package, $work)
     $copy = Join-Path $work 'Folio'
+    . "$PSScriptRoot/windows-preview-version.ps1"
+    Assert-FolioWindowsVersion $copy $Version
     $files = @(Get-ChildItem -LiteralPath $image -Recurse -File -Force)
     if (!$files.Count -or @(Get-ChildItem -LiteralPath $work -Recurse -File -Force).Count -ne $files.Count) {
         throw 'Preview file count mismatch'

@@ -4,7 +4,11 @@ import kotlin.test.*
 
 class DiscoveryTest {
     @Test fun readingPresetsRoundTrip() {
-        for ((_, style) in readerStyles) assertEquals(style, ReaderStyle.read(style.encode()))
+        for (paper in Paper.entries) {
+            val styles = readerStyles(paper)
+            for ((_, style) in styles) assertEquals(style, ReaderStyle.read(style.encode()))
+            assertEquals(paper, styles.single { it.first == "Large print" }.second.design.paper)
+        }
         assertNull(ReaderStyle.read("Warm,0,1|true|500"))
         assertNull(ReaderStyle.read("Missing,0,1|true|110"))
     }
