@@ -98,7 +98,10 @@ internal fun DocumentSearch(file: File, initial: String, close: () -> Unit, sele
                 when {
                     query.isEmpty() -> Text(if (epub) "Search chapter titles and text." else "Choose a match to open it in text view.")
                     pages.isEmpty() && (searching || failure != null) -> Unit
-                    pages.isEmpty() -> Text(if (epub) "No matches in this book." else "No matches in accessible text. Scanned pages may contain only images.")
+                    pages.isEmpty() -> {
+                        Text(if (epub) "No matches in this book." else "No matches in accessible text. Scanned pages may contain only images.")
+                        folio.ShorterPassageSearch(query) { input = it }
+                    }
                     else -> {
                         if (pages.size > LIBRARY_LIMIT)
                             Text(if (epub) "First $LIBRARY_LIMIT matching chapters" else "First $LIBRARY_LIMIT matching pages")

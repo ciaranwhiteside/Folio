@@ -421,6 +421,7 @@ private fun DocumentFinder(
                     } else if (!working && failed < count) {
                         Text(if (epub == null) "No matches in selectable text"
                             else if (unavailable > 0) "No matches in readable chapters" else "No matches in this book")
+                        folio.ShorterPassageSearch(q) { query = it }
                     }
                     if (epub != null && unavailable > 0) Text(incompleteChapterMessage(unavailable))
                     else if (failed > 0) Text("Couldn’t read $failed of $scanned sections")

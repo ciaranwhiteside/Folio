@@ -43,6 +43,16 @@ class NotebookTest {
             buildString { rows.writeQuotes(this) })
     }
 
+    @Test fun failedShortPhrasesOfferDistinctSourceWords() {
+        assertEquals(listOf("Greenhouse", "gases"), passageKeywords("Greenhouse, gases GASes"))
+        assertEquals(listOf("東京", "海"), passageKeywords("東京・海"))
+        assertEquals(listOf("cafe\u0301", "sun"), passageKeywords("sun cafe\u0301"))
+        assertEquals(listOf("solar", "wind", "on", "a"), passageKeywords("solar wind on a x"))
+        assertTrue(passageKeywords("planet").isEmpty())
+        assertTrue(passageKeywords(" .. ").isEmpty())
+        assertTrue(passageKeywords("solar wind ".repeat(6)).isEmpty())
+    }
+
     @Test fun shorterPassagesKeepUnicodeAndNeverExpandTheQuery() {
         assertNull(passageEnds("short query"))
         val text = "A" + "🌊".repeat(60) + "Z"

@@ -63,9 +63,28 @@ internal fun interiorPhrase(query: String): String? {
     return query.substring(best)
 }
 
+internal fun passageKeywords(query: String): List<String> {
+    val text = query.trim()
+    if (text.length !in 2..47) return emptyList()
+    val words = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}]*""").findAll(text)
+        .map { it.value }.toList()
+    if (words.size < 2) return emptyList()
+    return words.distinctBy { it.lowercase() }.sortedByDescending { it.length }.take(4)
+}
+
 @Composable
 fun ShorterPassageSearch(query: String, choose: (String) -> Unit) {
-    val (start, end) = passageEnds(query) ?: return
+    val ends = passageEnds(query)
+    if (ends == null) {
+        val words = passageKeywords(query)
+        if (words.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
+            words.forEach { word ->
+                TextButton({ choose(word) }) { Text("Find “$word”") }
+            }
+        }
+        return
+    }
+    val (start, end) = ends
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         TextButton({ choose(start) }) { Text("Find beginning") }
         interiorPhrase(query)?.let { phrase ->
