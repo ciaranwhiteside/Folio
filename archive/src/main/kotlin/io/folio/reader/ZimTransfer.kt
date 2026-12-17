@@ -143,10 +143,10 @@ internal class Staging(
             }
             try {
                 val offset = if (resume) maxOf(0L, current - overlap) else 0L
+                val ifRange = if (resume && validator.isFile) validator.readText() else null
                 if (resume) {
                     connection.setRequestProperty("Range", "bytes=$offset-")
-                    if (validator.isFile)
-                        connection.setRequestProperty("If-Range", validator.readText())
+                    if (ifRange != null) connection.setRequestProperty("If-Range", ifRange)
                 }
                 currentCoroutineContext().ensureActive()
                 val response = connection.responseCode
@@ -159,7 +159,12 @@ internal class Staging(
                         val declared = connection.contentLengthLong
                         if (declared >= 0 && declared != span)
                             throw IOException("Inconsistent response length")
-                        if (resume && range.total != expected) {
+                        // Some mirrors ignore If-Range. A matching tail cannot establish
+                        // that earlier bytes are unchanged when the validator conflicts.
+                        val returned = ifRange?.let {
+                            connection.getHeaderField(if (it.startsWith('"')) "ETag" else "Last-Modified")
+                        }
+                        if (resume && (range.total != expected || (returned != null && returned != ifRange))) {
                             resume = false
                             continue
                         }

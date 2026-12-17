@@ -176,6 +176,34 @@ class StagingTest {
     }
 
     @Test
+    fun conflictingRangeValidatorRequiresFullPrefixComparison() {
+        for ((header, old, new) in listOf(
+            Triple("ETag", "\"first\"", "\"second\""),
+            Triple("Last-Modified", "Mon, 01 Jun 2026 00:00:00 GMT", "Tue, 02 Jun 2026 00:00:00 GMT")
+        )) {
+            val file = stage()
+            val prefix = content.copyOf(265536)
+            file.part.writeBytes(prefix)
+            val validator = File(file.part.path + ".validator")
+            validator.writeText(old)
+            // Identical size and overlap, but a change far before the overlap.
+            val changed = content.copyOf().apply { this[100] = (this[100] + 1).toByte() }
+            val partial = object : Reply(206, changed.copyOfRange(200000, changed.size), "bytes 200000-600015/600016") {
+                override fun getHeaderField(name: String?) = if (name == header) new else super.getHeaderField(name)
+            }
+            val full = Reply(200, changed)
+            var calls = 0
+            assertThrows(EditionChanged::class.java) {
+                runBlocking { file.fetchFrom({ if (++calls == 1) partial else full }) { _, _ -> } }
+            }
+            assertEquals(2, calls)
+            assertNull(full.getRequestProperty("Range"))
+            assertEquals(old, validator.readText())
+            assertArrayEquals(prefix, file.part.readBytes())
+        }
+    }
+
+    @Test
     fun checksMirrorOverlap() =
         runBlocking<Unit> {
             for (changed in listOf(true, false)) {
