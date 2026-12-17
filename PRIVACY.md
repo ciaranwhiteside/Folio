@@ -8,7 +8,7 @@ By default Folio keeps saved page titles, collection names, page identifiers and
 
 ## Notebook exports
 
-Folio JSON backups include saved page titles, archive identifiers, article paths, notes and available collection names. The backup is unencrypted. Imported bookmarks can remain on this device even without their source collections.
+Folio JSON exports and ZIP backups include saved page titles, archive identifiers, article paths, notes and available collection names. The backup is unencrypted. Imported bookmarks can remain on this device even without their source collections.
 
 In Saved, Export lets you choose Notebook (Markdown) or References (RIS). Markdown includes the matching page titles, collection names and notes, including tags. RIS includes page titles and collection names only. For documents inside archives, page titles can include the embedded document name. The file is unencrypted. The destination you choose may sync it to a cloud provider. Deleting notes in Folio leaves exported copies intact.
 
@@ -32,7 +32,7 @@ On Android, compatible linked ZIMs can be searched through a read-only file desc
 
 ## Optional actions
 
-When reading history is enabled, Folio saves a bounded list of tab and page references. Turning off history clears the saved tab list. Notebook exports are unencrypted JSON containing saved titles, collection identifiers, paths and note text. Folio does not control copies you export or the storage service you choose. Import keeps existing notes on conflicts. In the development build you can review changes and choose to append imported text before confirming. Kiwix XML is read locally. Identifiers are matched against your collections and the importer does not visit the supplied URLs.
+When reading history is enabled, Folio saves a bounded list of tab and page references. Turning off history clears the saved tab list. Notebook exports are unencrypted ZIP or JSON containing saved titles, collection identifiers, paths and note text. Folio does not control copies you export or the storage service you choose. Import keeps existing notes on conflicts. In the development build you can review changes and choose to append imported text before confirming. Kiwix XML is read locally. Identifiers are matched against your collections and the importer does not visit the supplied URLs.
 
 Read aloud requests an installed voice marked as offline from the Android text-to-speech engine. The engine receives the text being read. Voice search opens a separate speech recognition app and requests offline recognition. That provider may process audio online. Share text opens the Android chooser with a title and up to 50,000 characters of text.
 

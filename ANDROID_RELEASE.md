@@ -21,6 +21,8 @@ On a fresh disposable FolioQA emulator, run `./tools/verify-preview-pair.ps1 -Se
 
 Use a fresh disposable FolioQA emulator with the debug app and test APK installed. Run `io.folio.reader.NotebookRestartTest` with `-e notebookPhase seed`, force-stop `io.folio.reader`, then repeat with `-e notebookPhase verify`. The seed requires empty notebook keys. Both phases compare 20,000 synthetic bookmarks, 20,000 multilingual notes and 100 source names after JSON decoding and import planning. Remove the disposable emulator afterward. This tests the persistence path separately from the system file picker.
 
+For a separate cross-platform ZIP check, run the desktop NotebookBackupTest to generate `desktop/build/desktop-notebook.zip`. On another fresh emulator, copy this fixture into the test app’s cache under the same filename. Run the same seed and verify steps with `-e notebookZip yes` in both phases. This checks 25,000 bookmarks, 25,000 notes and 100 collection names. Retrieve `cache/android-notebook.zip` with run-as and compare the SHA-256 of the uncompressed `folio-notebook-v1` member in both ZIPs. ZIP timestamps can differ.
+
 ## Interrupted reader cache recovery
 
 Use a fresh disposable emulator with the debug app and instrumentation APKs. Run io.folio.reader.CacheRestartTest with `-e cachePhase seed`, force-stop io.folio.reader and rerun with `-e cachePhase verify`. Seed leaves three 1 MiB simulated partial copies, an unrelated file and a symlink. Verify checks that startup removes only the copies before cleaning the two test controls. Run the linked PDF and EPUB reader tests afterward.

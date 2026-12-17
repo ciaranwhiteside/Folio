@@ -22,14 +22,14 @@ internal fun DesktopNotebook(
             pending = null
         }
     }
-    fun choose(export: Boolean) {
+    fun choose(export: Boolean, backup: Boolean = false) {
         val dialog =
             FileDialog(
                 null as java.awt.Frame?,
-                if (export) "Export Folio notebook" else "Import Folio JSON or Kiwix XML",
+                if (export) "Export Folio notebook" else "Import Folio ZIP, JSON or Kiwix XML",
                 if (export) FileDialog.SAVE else FileDialog.LOAD,
             )
-        if (export) dialog.file = "Folio-notebook.json"
+        if (export) dialog.file = if (backup) "Folio-notebook.zip" else "Folio-notebook.json"
         dialog.isVisible = true
         val file = dialog.files.firstOrNull()
         dialog.dispose()
@@ -39,7 +39,15 @@ internal fun DesktopNotebook(
                 runCatching {
                         val exchange =
                             NotebookExchange(Desktop.archives.value.associate { it.id to it.id })
-                        if (export) {
+                        if (backup) {
+                            withContext(Dispatchers.IO) {
+                                val data = exchange.backup(saved, notes, sources)
+                                java.nio.file.Files.newOutputStream(
+                                    file.toPath(), java.nio.file.StandardOpenOption.CREATE_NEW
+                                ).use { data.write(it) }
+                            }
+                            "Backup saved"
+                        } else if (export) {
                             withContext(Dispatchers.IO) {
                                 val data = exchange.encode(saved, notes, sources)
                                 java.nio.file.Files.write(
@@ -52,27 +60,27 @@ internal fun DesktopNotebook(
                         } else {
                             val result =
                                 withContext(Dispatchers.IO) {
-                                    exchange.decode(
-                                        file.inputStream().use { it.limitedBytes(4000000) }
-                                    )
+                                    file.inputStream().use(exchange::read)
                                 }
                             pending = result
                             ""
                         }
                     }
                     .getOrDefault(
-                        if (export) "Choose a new filename. The export limit is 4 MB."
-                        else "Choose Folio JSON or Kiwix XML up to 4 MB."
+                        if (backup) "Choose a new filename. Backup limit is 100,000 entries or 32 MB before compression."
+                        else if (export) "Choose a new filename or use Back up for notebooks over 4 MB."
+                        else "Choose a Folio backup, Folio JSON or Kiwix XML."
                     )
         }
     }
     Text("Bookmarks and notes", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Import Folio JSON or Kiwix XML. Keep bookmarks even when collections are unavailable.",
+        BACKUP_HINT,
         style = MaterialTheme.typography.bodySmall,
     )
-    Row {
-        TextButton({ choose(true) }) { Text("Export") }
+    FlowRow {
+        TextButton({ choose(true, backup = true) }) { Text("Back up") }
+        TextButton({ choose(true) }) { Text("Export JSON") }
         TextButton({ choose(false) }) { Text("Import") }
     }
     if (message.isNotEmpty()) Text(message)

@@ -4,7 +4,9 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
-**In development** Review a Folio JSON or Kiwix XML import before saving. Review additions lists new bookmarks and notes. If a page has different notes, compare both versions and select Append to my note to keep both within the 4,000-character limit. Unselected conflicts keep the local version. Cancel leaves the notebook unchanged. If saving fails, retry from the review. Android commits all three notebook fields together. Desktop finishes publishing an interrupted import on restart.
+**In development** Choose Back up in notebook settings for an unencrypted Folio ZIP. It includes bookmarks, notes and collection names. Keep the ZIP private and import it directly without extracting it. The limit is 100,000 bookmarks, 100,000 notes and 32 MB of uncompressed record data. Export JSON remains available for older readers, up to 20,000 bookmarks and 4 MB. Neither format includes archive files.
+
+Review a Folio ZIP, Folio JSON or Kiwix XML import before saving. Review additions lists new bookmarks and notes. If a page has different notes, compare both versions and select Append to my note to keep both within the 4,000-character limit. Unselected conflicts keep the local version. Cancel leaves the notebook unchanged. If saving fails, retry from the review. Android commits all three notebook fields together. Desktop finishes publishing an interrupted import on restart.
 
 **[0.26 preview](FOLIO_026.md)** In Downloads, use Needs attention to find interrupted transfers and pending actions. Search by title, language or edition, such as “English text only”. Counts follow the search. Filters leave the queue order and network preferences unchanged.
 

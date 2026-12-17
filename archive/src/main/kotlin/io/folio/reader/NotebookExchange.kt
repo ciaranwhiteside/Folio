@@ -16,7 +16,7 @@ internal data class ImportResult(
 private val safeId = Regex("[a-zA-Z0-9_-]{1,128}")
 private val zimId = Regex("zim-[a-f0-9]{32}")
 
-private fun Page.validate() {
+internal fun Page.validate() {
     require(
         safeId.matches(book) && path.length <= 4096 && title.length <= 8192 && '\u0000' !in path
     )
@@ -45,6 +45,25 @@ internal class NotebookExchange(private val ids: Map<String, String>) {
                 p.copy(book = moves[p.book] ?: p.book)
             }
             .encode()
+
+    fun backup(saved: List<Page>, notes: List<Page>, sources: Map<String, String>): NotebookBackup {
+        val moves = uniqueMoves(saved) { ids[it] ?: it }
+        fun portable(page: Page) = moves[page.book]?.let { page.copy(book = it) } ?: page
+        val labels = saved.asSequence().map { it.book }.distinct().mapNotNull { book ->
+            sources[book]?.let { portable(Page(book, "", it)) }
+        }.toList()
+        return NotebookBackup(saved.map(::portable), notes.map(::portable), labels)
+    }
+
+    fun read(input: java.io.InputStream): ImportResult {
+        val stream = input.buffered()
+        stream.mark(2)
+        val zip = stream.read() == 80 && stream.read() == 75
+        stream.reset()
+        if (!zip) return decode(stream.limitedBytes(4000000))
+        val data = NotebookBackup.read(stream)
+        return resolve(data.saved, data.notes, data.labels)
+    }
 
     fun encode(
         saved: List<Page>,
@@ -85,7 +104,10 @@ internal class NotebookExchange(private val ids: Map<String, String>) {
             require(entries.size <= 20000 && entries.encode() == raw)
             return entries.onEach { it.validate() }
         }
-        val original = rows("saved")
+        return resolve(rows("saved"), rows("notes"), if (json.has("sources")) rows("sources") else emptyList())
+    }
+
+    private fun resolve(original: List<Page>, notes: List<Page>, names: List<Page>): ImportResult {
         val moves =
             uniqueMoves(original) { id ->
                 if (id in ids) id else local[id.removePrefix("link-")] ?: id
@@ -94,16 +116,13 @@ internal class NotebookExchange(private val ids: Map<String, String>) {
         val bookmarks = original.map(::resolve)
         val keys = bookmarks.map { it.book to it.path }.toSet()
         val books = bookmarks.mapTo(hashSetOf()) { it.book }
-        val labels =
-            if (json.has("sources"))
-                rows("sources")
-                    .map(::resolve)
-                    .filter { it.book in books && it.title.isNotBlank() }
-                    .associate { it.book to it.title }
-            else emptyMap()
+        val labels = names.map(::resolve)
+            .filter { it.book in books && it.title.isNotBlank() }
+            .associate { it.book to it.title }
+        val guidePages = guides.associate { guide -> guide.id to guide.pages.associateBy { it.path } }
         return ImportResult(
-            bookmarks.encode().decode(guides),
-            rows("notes").map(::resolve).filter { it.book to it.path in keys },
+            bookmarks.map { guidePages[it.book]?.get(it.path) ?: it },
+            notes.map(::resolve).filter { it.book to it.path in keys },
             sources = labels,
         )
     }

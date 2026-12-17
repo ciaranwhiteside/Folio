@@ -205,6 +205,17 @@ internal fun NotebookFiles(
             pending = null
         }
     }
+    val backup = rememberLauncherForActivityResult(CreateDocument("application/zip")) { uri ->
+        if (uri != null) scope.launch {
+            message = runCatching {
+                withContext(Dispatchers.IO) {
+                    val data = exchange().backup(saved, notes, sources)
+                    requireNotNull(resolver.openOutputStream(uri, "wt")).use { data.write(it) }
+                }
+                "Backup saved"
+            }.getOrDefault("Couldn’t save. Backup limit is 100,000 entries or 32 MB before compression.")
+        }
+    }
     val export =
         rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
             if (uri != null)
@@ -219,7 +230,7 @@ internal fun NotebookFiles(
                                 }
                                 "Notebook exported"
                             }
-                            .getOrDefault("Could not export notebook (4 MB limit).")
+                            .getOrDefault("Could not export. Use Back up for notebooks over 4 MB.")
                 }
         }
     val importFile =
@@ -230,28 +241,25 @@ internal fun NotebookFiles(
                         runCatching {
                                 val result =
                                     withContext(Dispatchers.IO) {
-                                        val bytes =
-                                            requireNotNull(resolver.openInputStream(uri)).use {
-                                                it.limitedBytes(4000000)
-                                            }
-                                        exchange().decode(bytes)
+                                        requireNotNull(resolver.openInputStream(uri)).use(exchange()::read)
                                     }
                                 pending = result
                                 ""
                             }
-                            .getOrDefault("Choose Folio JSON or Kiwix bookmark XML up to 4 MB.")
+                            .getOrDefault("Choose a Folio backup, Folio JSON or Kiwix XML.")
                 }
         }
     Text("Bookmarks and notes", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Import Folio JSON or Kiwix XML. Keep bookmarks even when collections are unavailable.",
+        BACKUP_HINT,
         style = MaterialTheme.typography.bodySmall,
     )
-    Row {
-        TextButton({ export.launch("Folio-notebook.json") }) { Text("Export") }
+    FlowRow {
+        TextButton({ backup.launch("Folio-notebook.zip") }) { Text("Back up") }
+        TextButton({ export.launch("Folio-notebook.json") }) { Text("Export JSON") }
         TextButton({
             importFile.launch(
-                arrayOf("application/json", "text/plain", "application/xml", "text/xml")
+                arrayOf("application/zip", "application/x-zip-compressed", "application/json", "text/plain", "application/xml", "text/xml")
             )
         }) {
             Text("Import")
