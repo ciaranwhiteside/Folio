@@ -31,6 +31,7 @@ internal suspend fun EpubSource.searchChapters(
     bookId: String,
     term: String,
     early: (suspend (List<Page>) -> Unit)?,
+    limit: Int = folio.DOCUMENT_PREVIEW,
 ): List<Page> {
     val pending = mutableListOf<Page>()
     var total = 0
@@ -53,7 +54,7 @@ internal suspend fun EpubSource.searchChapters(
             early(pending.toList())
             pending.clear()
         }
-        if (total == 30) break
+        if (total == limit) break
     }
     currentCoroutineContext().ensureActive()
     if (failure != null && early != null) {

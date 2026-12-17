@@ -1899,11 +1899,20 @@ private fun Results(
     var limit by remember(query, searchBook) { mutableIntStateOf(120) }
     var result by remember(sources, query) { mutableStateOf(Batch(emptyList(), 0, false)) }
     val loading = query.isNotBlank() && result.scanned < sources.size
+    val documentPreviewFull = remember(result.matchesByBook) {
+        result.matchesByBook.any { (id, count) ->
+            count >= DOCUMENT_PREVIEW && isDocumentId(id)
+        }
+    }
     LaunchedEffect(sources, query, browse, retry) {
         if (query.isBlank() || browse) return@LaunchedEffect
         // Single-volume title lookups should respond at typing speed.
         if (sources.size > 8 || query.trim().length < 3) delay(140)
-        searchProgressively(sources, query, 960, platform::searchInStages).collect { result = it }
+        searchProgressively(sources, query, LIBRARY_LIMIT) { book, term, early ->
+            if (sources.size == 1 && isDocumentId(book.id))
+                platform.searchSingleDocument(book, term, early)
+            else platform.searchInStages(book, term, early)
+        }.collect { result = it }
     }
     val collections =
         remember(books, query, browse, scoped) {
@@ -2019,7 +2028,8 @@ private fun Results(
                             shape = CircleShape,
                         )
                         Text(
-                            if (includeDocuments) "Up to 30 matches per document"
+                            if (includeDocuments && sources.size == 1) "Up to $LIBRARY_LIMIT matching pages or chapters"
+                            else if (includeDocuments) "Up to $DOCUMENT_PREVIEW matches per document"
                             else "For this search only. Your file provider may use data.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
@@ -2114,12 +2124,16 @@ private fun Results(
                             )
                             if (result.pages.any { it.matchText.isNotBlank() })
                                 Text(
-                                    "Includes article text",
+                                    if (sources.size == 1 && isDocumentId(sources.first().id)) "Document text" else "Includes text",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.primary,
                                 )
                         }
                     }
+                    if (!loading && sources.size > 1 && documentPreviewFull)
+                        TextButton({ picking = true }, Modifier.padding(horizontal = 12.dp)) {
+                            Text("First $DOCUMENT_PREVIEW per document · Choose one to search further")
+                        }
                     if (sources.size > 12 && loading)
                         Text(
                             "Searched ${result.scanned} of ${sources.size} collections",
@@ -2217,7 +2231,7 @@ private fun Results(
             }
             if (!browse && (result.more || result.pages.size > limit) && !loading)
                 item {
-                    if (limit < 960) TextButton({ limit *= 2 }) { Text("Show more matches") }
+                    if (limit < LIBRARY_LIMIT) TextButton({ limit *= 2 }) { Text("Show more matches") }
                     else Text("Narrow your search to see more results.", Modifier.padding(20.dp))
                 }
         }

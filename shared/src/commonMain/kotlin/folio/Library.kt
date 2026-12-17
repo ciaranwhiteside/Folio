@@ -187,6 +187,12 @@ interface Platform {
         early: suspend (List<Page>) -> Unit,
     ): List<Page> = search(book, query)
 
+    suspend fun searchSingleDocument(
+        book: Book,
+        query: String,
+        early: suspend (List<Page>) -> Unit,
+    ): List<Page> = searchInStages(book, query, early)
+
     @Composable fun Article(page: Page, zoom: Int, dark: Boolean, navigate: (Page) -> Unit)
 }
 

@@ -605,15 +605,22 @@ class Library(private val app: Application, private val directory: String = "arc
         early: suspend (List<Page>) -> Unit,
     ) = lookup(book, query, early)
 
+    override suspend fun searchSingleDocument(
+        book: Book,
+        query: String,
+        early: suspend (List<Page>) -> Unit,
+    ) = lookup(book, query, early, folio.LIBRARY_LIMIT + 1)
+
     private suspend fun lookup(
         book: Book,
         query: String,
         early: (suspend (List<Page>) -> Unit)?,
+        documentLimit: Int = folio.DOCUMENT_PREVIEW,
     ): List<Page> =
         withContext(searchIO) {
             if (book.id.startsWith("link-doc-")) {
                 return@withContext documentGate.withLock {
-                    searchLinkedDocument(app.cacheDir, linked.document(book.id), book, query, early)
+                    searchLinkedDocument(app.cacheDir, linked.document(book.id), book, query, early, documentLimit)
                 }
             }
             indexLocks[book.id.hashCode() and 63].withLock {

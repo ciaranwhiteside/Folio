@@ -58,6 +58,14 @@ internal object Desktop : Platform {
         if (book.id.startsWith("zim-")) IndexPanel(index, File(paths.get(book.id, "")), book)
     }
 
+    override suspend fun searchSingleDocument(
+        book: Book,
+        query: String,
+        early: suspend (List<Page>) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        findDocument(File(paths.get(book.id, "")), book, query, early, LIBRARY_LIMIT + 1)
+    }
+
     override suspend fun searchInStages(
         book: Book,
         query: String,

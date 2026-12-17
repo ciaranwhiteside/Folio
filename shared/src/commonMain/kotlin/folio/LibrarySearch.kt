@@ -7,6 +7,11 @@ import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 
+const val DOCUMENT_PREVIEW = 30
+const val LIBRARY_LIMIT = 960
+
+internal fun isDocumentId(id: String) = id.startsWith("link-doc-") || id.startsWith("doc-")
+
 data class Batch(
     val pages: List<Page>,
     val scanned: Int,

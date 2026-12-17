@@ -55,6 +55,7 @@ internal suspend fun findDocument(
     book: Book,
     query: String,
     early: (suspend (List<Page>) -> Unit)? = null,
+    maxHits: Int = DOCUMENT_PREVIEW,
 ): List<Page> {
     val context = currentCoroutineContext()
     val q = documentTerm(query)
@@ -76,7 +77,7 @@ internal suspend fun findDocument(
                         documentExcerpt(writer.toString(), q)?.let {
                             hits.add(Page(book.id, i.toString(), "Page $i", matchText = it, findPassage = q))
                         }
-                        if (hits.size == 30) throw limit
+                        if (hits.size == maxHits) throw limit
                     }
                 }
                 try {
@@ -88,7 +89,7 @@ internal suspend fun findDocument(
             }
         "epub" ->
             EpubSource.open(file).use { epub ->
-                epub.searchChapters(book.id, q, early)
+                epub.searchChapters(book.id, q, early, maxHits)
             }
         else -> LocalZim(file).use { it.search(q) }
     }

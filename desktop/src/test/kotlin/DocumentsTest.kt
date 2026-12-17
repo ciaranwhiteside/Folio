@@ -43,6 +43,8 @@ class DocumentsTest {
             val hits = findDocument(file, book, "aurora")
             assertEquals((5..34).map { it.toString() }, hits.map { it.path })
             assertEquals("Aurora 29", hits.last().matchText.trim())
+            val expanded = findDocument(file, book, "aurora", maxHits = LIBRARY_LIMIT + 1)
+            assertEquals((5..38).map { it.toString() }, expanded.map { it.path })
         } finally {
             file.delete()
         }
@@ -198,7 +200,7 @@ class DocumentsTest {
                     zip.closeEntry()
                 }
                 write("META-INF/container.xml", """<container><rootfile full-path="book.opf"/></container>""")
-                val chapters = 1..13
+                val chapters = 1..1000
                 val items = chapters.joinToString("") {
                     """<item id="c$it" href="$it.xhtml" media-type="application/xhtml+xml"/>"""
                 }
@@ -214,16 +216,17 @@ class DocumentsTest {
                 }
             }
             val book = describeFile(file)
-            val batches = searchProgressively(listOf(book), "Aurora", 120) { b, q, send ->
-                findDocument(file, b, q, send)
+            val batches = searchProgressively(listOf(book), "Aurora", LIBRARY_LIMIT) { b, q, send ->
+                findDocument(file, b, q, send, LIBRARY_LIMIT + 1)
             }.toList()
             assertEquals("1.xhtml", batches.first().pages.single().path)
             val final = batches.last()
             assertEquals(setOf(book.id), final.incomplete)
             assertEquals(1, final.failures)
-            assertEquals(12, final.matchesByBook[book.id])
-            assertEquals((1..13).filter { it != 4 }.map { "$it.xhtml" }, final.pages.map { it.path })
-            assertEquals(final.pages, findDocument(file, book, "Aurora"))
+            assertEquals(LIBRARY_LIMIT + 1, final.matchesByBook[book.id])
+            assertTrue(final.more)
+            assertEquals((1..LIBRARY_LIMIT + 1).filter { it != 4 }.map { "$it.xhtml" }, final.pages.map { it.path })
+            assertEquals(final.pages.take(DOCUMENT_PREVIEW), findDocument(file, book, "Aurora"))
         } finally {
             file.delete()
         }

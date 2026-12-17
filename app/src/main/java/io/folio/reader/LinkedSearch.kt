@@ -13,6 +13,7 @@ internal suspend fun searchLinkedDocument(
     book: Book,
     query: String,
     early: (suspend (List<Page>) -> Unit)?,
+    limit: Int = folio.DOCUMENT_PREVIEW,
 ): List<Page> {
     val term = documentTerm(query)
     if (term.isEmpty()) return emptyList()
@@ -41,13 +42,13 @@ internal suspend fun searchLinkedDocument(
                     currentCoroutineContext().ensureActive()
                     val text = doc.excerpt(i, term) ?: continue
                     hit((i + 1).toString(), "Page ${i + 1}", text)
-                    if (total >= 30) break
+                    if (total >= limit) break
                 }
             }
         } else {
             EpubSource.open(file).use { doc ->
                 file.delete()
-                return doc.searchChapters(book.id, term, early)
+                return doc.searchChapters(book.id, term, early, limit)
             }
         }
         return hits
