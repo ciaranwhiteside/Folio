@@ -18,7 +18,7 @@ To make a reading guide, filter Saved, choose **Export → Reading guide (HTML)*
 
 In Saved, filter your pages and choose **Export → Quotes only (Markdown)**. This option appears when at least one line is enclosed in a single pair of curly double quotes. Review the count before saving. Manually quoted lines are included. Nested quotes, inline quotations and other notes are omitted. Exact repeats appear once per page. Each page keeps its title and collection name.
 
-Desktop Read aloud also supports the built-in macOS voice and Linux systems with eSpeak NG installed at `/usr/bin/espeak-ng`. The voice runs locally. Select Read aloud in Reading preferences to start, pause, resume or stop playback.
+Desktop Read aloud also supports the built-in macOS voice and Linux systems with eSpeak NG installed at `/usr/bin/espeak-ng`. The voice runs locally. Select Read aloud in Reading preferences. Use Previous, Next or the passage slider to move around the current text. Paused narration stays paused after a jump. Choose Replay after the final passage to start over.
 
 **[0.27 preview](FOLIO_027.md)** On Windows, choose Read aloud in Reading preferences to hear the current article, EPUB chapter or PDF page with the default installed desktop voice. Pause, resume or stop from the reader. Changing the document source stops playback. This requires Windows PowerShell and System.Speech.
 

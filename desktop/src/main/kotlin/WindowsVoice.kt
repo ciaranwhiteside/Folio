@@ -10,6 +10,10 @@ import java.util.Base64
 import javax.sound.sampled.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.semantics.*
+import kotlin.math.roundToInt
 
 internal val windowsVoice = System.getProperty("os.name").startsWith("Windows")
 
@@ -81,22 +85,65 @@ internal class Narration(val source: DocumentText) {
     var paused by mutableStateOf(false)
     var state by mutableStateOf(VoiceState.Preparing)
 
+    private val requests = MutableStateFlow(0L to 0)
+    var position by mutableIntStateOf(0)
+        private set
+    var total by mutableIntStateOf(0)
+        private set
+
+    @Synchronized fun seek(index: Int) {
+        if (index !in 0 until total) return
+        requests.value = requests.value.first + 1 to index
+        position = index
+        state = VoiceState.Preparing
+    }
+
     suspend fun play() {
         val text = source.load()
         if (text.isBlank()) {
             state = VoiceState.Empty
             return
         }
-        withContext(Dispatchers.IO) {
-            val format = AudioFormat(22050f, 16, 1, true, false)
-            AudioSystem.getSourceDataLine(format).use { line ->
-                line.open(format, 8820)
-                line.start()
-                stream(text) { audio, offset, size -> line.write(audio, offset, size) }
-                line.drain()
+        navigate(text) { sections, start, progress ->
+            withContext(Dispatchers.IO) {
+                val format = AudioFormat(22050f, 16, 1, true, false)
+                AudioSystem.getSourceDataLine(format).use { line ->
+                    line.open(format, 8820)
+                    line.start()
+                    try {
+                        streamSections(sections, start, ::openSpeechEngine, progress) { audio, offset, size ->
+                            line.write(audio, offset, size)
+                        }
+                        line.drain()
+                    } finally {
+                        line.stop()
+                        line.flush()
+                    }
+                }
             }
         }
-        state = VoiceState.Finished
+    }
+
+    // Cancel and join the old audio producer before opening a replacement line.
+    internal suspend fun navigate(
+        text: String,
+        render: suspend (List<String>, Int, (Int) -> Unit) -> Unit,
+    ) {
+        val sections = withContext(Dispatchers.Default) { speechSections(text).toList() }
+        total = sections.size
+        requests.collectLatest { request ->
+            render(sections, request.second) { current ->
+                synchronized(this@Narration) {
+                    if (requests.value == request) {
+                        position = current
+                        state = VoiceState.Playing
+                    }
+                }
+            }
+            synchronized(this@Narration) {
+                if (requests.value == request) state = VoiceState.Finished
+            }
+        }
     }
 
     // Prepare the next phrase during playback, keeping memory bounded even for whole books.
@@ -104,12 +151,17 @@ internal class Narration(val source: DocumentText) {
         text: String,
         open: () -> SpeechEngine = ::openSpeechEngine,
         write: (ByteArray, Int, Int) -> Int,
+    ) = streamSections(speechSections(text).asIterable(), 0, open, { state = VoiceState.Playing }, write)
+
+    private suspend fun streamSections(
+        sections: Iterable<String>, start: Int, open: () -> SpeechEngine,
+        progress: (Int) -> Unit, write: (ByteArray, Int, Int) -> Int,
     ) = withContext(Dispatchers.IO) {
         val voice = open()
         val queue = Channel<ByteArray>(Channel.RENDEZVOUS)
         val producer = launch {
             try {
-                for (section in speechSections(text)) {
+                for (section in sections.asSequence().drop(start)) {
                     ensureActive()
                     queue.send(voice.render(section))
                 }
@@ -118,7 +170,9 @@ internal class Narration(val source: DocumentText) {
             }
         }
         try {
+            var current = start
             for (audio in queue) {
+                progress(current++)
                 var offset = 0
                 while (offset < audio.size) {
                     ensureActive()
@@ -126,7 +180,6 @@ internal class Narration(val source: DocumentText) {
                         delay(50)
                         continue
                     }
-                    state = VoiceState.Playing
                     val size = minOf(4410, audio.size - offset)
                     val written = write(audio, offset, size)
                     check(written in 1..size)
@@ -159,13 +212,37 @@ internal fun NarrationBar(session: Narration, close: () -> Unit) {
 @Composable
 internal fun NarrationControls(session: Narration, close: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             val active = session.state == VoiceState.Playing
-            Text(if (active && session.paused) "Paused" else session.state.label, Modifier.weight(1f))
-            if (active) TextButton({ session.paused = !session.paused }) {
-                Text(if (session.paused) "Resume" else "Pause")
+            val finished = session.state == VoiceState.Finished
+            val last = session.total - 1
+            var preview by remember(session) { mutableStateOf<Int?>(null) }
+            val index = preview ?: session.position
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (active && session.paused) "Paused" else session.state.label, Modifier.weight(1f))
+                if (active) TextButton({ session.paused = !session.paused }) {
+                    Text(if (session.paused) "Resume" else "Pause")
+                }
+                if (finished) TextButton({ session.paused = false; session.seek(0) }) { Text("Replay") }
+                TextButton(close) { Text(if (active || session.state == VoiceState.Preparing) "Stop" else "Close") }
             }
-            TextButton(close) { Text(if (active || session.state == VoiceState.Preparing) "Stop" else "Close") }
+            if (last > 0 && (active || finished || session.state == VoiceState.Preparing)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton({ session.seek(session.position - 1) }, enabled = session.position > 0) { Text("Previous") }
+                    Slider(
+                        value = index.toFloat(),
+                        onValueChange = { preview = it.roundToInt() },
+                        valueRange = 0f..last.toFloat(),
+                        onValueChangeFinished = { preview?.let(session::seek); preview = null },
+                        modifier = Modifier.weight(1f).semantics {
+                            contentDescription = "Choose passage"
+                            stateDescription = "Passage ${index + 1} of ${session.total}"
+                        },
+                    )
+                    Text("${index + 1} / ${session.total}", style = MaterialTheme.typography.labelMedium)
+                    TextButton({ session.seek(session.position + 1) }, enabled = session.position < last) { Text("Next") }
+                }
+            }
         }
     }
 }

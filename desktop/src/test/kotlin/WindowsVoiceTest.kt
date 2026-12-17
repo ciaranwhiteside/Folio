@@ -79,6 +79,59 @@ class WindowsVoiceTest {
         assertTrue(speechSections("  \n ").none())
     }
 
+    @Test fun navigationStopsOldAudioAndPreservesPause() = runBlocking {
+        val session = Narration(DocumentText("Example", null) { "unused" })
+        val starts = mutableListOf<Int>()
+        var live = false
+        val job = launch {
+            session.navigate("a".repeat(700)) { sections, start, progress ->
+                assertFalse(live)
+                live = true
+                try {
+                    assertEquals(listOf(320, 320, 60), sections.map { it.length })
+                    starts.add(start)
+                    progress(start)
+                    if (start != 2) awaitCancellation()
+                } finally {
+                    if (start != 2) progress(start) // A late update from cancelled audio.
+                    live = false
+                }
+            }
+        }
+        val scene = ImageComposeScene(width = 460, height = 160, density = Density(1f)) {
+            MaterialTheme { NarrationControls(session) {} }
+        }
+        suspend fun untilState(value: VoiceState) = withTimeout(3000) {
+            while (session.state != value) delay(10)
+        }
+        try {
+            untilState(VoiceState.Playing)
+            with(ReaderControls(scene)) {
+                await("1 / 3")
+                click("Pause")
+                click("Next")
+                untilState(VoiceState.Playing)
+                await("2 / 3")
+                await("Paused")
+                click("Previous")
+                untilState(VoiceState.Playing)
+                await("1 / 3")
+                click("Resume")
+                session.seek(2)
+                untilState(VoiceState.Finished)
+                click("Replay")
+                untilState(VoiceState.Playing)
+                await("1 / 3")
+                assertFalse(session.paused)
+                assertEquals(listOf(0, 1, 0, 2, 0), starts)
+            }
+        } finally {
+            job.cancelAndJoin()
+            scene.close()
+        }
+        assertFalse(live)
+    }
+
     @Test fun controls() {
         val session = Narration(DocumentText("Example", null) { "Hello" })
         session.state = VoiceState.Playing
