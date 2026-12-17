@@ -42,6 +42,12 @@ internal fun EpubSource.chapterHit(path: String, query: String): DocumentHit? {
     return documentExcerpt(text, source)?.let { DocumentHit(it, source) }
 }
 
+internal fun incompleteChapterMessage(count: Int) =
+    if (count == 1) "Couldn’t search 1 chapter." else "Couldn’t search $count chapters."
+
+internal class IncompleteEpubSearch(val unavailable: Int) :
+    java.io.IOException(incompleteChapterMessage(unavailable))
+
 // Flush all usable hits before signalling a partial scan to the library's source picker.
 internal suspend fun EpubSource.searchChapters(
     bookId: String,
@@ -51,7 +57,7 @@ internal suspend fun EpubSource.searchChapters(
 ): List<Page> {
     val pending = mutableListOf<Page>()
     var total = 0
-    var failure: Exception? = null
+    var unavailable = unavailableChapters
     for ((path, title) in chapters) {
         currentCoroutineContext().ensureActive()
         val excerpt = try {
@@ -59,7 +65,7 @@ internal suspend fun EpubSource.searchChapters(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            failure = e
+            unavailable++
             continue
         }
         if (excerpt == null && !title.contains(term, true)) continue
@@ -73,9 +79,9 @@ internal suspend fun EpubSource.searchChapters(
         if (total == limit) break
     }
     currentCoroutineContext().ensureActive()
-    if (failure != null && early != null) {
+    if (unavailable > 0 && early != null) {
         if (pending.isNotEmpty()) early(pending.toList())
-        throw failure
+        throw IncompleteEpubSearch(unavailable)
     }
     return pending
 }

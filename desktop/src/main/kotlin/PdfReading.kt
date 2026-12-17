@@ -64,6 +64,8 @@ internal fun DocumentSearch(file: File, initial: String, close: () -> Unit, sele
             hits = hits + tail
         } catch (e: CancellationException) {
             throw e
+        } catch (e: io.folio.reader.IncompleteEpubSearch) {
+            failure = e.message
         } catch (_: SecurityException) {
             failure = if (epub) "Access to this book was denied." else "This PDF restricts text extraction."
         } catch (_: Exception) {

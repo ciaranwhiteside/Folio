@@ -1,6 +1,9 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 
 import io.folio.reader.EpubSource
+import io.folio.reader.IncompleteEpubSearch
+import io.folio.reader.searchChapters
+import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.CompositionLocalProvider
@@ -113,7 +116,7 @@ class EpubCompatibilityTest {
                     <p:item id="legacy" href="old.ncx" media-type="application/x-dtbncx+xml"/>
                     </p:manifest><p:spine toc="legacy">
                     <p:itemref idref="a"/><p:itemref idref="photo"/><p:itemref idref="page"/>
-                    <p:itemref idref="b"/><p:itemref idref="second"/></p:spine></p:package>""")
+                    <p:itemref idref="a"/><p:itemref idref="extra" linear="no"/><p:itemref idref="b"/><p:itemref idref="second"/></p:spine></p:package>""")
                 put("My Book/text/Ice & sea.xhtml", "<p>Readable fallback</p>")
                 put("My Book/text/end.xhtml", "<p>Last chapter</p>")
                 put("My Book/old.ncx", """<ncx><navMap>
@@ -124,6 +127,20 @@ class EpubCompatibilityTest {
             }
             EpubSource.open(file).use(check)
         } finally { file.delete() }
+    }
+
+    @Test fun missingSpineEntriesPreserveMatchesAndFlagIncompleteSearch() = fixture(null) { epub ->
+        assertEquals(2, epub.unavailableChapters)
+        runBlocking {
+            for (term in listOf("chapter", "absent")) {
+                val hits = mutableListOf<Page>()
+                val error = assertFailsWith<IncompleteEpubSearch> {
+                    epub.searchChapters("book", term, { hits.addAll(it) })
+                }
+                assertEquals(2, error.unavailable)
+                assertEquals(if (term == "chapter") listOf("Last") else emptyList(), hits.map { it.title })
+            }
+        }
     }
 
     @Test fun fallbackChainsAndMissingNavigation() = fixture(null) { epub ->

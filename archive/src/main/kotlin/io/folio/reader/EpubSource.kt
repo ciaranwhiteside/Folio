@@ -73,6 +73,7 @@ internal class EpubSource private constructor(private val zip: ZipFile, probeHea
         }
 
     private val types = mutableMapOf<String, String>()
+    val unavailableChapters: Int
     val chapters: List<Pair<String, String>>
     val title: String
     val coverPath: String?
@@ -162,9 +163,13 @@ internal class EpubSource private constructor(private val zip: ZipFile, probeHea
             return result
         }
         var probes = if (probeHeadings) 24 else 0
+        val unavailable = mutableSetOf<String>()
         chapters = spine.select("itemref").mapNotNull { ref ->
             val id = ref.attr("idref")
-            val path = readable(id) ?: return@mapNotNull null
+            val path = readable(id) ?: run {
+                if (!ref.attr("linear").equals("no", ignoreCase = true)) unavailable.add(id)
+                return@mapNotNull null
+            }
             path to (labels[items[id]] ?: labels[path])
         }.distinctBy { it.first }.mapIndexed { i, (path, label) ->
             val fallback = if (label == null && probes > 0) {
@@ -173,6 +178,7 @@ internal class EpubSource private constructor(private val zip: ZipFile, probeHea
             } else null
             path to (label ?: fallback ?: "Chapter ${i + 1}")
         }
+        unavailableChapters = unavailable.size
         require(chapters.isNotEmpty())
     }
 

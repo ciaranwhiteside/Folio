@@ -375,6 +375,7 @@ private fun DocumentFinder(
                 )
                 if (q.isNotEmpty()) {
                     val focus = androidx.compose.ui.platform.LocalFocusManager.current
+                    val unavailable = failed + (epub?.unavailableChapters ?: 0)
                     val working = !truncated && scanned < count
                     if (working) LinearProgressIndicator(
                         progress = { scanned.toFloat() / count.coerceAtLeast(1) },
@@ -403,9 +404,10 @@ private fun DocumentFinder(
                         }
                     } else if (!working && failed < count) {
                         Text(if (epub == null) "No matches in selectable text"
-                            else if (failed > 0) "No matches in readable chapters" else "No matches in this book")
+                            else if (unavailable > 0) "No matches in readable chapters" else "No matches in this book")
                     }
-                    if (failed > 0) Text("Couldn’t read $failed of $scanned sections")
+                    if (epub != null && unavailable > 0) Text(incompleteChapterMessage(unavailable))
+                    else if (failed > 0) Text("Couldn’t read $failed of $scanned sections")
                     LazyColumn(Modifier.heightIn(max = 330.dp), state = results) {
                         items(hits) { (i, hit) ->
                             val s = hit.preview
