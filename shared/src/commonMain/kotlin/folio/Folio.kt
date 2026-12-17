@@ -795,6 +795,21 @@ fun Folio(
                                         resultsScroll,
                                         comparison,
                                         { comparison = it },
+                                        { term, selected ->
+                                            val before = saved
+                                            val currentNotes = notes
+                                            val names = previousSources
+                                            withContext(NonCancellable) {
+                                                val next = withContext(Dispatchers.Default) {
+                                                    saveComparison(term, selected, before, currentNotes, byId,
+                                                        names, platform::commitNotebook)
+                                                }
+                                                saved = next.pages
+                                                notes = next.notes
+                                                previousSources = next.sources
+                                                next.added
+                                            }
+                                        },
                                         if (active == null) searchBook else null,
                                         { searchBook = it },
                                         onlyCollections,
@@ -1980,6 +1995,7 @@ private fun Results(
     scroll: LazyListState,
     comparison: ComparisonSession?,
     setComparison: (ComparisonSession?) -> Unit,
+    saveSelection: suspend (String, List<Page>) -> Int,
     searchBook: String?,
     choose: (String?) -> Unit,
     onlyCollections: Boolean,
@@ -2035,7 +2051,9 @@ private fun Results(
     var result by remember(sources, query, browse, deeper, revision) { mutableStateOf(Batch(emptyList(), 0, false)) }
     val loading = personal == null || (query.isNotBlank() && result.scanned < sources.size)
     comparison?.let { session ->
-        ComparePassages(session.pages, query, titles, { setComparison(null) }, open, session)
+        ComparePassages(session.pages, query, titles, { setComparison(null) }, open, session) {
+            saveSelection(query, it)
+        }
     }
     val documentPreviewFull = remember(result.matchesByBook) {
         result.matchesByBook.any { (id, count) ->

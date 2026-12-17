@@ -1,6 +1,7 @@
 package folio
 
 import androidx.compose.foundation.layout.*
+import kotlinx.coroutines.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -42,6 +43,39 @@ internal fun comparisonText(query: String, pages: List<Page>, titles: Map<String
     }
 }.trimEnd()
 
+internal data class ComparisonNotes(
+    val pages: List<Page>, val notes: List<Page>, val sources: Map<String, String>, val added: Int,
+)
+
+internal class ComparisonLimit(val article: String) : Exception()
+
+internal fun saveComparison(
+    query: String, selected: List<Page>, saved: List<Page>, notes: List<Page>,
+    books: Map<String, Book>, sources: Map<String, String>, commit: (NotebookSnapshot) -> Unit,
+): ComparisonNotes {
+    val known = saved.mapTo(hashSetOf()) { it.book to it.path }
+    val existing = notes.associateBy { it.book to it.path }
+    val additions = mutableListOf<Page>()
+    val changes = linkedMapOf<Pair<String, String>, Page>()
+    for (hit in selected) {
+        if (hit.matchText.isBlank()) continue
+        val page = hit.copy(matchText = "", findPassage = "")
+        val key = page.book to page.path
+        if (known.add(key)) additions.add(page)
+        val prior = changes[key] ?: existing[key]
+        val original = prior?.title.orEmpty()
+        val excerpt = searchExcerpt(hit.matchText, query, 52).text
+        val draft = PassageNotes(original) {}.draft(excerpt) ?: throw ComparisonLimit(page.title)
+        if (draft != original) changes[key] = (prior ?: page).copy(title = draft)
+    }
+    if (changes.isEmpty() && additions.isEmpty()) return ComparisonNotes(saved, notes, sources, 0)
+    val next = additions + saved
+    val updated = changes.values.toList() + notes.filterNot { (it.book to it.path) in changes }
+    val names = savedSources(next, books, sources)
+    commit(NotebookSnapshot(next, updated, names))
+    return ComparisonNotes(next, updated, names, (changes.keys + additions.map { it.book to it.path }).size)
+}
+
 // Keep excerpts in memory only, outside the reader's navigation trail.
 class ComparisonSession(val pages: List<Page>) {
     var selected by mutableStateOf(emptyList<Page>())
@@ -56,13 +90,17 @@ fun ComparePassages(
     pages: List<Page>, query: String, titles: Map<String, String>,
     dismiss: () -> Unit, open: (Page) -> Unit,
     session: ComparisonSession = remember(pages) { ComparisonSession(pages) },
+    save: (suspend (List<Page>) -> Int)? = null,
 ) {
     val clipboard = LocalClipboardManager.current
     val selected = session.selected
     val focused = session.focused
     var copied by remember(selected) { mutableStateOf(false) }
     val count = remember(pages) { pages.map { it.book }.distinct().size }
-    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var message by remember(selected) { mutableStateOf("") }
+    Dialog({ if (!saving) dismiss() }, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             Modifier.widthIn(max = 1120.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
             color = MaterialTheme.colorScheme.surface,
@@ -70,7 +108,7 @@ fun ComparePassages(
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Compare passages", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    IconButton(dismiss) { Icon(Icons.Outlined.Close, "Close comparison") }
+                    IconButton(dismiss, enabled = !saving) { Icon(Icons.Outlined.Close, "Close comparison") }
                 }
                 Text(query, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -85,6 +123,31 @@ fun ComparePassages(
                     }, enabled = selected.isNotEmpty()) {
                         Text(if (copied) "Copied" else "Copy with sources")
                     }
+                }
+                if (selected.isNotEmpty() && save != null) {
+                    FilledTonalButton({
+                        saving = true
+                        scope.launch {
+                            try {
+                                val count = save(selected)
+                                message = when (count) {
+                                    0 -> "Already in your notebook"
+                                    1 -> "Saved one passage to your notebook"
+                                    else -> "Saved $count passages to your notebook"
+                                }
+                            } catch (e: ComparisonLimit) {
+                                message = "Nothing saved. Make room in the note for ${e.article} or deselect it."
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                message = "Couldn’t save. Check available storage and try again."
+                            } finally { saving = false }
+                        }
+                    }, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (saving) "Saving…" else "Save selected to notebook")
+                    }
+                    if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
                 LazyVerticalGrid(
                     GridCells.Adaptive(320.dp), Modifier.weight(1f),
@@ -109,7 +172,7 @@ fun ComparePassages(
                                     IconToggleButton(chosen, {
                                         session.selected = if (it) selected + page else selected - page
                                         if (session.selected.isEmpty()) session.focused = false
-                                    }) {
+                                    }, enabled = !saving) {
                                         Icon(if (chosen) Icons.Outlined.CheckCircle else Icons.Outlined.AddCircleOutline,
                                             if (chosen) "Remove ${page.title} from comparison" else "Select ${page.title}")
                                     }
@@ -119,7 +182,7 @@ fun ComparePassages(
                                     Text(remember(page, query) { searchExcerpt(page.matchText, query, 52) },
                                         style = MaterialTheme.typography.bodyLarge)
                                 }
-                                TextButton({ open(page.openSearchResult(query)) }) {
+                                TextButton({ open(page.openSearchResult(query)) }, enabled = !saving) {
                                     Text("Open source")
                                     Icon(Icons.Outlined.ArrowForward, null, Modifier.padding(start = 6.dp).size(18.dp))
                                 }

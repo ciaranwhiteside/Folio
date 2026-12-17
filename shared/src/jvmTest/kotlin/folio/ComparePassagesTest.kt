@@ -15,6 +15,41 @@ class ComparePassagesTest {
         assertEquals("sea and ice", grouped.first().openSearchResult("ice sea").findPassage)
     }
 
+    @Test fun notebookCommitPreservesExistingNotesAndSkipsRepeatWrites() {
+        val a = hit("a", "1")
+        val b = hit("b", "1").copy(findPassage = "transient")
+        val books = listOf(Book("a", "Atlas", ""), Book("b", "Ocean", "")).associateBy { it.id }
+        val prior = a.copy(matchText = "", title = "Do not replace #climate")
+        val saved = a.copy(matchText = "", anchor = "old")
+        var writes = 0
+        val result = saveComparison("ice", listOf(a, b), listOf(saved), listOf(prior), books, emptyMap()) {
+            writes++
+            assertEquals(setOf("notes", "saved", "saved-sources"), it.entries.keys)
+        }
+        assertEquals(1, writes)
+        assertEquals(2, result.added)
+        assertEquals(saved, result.pages.last())
+        assertEquals("Do not replace #climate\n\n“sea and ice”", result.notes.first().title)
+        assertTrue((result.notes + result.pages).all { it.matchText.isEmpty() && it.findPassage.isEmpty() })
+        assertEquals(mapOf("a" to "Atlas", "b" to "Ocean"), result.sources)
+        val repeated = saveComparison("ice", listOf(b, a), result.pages, result.notes, books, result.sources) {
+            fail("Duplicate commit")
+        }
+        assertEquals(0, repeated.added)
+    }
+
+    @Test fun overflowOrStorageFailureCannotPartiallyUpdateNotebook() {
+        val pages = listOf(hit("a", "1"), hit("b", "2"))
+        val full = pages.last().copy(title = "z".repeat(NOTE_LIMIT))
+        assertFailsWith<ComparisonLimit> {
+            saveComparison("sea", pages, emptyList(), listOf(full), emptyMap(), emptyMap()) { fail() }
+        }
+        assertFailsWith<IllegalStateException> {
+            saveComparison("sea", pages, emptyList(), emptyList(), emptyMap(), emptyMap()) { error("full") }
+        }
+        assertEquals(NOTE_LIMIT, full.title.length)
+    }
+
     @Test fun copiesOnlySelectedPassagesInSelectionOrder() {
         val text = comparisonText("ice sea", listOf(hit("secret-id", "2"), hit("book", "1")),
             mapOf("secret-id" to "Atlas", "book" to "Ocean"))

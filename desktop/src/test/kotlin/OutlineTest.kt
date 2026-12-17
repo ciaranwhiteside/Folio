@@ -19,7 +19,7 @@ class OutlineTest {
             val scene = ImageComposeScene(width = width, height = 780, density = Density(1f)) {
                 MaterialTheme {
                     ComparePassages(listOf(first, second), "ice sea", mapOf("a" to "Atlas", "b" to "Climate"),
-                        { closed = true }, { opened = it })
+                        { closed = true }, { opened = it }, save = { assertEquals(listOf(second), it); it.size })
                 }
             }
             try {
@@ -27,6 +27,8 @@ class OutlineTest {
                     click("Select Ocean")
                     click("Selected (1)")
                     await("Remove Ocean from comparison")
+                    click("Save selected to notebook")
+                    await("Saved one passage to your notebook")
                     click("Open source")
                     assertEquals(second.openSearchResult("ice sea"), opened)
                     click("Remove Ocean from comparison")

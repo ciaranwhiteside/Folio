@@ -182,7 +182,7 @@ Windows opens local files in place. Leave them at the selected path. Windows sup
 
 Search for a topic and choose **Compare passages** once two results include text. Folio takes a snapshot of the current results and alternates collections. Wait for search to finish before opening the comparison if you want all returned passages.
 
-Select excerpts, choose **Selected** to narrow the view, then use **Copy with sources** to copy them in selection order with their article and collection titles. **Open source** opens the reader. Back returns to the comparison with your selections and scroll position intact. Closing the comparison or changing the query clears the temporary selection. It is kept in memory and does not survive an app restart.
+Select excerpts, choose **Selected** to narrow the view, then use **Copy with sources** to copy them in selection order with their article and collection titles. **Open source** opens the reader. Back returns to the comparison with your selections and scroll position intact. **Save selected to notebook** bookmarks the sources and appends the displayed excerpts to their notes. Existing notes are preserved. If a note would exceed 4,000 characters, Folio leaves the whole batch unsaved so you can adjust your selection. Closing the comparison or changing the query clears the temporary selection. It is kept in memory and does not survive an app restart.
 
 ## Build
 
