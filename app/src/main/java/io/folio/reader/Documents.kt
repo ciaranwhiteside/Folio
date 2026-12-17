@@ -59,7 +59,8 @@ internal suspend fun ArticleSource.stageDocument(path: String, file: File) {
     }
 }
 
-internal class PdfBook(file: File) : Closeable {
+internal class PdfBook(private val file: File) : Closeable {
+    suspend fun sections() = pdfBookmarks(file, count)
     val pdf =
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).let {
             try {
@@ -246,7 +247,7 @@ private fun PageControls(
             }
         })
     } else if (menu && pdf != null) {
-        PdfNavigator(index, count, { menu = false }, go) { i ->
+        PdfNavigator(index, count, { menu = false }, go, pdf::sections) { i ->
             withContext(Dispatchers.IO) { pdf.render(i, 240) }
         }
     }

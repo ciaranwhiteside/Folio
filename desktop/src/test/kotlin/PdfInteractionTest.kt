@@ -23,6 +23,46 @@ import java.io.File
 import kotlin.test.*
 
 class PdfInteractionTest {
+    @Test fun androidBookmarksMatchPdfBox() = kotlinx.coroutines.runBlocking<Unit> {
+        for (compressed in listOf(false, true)) {
+            val file = File.createTempFile("folio-sections", ".pdf")
+            val browser = PdfBrowser(file)
+            try {
+                org.apache.pdfbox.pdmodel.PDDocument().use { pdf ->
+                    repeat(50) { pdf.addPage(org.apache.pdfbox.pdmodel.PDPage()) }
+                    val root = org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline()
+                    pdf.documentCatalog.documentOutline = root
+                    fun section(name: String, i: Int) =
+                        org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem().apply {
+                            title = name
+                            setDestination(pdf.getPage(i))
+                        }
+                    root.addLast(section("Climate (2026)", 0).apply { addLast(section("海と氷", 39)) })
+                    root.addLast(section("Last", 49))
+                    val names = org.apache.pdfbox.pdmodel.PDDocumentNameDictionary(pdf.documentCatalog)
+                    val destinations = org.apache.pdfbox.pdmodel.PDDestinationNameTreeNode()
+                    val named = org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageFitDestination()
+                    named.page = pdf.getPage(17)
+                    destinations.names = mapOf("sample" to named)
+                    names.dests = destinations
+                    pdf.documentCatalog.names = names
+                    root.addLast(section("Named", 17).apply {
+                        destination = org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDNamedDestination("sample")
+                    })
+                    if (compressed) pdf.save(file)
+                    else pdf.save(file, org.apache.pdfbox.pdfwriter.compress.CompressParameters.NO_COMPRESSION)
+                }
+                val expected = browser.sections()
+                assertEquals(4, expected.size)
+                assertEquals(expected, io.folio.reader.pdfBookmarks(file, 50), "compressed=$compressed")
+                assertTrue(io.folio.reader.pdfBookmarks(file, 49).isEmpty())
+                browser.close()
+                file.writeText("%PDF-1.7\nxref\n0 999999999\nstartxref\n9\n%%EOF")
+                assertTrue(io.folio.reader.pdfBookmarks(file, 1).isEmpty())
+            } finally { browser.close(); file.delete() }
+        }
+    }
+
     @Test fun outlineAndThumbnailNavigation() {
         val file = File.createTempFile("folio-outline", ".pdf")
         val browser = PdfBrowser(file)

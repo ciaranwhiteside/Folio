@@ -182,7 +182,7 @@ Windows opens local files in place. Leave them at the selected path. Windows sup
 
 ### Navigate a long PDF
 
-Select the page number to browse thumbnails. With more than four pages, drag the slider to preview a different part of the document or type a page number. Choose **Go** or select a thumbnail. On desktop, **Contents** also searches embedded bookmarks that point to pages in the same PDF. External actions are ignored.
+Select the page number to browse thumbnails. With more than four pages, drag the slider to preview a different part of the document or type a page number. Choose **Go** or select a thumbnail. On Android and desktop, use **Contents** to search embedded bookmarks that point to pages in the same PDF. External actions are ignored. Android may skip bookmarks in encrypted documents or when compression or document complexity exceeds what the reader supports. You can still navigate by page number in any PDF that opens.
 
 ### Make an EPUB reading guide
 
