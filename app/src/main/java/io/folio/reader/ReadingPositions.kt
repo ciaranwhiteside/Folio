@@ -33,6 +33,26 @@ internal class ReadingPositions(
         if (active()) positions.getInt(key, 0) else 0
     }
 
+    fun restoreArticle(key: String, range: Int) = synchronized(generations) {
+        if (!active()) return@synchronized 0
+        val y = positions.getInt(key, 0)
+        val previous = positions.getInt("extent:$key", 0)
+        // Legacy entries have only a pixel offset. Keep their exact location on first use.
+        if (previous <= 0 || range <= 0) y.coerceAtLeast(0)
+        else ((y.coerceIn(0, previous).toLong() * range + previous / 2) / previous).toInt()
+    }
+
+    fun saveArticle(key: String, y: Int, range: Int) = synchronized(generations) {
+        if (active() && range > 0) {
+            val offset = y.coerceIn(0, range)
+            positions.edit {
+                putInt(key, offset)
+                putInt("extent:$key", range)
+                putInt("progress:$key", (offset.toLong() * 100 / range).toInt())
+            }
+        }
+    }
+
     fun restoreChapter(key: String) = synchronized(generations) {
         if (active()) positions.getString("chapter:$key", null).orEmpty() else ""
     }
@@ -60,7 +80,8 @@ internal class ReadingPositions(
         readers.keys.removeAll { it.positions === positions && it.book == id }
         positions.edit {
             positions.all.keys
-                .filter { it.startsWith("$id:") || it.startsWith("progress:$id:") || it.startsWith("chapter:$id:") }
+                .filter { it.startsWith("$id:") || it.startsWith("progress:$id:") ||
+                    it.startsWith("chapter:$id:") || it.startsWith("extent:$id:") }
                 .forEach { remove(it) }
         }
     }

@@ -460,7 +460,7 @@ internal fun ArchiveView(
                                 checkpoint =
                                     scope.launch {
                                         delay(500)
-                                        if (!released) positions.save(positionKey, y, extent)
+                                        if (!released) positions.saveArticle(positionKey, scrollY, range)
                                     }
                             }
                         }
@@ -468,13 +468,13 @@ internal fun ArchiveView(
                             object : WebViewClient() {
                                 override fun onPageFinished(view: WebView, url: String) {
                                     if (restored || redirecting.get() || released) return
-                                    val y = positions.restore(positionKey)
                                     view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
                                         override fun onComplete(requestId: Long) {
                                             if (released || restored || crashed || redirecting.get() || web !== view) return
                                             restored = true
                                             loaded = true
                                             val last = reflow
+                                            val y = positions.restoreArticle(positionKey, range)
                                             if (last != null) {
                                                 view.scrollTo(0, (range * last).toInt())
                                                 reflow = null
@@ -675,7 +675,7 @@ internal fun ArchiveView(
                     if (loaded && !crashed) {
                         if (it.range > 0)
                             reflow = (it.scrollY.toFloat() / it.range).coerceIn(0f, 1f)
-                        positions.save(positionKey, it.scrollY, it.range)
+                        positions.saveArticle(positionKey, it.scrollY, it.range)
                     }
                     it.setOnScrollChangeListener(null as android.view.View.OnScrollChangeListener?)
                     it.destroy()

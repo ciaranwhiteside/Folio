@@ -250,6 +250,8 @@ adb shell am instrument -w -e climate yes -e class io.folio.reader.ArchiveExperi
 
 The test compares the Glacier article midpoint at 100% text, 130% text, landscape and portrait. Before correction, progress moved from 50% to 46% on rotation. Two repeated Android 16 x86_64 runs held 50% across all four states. The test allows one percentage point of rounding. Check visible text separately where images and tables change the layout unevenly.
 
+To test restoration across processes, run the same instrumentation command with `-e resumePhase save` before the runner name. Run `adb shell am force-stop io.folio.reader`, then repeat with `-e resumePhase restore`. Check for one passing test in each phase. The save phase exits the article in landscape at 130% text. The restore phase opens it in portrait at 100% text. Two Android 16 x86_64 runs restored 50% from a saved midpoint after scaling the pixel offset to the current scroll range. Existing pixel-only entries retain their old offset until the next save. `PositionPrivacyTest` covers migration, tracking revocation and deletion of stored scroll ranges.
+
 ### Minimum Android native runtime
 
 On the local 0.36 rebuild, 5,538 required imports resolved across 28 libraries, with 28 weak imports counted separately. Counts are per binary across all ABIs. The debug app passed both tests below on an API 26 x86 Google APIs emulator. This leaves physical ARM and release-mode testing open.

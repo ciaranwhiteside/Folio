@@ -153,6 +153,7 @@ class ArchiveExperienceTest {
         val store = (context.applicationContext as FolioApp).store
         runBlocking { store.ready.await() }
         val book = store.archives.value.single { it.title == "Climate change by Wikipedia" }
+        val phase = InstrumentationRegistry.getArguments().getString("resumePhase")
         val oldZoom = store.read("zoom") ?: "100"
         try {
             device.setOrientationNatural()
@@ -162,6 +163,13 @@ class ArchiveExperienceTest {
                     .putExtra("page", listOf(Page(book.id, "Glacier", "Glacier")).encode())
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             )
+            if (phase == "restore") {
+                // Wait past the initial zero shown while WebView is rendering.
+                device.wait(Until.hasObject(By.text(java.util.regex.Pattern.compile("(48|49|50|51|52)%"))), 5000)
+                val restored = position()
+                Assert.assertTrue("Expected 50% on reopen, got $restored%", restored in 48..52)
+                return
+            }
             find(By.desc("Jump to position")).click()
             find(By.desc("Reading position")).click()
             find(By.text("Jump")).click()
@@ -177,6 +185,13 @@ class ArchiveExperienceTest {
             device.setOrientationLeft()
             Assert.assertTrue(device.displayWidth > device.displayHeight)
             val landscape = position()
+            if (phase == "save") {
+                Assert.assertTrue("Expected midpoint in landscape, got $landscape%", landscape in 48..52)
+                find(By.desc("Back")).click()
+                Assert.assertTrue(device.wait(Until.gone(By.desc("Jump to position")), 5000))
+                device.waitForIdle()
+                return
+            }
             device.setOrientationNatural()
             Assert.assertTrue(device.displayWidth < device.displayHeight)
             val portrait = position()
