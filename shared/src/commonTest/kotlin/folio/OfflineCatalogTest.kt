@@ -3,6 +3,20 @@ package folio
 import kotlin.test.*
 
 class OfflineCatalogTest {
+    @Test fun combinePublisherAndLanguageWithContent() {
+        val course = Listing("Astronomy", "https://example.org/zim/mooc/sky.zim", 42, "", language = "eng, fra")
+        val forum = course.copy(url = "https://example.org/zim/stack_exchange/stars.zim", language = "eng")
+        val rows = listOf(course, forum)
+        val vi = course.copy(language = "vie")
+        assertEquals(listOf(vi), (rows + vi).localCatalogSearch("Tiếng Việt sky", "", ""))
+        for (query in listOf("Online courses astronomy", "French sky", "Français astronomy", "fra MOOC")) {
+            assertEquals(listOf(course), rows.localCatalogSearch(query, "", ""), query)
+        }
+        assertEquals(listOf(forum), rows.localCatalogSearch("StackExchange English", "eng", ""))
+        assertTrue(rows.localCatalogSearch("Stack Exchange French", "", "").isEmpty())
+        assertTrue(rows.localCatalogSearch("English", "deu", "").isEmpty())
+    }
+
     @Test
     fun localFiltersUseSourceNamesLanguagesAndMultipleWords() {
         val talk =

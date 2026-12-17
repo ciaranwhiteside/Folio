@@ -26,6 +26,12 @@ internal fun Listing.sourceKey(): String {
     }
 }
 
+private fun sourceTerms(key: String): String {
+    val label = sourceName(key)
+    val compact = label.filter { it.isLetterOrDigit() }
+    return "$key $label $compact"
+}
+
 internal fun sourceName(key: String) =
     when (key) {
         "" -> "All sources"
@@ -74,8 +80,12 @@ internal fun OfflineSources(
     }
     val rows =
         remember(counts, query) {
+            val words = query.trim().split(Regex("\\s+"))
             counts.orEmpty().keys
-                .filter { sourceName(it).contains(query.trim(), true) }
+                .filter { key ->
+                    val terms = sourceTerms(key)
+                    words.all { terms.contains(it, true) }
+                }
                 .sortedBy { if (it.isEmpty()) "" else sourceName(it).lowercase() }
         }
     AlertDialog(
@@ -149,17 +159,31 @@ internal fun List<Listing>.localCatalogSearch(
     val blank = term.isBlank()
     if (blank && lang.isEmpty() && source.isEmpty()) return this
     val words = term.trim().split(Regex("\\s+")).distinct()
+    val sources = mutableMapOf<String, String>()
+    val languageCodes = if (blank) emptyMap() else words.mapNotNull { word ->
+        val codes = catalogLanguages.filter { (code, label) ->
+            code.isNotEmpty() && (word.equals(code, true) || word.equals(languageAliases[code], true) ||
+                label.split(' ').any { word.equals(it, true) })
+        }.keys
+        if (codes.isEmpty()) null else word to codes
+    }.toMap()
     return filterIndexed { i, item ->
         if (i % 128 == 0) check()
-        if (!item.inLanguage(lang) || (source.isNotEmpty() && item.sourceKey() != source))
-            return@filterIndexed false
+        if (!item.inLanguage(lang)) return@filterIndexed false
+        val key = if (source.isEmpty()) null else item.sourceKey()
+        if (key != null && key != source) return@filterIndexed false
         if (blank) return@filterIndexed true
         val name = item.url.substringAfterLast('/')
+        var terms: String? = null
         words.all { word ->
-            item.title.contains(word, true) ||
-                item.description.contains(word, true) ||
-                name.contains(word, true) ||
-                item.flavour.contains(word, true)
+            if (item.title.contains(word, true) || item.description.contains(word, true) ||
+                name.contains(word, true) || item.flavour.contains(word, true)) return@all true
+            if (languageCodes[word]?.any { item.inLanguage(it) } == true) return@all true
+            val metadata = terms ?: run {
+                val id = key ?: item.sourceKey()
+                sources.getOrPut(id) { sourceTerms(id) }.also { terms = it }
+            }
+            metadata.contains(word, true)
         }
     }
 }

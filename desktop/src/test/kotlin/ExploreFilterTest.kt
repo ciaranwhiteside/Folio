@@ -34,6 +34,14 @@ class ExploreFilterTest {
                 click("TED")
                 await("2000 editions loaded")
                 click("TED")
+                val sourceInput = await("Find a source")
+                val field = generateSequence(sourceInput) { it.parent }
+                    .first { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) }
+                val setText = field.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!
+                assertTrue(setText(androidx.compose.ui.text.AnnotatedString("Dev Docs")))
+                click("DevDocs")
+                await("4000 editions loaded")
+                click("DevDocs")
                 click("All sources")
                 await("6000 editions loaded")
             }
