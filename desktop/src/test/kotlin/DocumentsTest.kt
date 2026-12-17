@@ -55,18 +55,24 @@ class DocumentsTest {
         bytes: ByteArray,
         mime: String = "application/pdf",
         path: String = "Book.pdf",
+        paths: List<String> = listOf(path),
     ) {
-        val header = ByteBuffer.allocate(256).order(ByteOrder.LITTLE_ENDIAN)
+        val cluster = 128 + paths.size * 136
+        val header = ByteBuffer.allocate(cluster).order(ByteOrder.LITTLE_ENDIAN)
         header.putInt(0x044d495a).putShort(6).putShort(1)
         header.position(24)
-        header.putInt(1).putInt(1).putLong(104).putLong(112).putLong(120).putLong(80)
-        header.putLong(72, 256L + 9 + bytes.size)
+        header.putInt(paths.size).putInt(1).putLong(104).putLong(-1).putLong(104L + paths.size * 8).putLong(80)
+        header.putLong(72, cluster.toLong() + 9 + bytes.size)
         header.position(80)
         header.put(mime.encodeToByteArray())
-        header.putLong(104, 128).putLong(120, 256)
-        header.put(131, 'C'.code.toByte())
-        header.position(144)
-        header.put(path.encodeToByteArray())
+        header.putLong(104 + paths.size * 8, cluster.toLong())
+        paths.forEachIndexed { i, name ->
+            val offset = 128 + paths.size * 8 + i * 128
+            header.putLong(104 + i * 8, offset.toLong())
+            header.put(offset + 3, 'C'.code.toByte())
+            header.position(offset + 16)
+            header.put(name.encodeToByteArray())
+        }
         file.outputStream().use { out ->
             out.write(header.array())
             out.write(
@@ -79,6 +85,26 @@ class DocumentsTest {
             )
             out.write(bytes)
             out.write(ByteArray(16))
+        }
+    }
+
+    @Test
+    fun mixedUnicodePathsUseArchiveByteOrder() {
+        val file = File.createTempFile("folio-unicode", ".zim")
+        val content = "<p>Unicode</p>".encodeToByteArray()
+        val paths = listOf("A", "海", "Ａ", "🌊", "𠀀", "𠀁").sortedWith { a, b ->
+            java.util.Arrays.compareUnsigned(a.encodeToByteArray(), b.encodeToByteArray())
+        }
+        try {
+            zim(file, content, "text/html", paths = paths)
+            LocalZim(file).use { archive ->
+                for (path in paths) {
+                    assertEquals(path, archive.search(path, 1).singleOrNull()?.path, path)
+                    assertContentEquals(content, archive.resource(path).second)
+                }
+            }
+        } finally {
+            file.delete()
         }
     }
 

@@ -113,6 +113,19 @@ class LocalZim(
         error("Circular redirect")
     }
 
+    // Valid UTF-8 sorts by code point. JVM string order instead puts supplementary
+    // characters before U+E000..U+FFFF, which can send binary search the wrong way.
+    private fun precedes(left: String, right: String): Boolean {
+        var i = 0
+        while (i < left.length && i < right.length) {
+            val a = left.codePointAt(i)
+            val b = right.codePointAt(i)
+            if (a != b) return a < b
+            i += Character.charCount(a)
+        }
+        return left.length < right.length
+    }
+
     private fun lower(key: String, probes: MutableMap<Int, Entry>? = null): Int {
         var lo = 0
         var hi = count
@@ -123,7 +136,7 @@ class LocalZim(
                 if (probes != null && probes.size < 256 && it.key.length + it.title.length <= 1024)
                     probes[mid] = it
             }
-            if (row.key < key) lo = mid + 1 else hi = mid
+            if (precedes(row.key, key)) lo = mid + 1 else hi = mid
         }
         return lo
     }
