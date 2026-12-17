@@ -48,7 +48,7 @@ private val topics =
         Topic("Developer docs", "devdocs"),
         Topic("Textbooks", "wikibooks"),
         Topic("Science simulations", "phet"),
-    )
+    ) + categories.map { (key, group) -> Topic(group.title, key) }
 private val palette
     @Composable get() = MaterialTheme.colorScheme
 
@@ -184,7 +184,9 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var category by rememberSaveable { mutableStateOf("") }
     val source = if (offline) category else ""
     val browse = text.isBlank()
-    val term = if (browse && !offline) topic.term else text.trim()
+    // Multi-source categories filter the unscoped catalog. Their IDs are never server queries.
+    val grouped = browse && !offline && topic.term in categories
+    val term = if (browse && !offline && !grouped) topic.term else text.trim()
     val showSources = !offline && (!browse || topic.term.isEmpty())
     // The initial Wikipedia shelf is a suggestion. Only an explicit pick scopes a search.
     var onlineSource by rememberSaveable { mutableStateOf("") }
@@ -196,8 +198,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         onlineSource = key
         if (key != topic.term) topicIndex = topics.indexOfFirst { it.term.isEmpty() }
     }
-    val scopeSource = if (showSources) onlineSource else ""
-    val browseKey = if (browse && !offline) topic.term else ""
+    val scopeSource = if (grouped) topic.term else if (showSources) onlineSource else ""
+    val browseKey = if (browse && !offline) term else ""
     var pickingSource by remember(showSources) { mutableStateOf(false) }
     val state = rememberLazyListState()
     var expandedFilters by rememberSaveable { mutableStateOf(true) }
@@ -646,7 +648,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     Column(Modifier.padding(20.dp)) {
                         Text(
                             if (scopeSource.isNotEmpty() && scoped.isEmpty() && more)
-                                "No ${sourceName(scopeSource)} matches on these pages"
+                                "No ${ui.catalog(sourceName(scopeSource))} matches on these pages"
                             else if (categoryMiss) "No ${ui.catalog(topic.label)} editions on these pages"
                             else if (books.isEmpty() && more) "No downloadable editions on these pages"
                             else if (loadedBooks.isEmpty()) ui.catalog("No collections found")
@@ -710,7 +712,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         fadeOutSpec = null,
                     )
                 ) {
-                    CatalogRow(group, index == 0 && browse && !offline && topic.term.isNotEmpty(), topic.term, installed, group.preferredEdition(queued).let { queued[it.url]?.badge }) {
+                    CatalogRow(group, index == 0 && browseKey.isNotEmpty(), browseKey, installed, group.preferredEdition(queued).let { queued[it.url]?.badge }) {
                         selected = group
                     }
                 }
@@ -730,7 +732,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 choices,
                 queue,
                 installed,
-                if (browse && !offline && topic.term.isNotEmpty()) topic.term
+                if (browseKey.isNotEmpty()) browseKey
                 else topicCover(choices.first().title) ?: "library",
             ) {
                 selected = null
@@ -893,9 +895,12 @@ internal fun SourceArt(source: String) {
 private fun TopicArt(topic: Topic, modifier: Modifier) {
     val icon = when (topic.term) {
         "" -> Icons.Outlined.Category
-        "ifixit" -> Icons.Outlined.Build
+        "ifixit", "@tech" -> Icons.Outlined.Build
+        "@books" -> Icons.Outlined.MenuBook
+        "@reference" -> Icons.Outlined.Public
+        "@video" -> Icons.Outlined.PlayCircle
         "devdocs" -> Icons.Outlined.Code
-        "wikibooks" -> Icons.Outlined.School
+        "wikibooks", "@learning" -> Icons.Outlined.School
         "phet" -> Icons.Outlined.Science
         else -> null
     }
@@ -938,7 +943,8 @@ private fun CompactTopics(index: Int, searching: Boolean = false, choose: (Int) 
                 val words = query.trim().split(Regex("""\s+"""))
                 topics.indices.filter { i ->
                     val t = topics[i]
-                    val terms = "${ui.catalog(t.label)} ${t.label} ${sourceTerms(t.term)}"
+                    val members = categories[t.term]?.members?.joinToString(" ") { sourceName(it) }.orEmpty()
+                    val terms = "${ui.catalog(t.label)} ${t.label} ${sourceTerms(t.term)} $members"
                     words.all { terms.contains(it, true) }
                 }.sortedBy { topics[it].term.isNotEmpty() }
             }
@@ -957,7 +963,8 @@ private fun CompactTopics(index: Int, searching: Boolean = false, choose: (Int) 
                                     TopicArt(t, Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
                                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                         Text(ui.catalog(t.label), style = MaterialTheme.typography.titleSmall)
-                                        val name = sourceName(t.term)
+                                        val name = categories[t.term]?.members?.joinToString(" · ") { ui.catalog(sourceName(it)) }
+                                            ?: sourceName(t.term)
                                         if (t.term.isNotEmpty() && !name.equals(ui.catalog(t.label), true))
                                             Text(name, style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
                                     }

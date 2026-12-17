@@ -183,6 +183,21 @@ class ExploreFilterTest {
                 click("All categories")
                 await("31 editions loaded")
                 assertEquals(listOf("reef", "reef"), requests.drop(beforePaging))
+                click("Categories")
+                val picker = generateSequence(await("Category or source")) { it.parent }
+                    .first { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) }
+                assertTrue(picker.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
+                    androidx.compose.ui.text.AnnotatedString("videos")))
+                click("Videos & talks")
+                await("30 of 31 editions match")
+                assertEquals("reef", await("input").config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+                search("")
+                await("8 of 12 editions match")
+                assertEquals("", requests.last())
+                click("Browse topics")
+                click("All categories")
+                await("12 editions loaded")
+                assertEquals(listOf("reef", "reef", ""), requests.drop(beforePaging))
             }
         } finally { scene.close() }
     }

@@ -27,9 +27,9 @@ internal fun Listing.sourceKey(): String {
     }
 }
 
-private class Category(val title: String, vararg val members: String)
+internal class Category(val title: String, vararg val members: String)
 
-private val categories = mapOf(
+internal val categories = mapOf(
     "@books" to Category("Books & literature", "gutenberg", "books", "wikisource", "wikibooks", "libretexts"),
     "@learning" to Category("Education & courses", "wikibooks", "libretexts", "wikiversity", "phet", "mooc", "freecodecamp"),
     "@tech" to Category("Technology & repair", "devdocs", "freecodecamp", "ifixit"),
