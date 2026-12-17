@@ -59,8 +59,8 @@ internal suspend fun ArticleSource.stageDocument(path: String, file: File) {
     }
 }
 
-internal class PdfBook(private val file: File) : Closeable {
-    suspend fun sections() = pdfBookmarks(file, count)
+internal class PdfBook(file: File) : Closeable {
+    suspend fun sections() = outline?.let { pdfBookmarks(it, count) }.orEmpty()
     val pdf =
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).let {
             try {
@@ -106,7 +106,10 @@ internal class PdfBook(private val file: File) : Closeable {
         }
     }
 
-    @Synchronized override fun close() = pdf.close()
+    private val outline = runCatching { java.io.RandomAccessFile(file, "r") }.getOrNull()
+    @Synchronized override fun close() {
+        try { pdf.close() } finally { outline?.close() }
+    }
 }
 
 @Composable

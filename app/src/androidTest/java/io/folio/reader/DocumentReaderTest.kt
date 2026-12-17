@@ -597,6 +597,65 @@ class DocumentReaderTest {
     }
 
     @Test
+    fun pdfContents() {
+        val file = File.createTempFile("contents", ".pdf", context.cacheDir)
+        val prefs = context.getSharedPreferences("linked-zim", 0)
+        val id = "link-doc-test-" + java.util.UUID.randomUUID()
+        try {
+            val body = StringBuilder("%PDF-1.7\n")
+            val offsets = mutableListOf(0)
+            for (dict in listOf(
+                "/Type /Catalog /Pages 2 0 R /Outlines 5 0 R",
+                "/Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 400 560]",
+                "/Type /Page /Parent 2 0 R",
+                "/Type /Page /Parent 2 0 R",
+                "/Type /Outlines /First 6 0 R /Last 7 0 R /Count 2",
+                "/Title (Introduction) /Parent 5 0 R /Dest [3 0 R /Fit] /Next 7 0 R",
+                "/Title (Highland trails) /Parent 5 0 R /Prev 6 0 R /A << /S /GoTo /D [4 0 R /Fit] >>",
+            )) {
+                offsets.add(body.length)
+                body.append("${offsets.lastIndex} 0 obj\n<< $dict >>\nendobj\n")
+            }
+            offsets.add(body.length)
+            val data = java.io.ByteArrayOutputStream()
+            java.util.zip.DeflaterOutputStream(data).use { zip ->
+                var previous = IntArray(5)
+                offsets.forEachIndexed { i, offset ->
+                    val row = if (i == 0) intArrayOf(0, 0, 0, 255, 255)
+                        else intArrayOf(1, offset shr 8, offset and 255, 0, 0)
+                    zip.write(2)
+                    row.indices.forEach { zip.write(row[it] - previous[it]) }
+                    previous = row
+                }
+            }
+            file.outputStream().use {
+                it.write(("${body}8 0 obj\n<< /Type /XRef /Size 9 /Root 1 0 R /W [1 2 2] " +
+                    "/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 5 >> " +
+                    "/Length ${data.size()} >>\nstream\n").toByteArray())
+                data.writeTo(it)
+                it.write("\nendstream\nendobj\nstartxref\n${body.length}\n%%EOF\n".toByteArray())
+            }
+            prefs.edit().putString(id, JSONObject()
+                .put("uri", android.net.Uri.fromFile(file).toString())
+                .put("format", "pdf").put("info", "Linked · PDF")
+                .put("title", "Trail guide").toString()).commit()
+            open(Page(id, "", "Trail guide"))
+            see("Page 1 of 2").click()
+            see("Contents · 2").click()
+            see("Introduction")
+            val search = requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000))
+            search.text = "missing"
+            see("No matching sections")
+            search.text = "TRAIL"
+            see("Highland trails").click()
+            see("Page 2 of 2")
+        } finally {
+            prefs.edit().remove(id).commit()
+            file.delete()
+        }
+    }
+
+    @Test
     fun pdfPaging() {
         val f = File(context.cacheDir, "pages.pdf")
         val pdf = PdfDocument()

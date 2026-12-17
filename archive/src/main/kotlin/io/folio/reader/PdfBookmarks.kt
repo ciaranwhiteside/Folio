@@ -10,9 +10,15 @@ import kotlinx.coroutines.*
 // A malformed or unsupported index leaves the platform renderer in charge of the PDF.
 internal suspend fun pdfBookmarks(file: File, count: Int): List<PdfSection> = withContext(Dispatchers.IO) {
     try {
-        RandomAccessFile(file, "r").use { input ->
-            BookmarkIndex(input) { ensureActive() }.read(count)
-        }
+        RandomAccessFile(file, "r").use { input -> pdfBookmarks(input, count) }
+    } catch (e: CancellationException) { throw e }
+    catch (_: Exception) { emptyList() }
+}
+
+// Android unlinks staged content immediately after opening the renderer.
+internal suspend fun pdfBookmarks(input: RandomAccessFile, count: Int): List<PdfSection> = withContext(Dispatchers.IO) {
+    try {
+        synchronized(input) { BookmarkIndex(input) { ensureActive() }.read(count) }
     } catch (e: CancellationException) { throw e }
     catch (_: Exception) { emptyList() }
 }
