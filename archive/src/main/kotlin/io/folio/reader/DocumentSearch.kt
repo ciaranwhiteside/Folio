@@ -9,6 +9,11 @@ private val documentSpaces = Regex("[\\s\\p{Z}]+")
 
 internal fun documentTerm(value: String) = value.trim().replace(documentSpaces, " ")
 
+internal fun pdfExcerpt(raw: String, query: String): String? {
+    val term = documentTerm(folio.pdfSearchText(query))
+    return if (term.isEmpty()) null else documentExcerpt(folio.pdfSearchText(raw), term)
+}
+
 internal fun documentExcerpt(raw: String, query: String): String? {
     val text = if (' ' in query) raw.replace(documentSpaces, " ") else raw
     val i = text.indexOf(query, ignoreCase = true)

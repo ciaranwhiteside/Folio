@@ -95,7 +95,7 @@ internal class PdfBook(file: File) : Closeable {
     @Synchronized
     fun excerpt(index: Int, q: String): String? {
         if (android.os.Build.VERSION.SDK_INT < 35) return null
-        return documentExcerpt(readablePage(index), q)
+        return pdfExcerpt(readablePage(index), q)
     }
 
     @Synchronized

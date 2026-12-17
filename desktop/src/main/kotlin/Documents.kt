@@ -74,7 +74,7 @@ internal suspend fun findDocument(
                         writer.buffer.setLength(0)
                         super.processPage(page)
                         val i = currentPageNo
-                        documentExcerpt(writer.toString(), q)?.let {
+                        pdfExcerpt(writer.toString(), q)?.let {
                             hits.add(Page(book.id, i.toString(), "Page $i", matchText = it, findPassage = q))
                         }
                         if (hits.size == maxHits) throw limit

@@ -3,6 +3,16 @@ package folio
 import kotlin.test.*
 
 class PdfMatchTest {
+    @Test fun ligaturesAndDiscretionaryHyphensKeepSourcePositions() {
+        val text = "🌊 oﬃce\n  ﬂoor co\u00adoperate"
+        val match = pdfMatches(text, "Office floor").single()
+        assertEquals("oﬃce ﬂoor", pdfQuote(text, match, false))
+        assertEquals("co\u00adoperate", text.substring(pdfMatches(text, "cooperate").single()))
+        assertEquals(listOf(0..0), pdfMatches("ﬃ", "f"))
+        assertEquals(listOf(0..2), pdfMatches("ffi", "ﬃ"))
+        assertTrue(pdfMatches(text, "\u00ad").isEmpty())
+    }
+
     @Test fun quoteSelectedMatchWithoutCuttingUnicode() {
         val text = "Polar night at sea. " + "🌌".repeat(151) + " Inland POLAR\n   Night " + "🌌".repeat(151)
         val range = pdfMatches(text, "polar night").last()
