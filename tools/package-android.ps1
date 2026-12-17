@@ -29,7 +29,7 @@ function Confirm-Preview([string]$Path, [bool]$ArmOnly) {
     if ((Get-PreviewCertificate $Path) -ne $certificate) { throw "Signer changed for $Path" }
     & "$BuildTools/zipalign.exe" -c -P 16 4 $Path
     if ($LASTEXITCODE) { throw "ZIP alignment failure in $Path" }
-    & "$PSScriptRoot/check-native.ps1" -Package $Path | Out-Null
+    & "$PSScriptRoot/check-native.ps1" -Package $Path -Arm64Only:$ArmOnly | Out-Null
     Write-Output "$Path verified $abis"
 }
 $certificate = Get-PreviewCertificate $previous
