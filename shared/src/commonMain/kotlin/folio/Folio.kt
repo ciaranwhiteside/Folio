@@ -1127,7 +1127,9 @@ fun Folio(
                                     DownloadCenter(transfers, archives, { book = it }, { tab = 1 })
                                 tab == 1 ->
                                     screens.SaveableStateProvider("explore") {
-                                        Explore(platform, platform.supportsDownloads)
+                                        CompositionLocalProvider(LocalCatalogLanguage provides nav) {
+                                            Explore(platform, platform.supportsDownloads)
+                                        }
                                     }
                                 else -> {
                                     val journal = tab == 2

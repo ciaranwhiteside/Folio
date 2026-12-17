@@ -122,6 +122,7 @@ internal fun Listing.byline() =
 
 @Composable
 internal fun Explore(platform: Platform, enabled: Boolean) {
+    val ui = LocalCatalogLanguage.current
     if (!enabled) {
         Text(
             "Use + in Library to import a file. Catalog downloads are unavailable on this device.",
@@ -348,20 +349,22 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     { if (local) localText = it else onlineText = it },
                     Modifier.weight(1f),
                     hint = when {
-                        offline -> "Search offline catalog"
-                        onlineSource.isNotEmpty() -> "Search ${sourceName(onlineSource)}"
-                        else -> "Search Kiwix catalog"
+                        offline -> ui.catalog("Search offline catalog")
+                        onlineSource.isNotEmpty() -> sourceName(onlineSource).let {
+                            ui.localized("Search $it", "Rechercher dans $it", "Buscar en $it")
+                        }
+                        else -> ui.catalog("Search Kiwix catalog")
                     },
                 )
             }
             IconToggleButton(expandedFilters, { showFilters(it) }) {
-                Icon(Icons.Outlined.Tune, if (expandedFilters) "Hide filters" else "Show filters")
+                Icon(Icons.Outlined.Tune, if (expandedFilters) ui.catalog("Hide filters") else ui.catalog("Show filters"))
             }
             if (store != null)
                 IconButton({ managing = true }) {
                     Icon(
                         if (offline) Icons.Outlined.CloudOff else Icons.Outlined.CloudDownload,
-                        "Offline catalog",
+                        ui.catalog("Offline catalog"),
                         tint = palette.primary,
                     )
                 }
@@ -374,11 +377,11 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 TextButton({ pickingSource = true }, Modifier.weight(1f).heightIn(min = 48.dp)) {
                     Icon(Icons.Outlined.FilterList, null)
                     Spacer(Modifier.width(6.dp))
-                    Text(sourceName(scopeSource))
+                    Text(ui.catalog(sourceName(scopeSource)))
                     Icon(Icons.Outlined.ArrowDropDown, null)
                 }
                 if (scopeSource.isNotEmpty()) IconButton({ chooseSource("") }) {
-                    Icon(Icons.Outlined.Close, "Clear source")
+                    Icon(Icons.Outlined.Close, ui.catalog("Clear source"))
                 }
                 if (!browse) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
@@ -399,11 +402,11 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         val measurer = androidx.compose.ui.text.rememberTextMeasurer()
                         val style = MaterialTheme.typography.labelMedium
                         val tileSize = if (maxWidth < 440.dp) 54.dp else 62.dp
-                        val required = remember(measurer, style, density, tileSize) {
+                        val required = remember(measurer, style, density, tileSize, ui) {
                             with(density) {
                                 18.dp.roundToPx() + topics.sumOf { topic ->
                                     maxOf(tileSize.roundToPx(), measurer.measure(
-                                        topic.label, style.copy(fontWeight = FontWeight.Bold),
+                                        ui.catalog(topic.label), style.copy(fontWeight = FontWeight.Bold),
                                         softWrap = false,
                                     ).size.width)
                                 }
@@ -454,7 +457,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                                 )
                                         }
                                         Text(
-                                            t.label,
+                                            ui.catalog(t.label),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight =
                                                 if (chosen) FontWeight.Bold else FontWeight.Medium,
@@ -488,9 +491,9 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 val active = CatalogDefaults(order, small, images, indexed, fits)
                 if (!expandedFilters) {
                     val summary = listOfNotNull(
-                        catalogLanguages[lang] ?: lang, order.label,
-                        "Under 1 GB".takeIf { small }, "With images".takeIf { images },
-                        "Fits storage".takeIf { fits }, "Full-text index".takeIf { indexed },
+                        catalogLanguages[lang] ?: lang, ui.catalog(order.label),
+                        ui.catalog("Under 1 GB").takeIf { small }, ui.catalog("With images").takeIf { images },
+                        ui.catalog("Fits storage").takeIf { fits }, ui.catalog("Full-text index").takeIf { indexed },
                     ).joinToString(" · ")
                     TextButton({ showFilters(true) }, Modifier.padding(horizontal = 12.dp)) {
                         Text(summary, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
@@ -507,7 +510,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                 images = defaults.images
                                 indexed = defaults.indexed
                                 fits = defaults.fits
-                            }) { Text("Use my filters") }
+                            }) { Text(ui.catalog("Use my filters")) }
                         val saved = active == defaults
                         val next = if (saved) CatalogDefaults() else active
                         PreferenceAction(platform, "explore-defaults", next.encode(), { defaults = next }) {
@@ -515,17 +518,17 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                 null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(when {
-                                saved || active == CatalogDefaults() -> "Forget defaults"
-                                defaults == CatalogDefaults() -> "Set as default"
-                                else -> "Update defaults"
+                                saved || active == CatalogDefaults() -> ui.catalog("Forget defaults")
+                                defaults == CatalogDefaults() -> ui.catalog("Set as default")
+                                else -> ui.catalog("Update defaults")
                             })
                         }
                     }
                 }
                 if (fits) Text(
                     when {
-                        checkingSpace -> "Checking storage…"
-                        budget == null -> "Storage unavailable"
+                        checkingSpace -> ui.catalog("Checking storage…")
+                        budget == null -> ui.catalog("Storage unavailable")
                         else -> "${budget.available.sizeLabel()} available · 16 MB reserved" +
                             if (budget.summary.isBlank()) "" else " · ${budget.summary}"
                     },
@@ -565,7 +568,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         shape = CircleShape,
                     )
                 CatalogSummary(
-                    if (!browse) "Results" else if (offline) sourceName(source) else topic.label,
+                    if (!browse) ui.catalog("Results") else if (offline) ui.catalog(sourceName(source)) else ui.catalog(topic.label),
                     if (browseKey.isEmpty()) books.size else scoped.size,
                     selection?.count ?: -1,
                     filters.active || updatesOnly || scopeSource.isNotEmpty(),
@@ -590,7 +593,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         { scanning = !scanning },
                         Modifier.padding(horizontal = 20.dp, vertical = 4.dp).heightIn(min = 48.dp),
                     ) {
-                        Text(if (scanning) "Stop search" else "Find more matches · Up to 10 pages")
+                        Text(if (scanning) ui.catalog("Stop search") else ui.catalog("Find more matches · Up to 10 pages"))
                     }
                 }
                 if (error || cached)
@@ -622,7 +625,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                     }
                                 }
                             }) {
-                                Text(if (offline) "Manage" else "Retry")
+                                Text(if (offline) ui.catalog("Manage") else ui.catalog("Retry"))
                             }
                     }
                 if (!loading && !scanning && !filtering && !error && !checkingSpace && groups.isEmpty())
@@ -630,19 +633,19 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         Text(
                             if (scopeSource.isNotEmpty() && scoped.isEmpty() && more)
                                 "No ${sourceName(scopeSource)} matches on these pages"
-                            else if (categoryMiss) "No ${topic.label} editions on these pages"
+                            else if (categoryMiss) "No ${ui.catalog(topic.label)} editions on these pages"
                             else if (books.isEmpty() && more) "No downloadable editions on these pages"
-                            else if (books.isEmpty()) "No collections found"
-                            else if (more) "No matches in loaded editions" else "No editions match these filters",
+                            else if (books.isEmpty()) ui.catalog("No collections found")
+                            else if (more) ui.catalog("No matches in loaded editions") else ui.catalog("No editions match these filters"),
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
                             when {
-                                alternatives.isNotEmpty() -> "Choose which filters to relax. Counts show matching editions."
+                                alternatives.isNotEmpty() -> ui.catalog("Choose which filters to relax. Counts show matching editions.")
                                 more && books.isEmpty() -> "Choose Show more to check the next catalog page."
-                                more -> "More editions are available. Load the next page or clear filters."
-                                filters.active -> "Try removing a filter or changing the language."
-                                else -> "Try another search or language."
+                                more -> ui.catalog("More editions are available. Load the next page or clear filters.")
+                                filters.active -> ui.catalog("Try removing a filter or changing the language.")
+                                else -> ui.catalog("Try another search or language.")
                             },
                             color = palette.onSurfaceVariant,
                         )
@@ -661,15 +664,15 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                                         CatalogConstraint.Updates -> updatesOnly = false
                                     }
                                 }, Modifier.heightIn(min = 48.dp)) {
-                                    Text(changes.joinToString(" + ") { it.label } + " · $count")
+                                    Text(changes.joinToString(" + ") { ui.catalog(it.label) } + " · $count")
                                 }
                             }
                             if (categoryMiss)
-                                TextButton({ chooseSource("") }) { Text("Browse all categories") }
+                                TextButton({ chooseSource("") }) { Text(ui.catalog("Browse all categories")) }
                             if (source.isNotEmpty() || scopeSource.isNotEmpty())
-                                TextButton({ if (offline) category = "" else chooseSource("") }) { Text("Search all sources") }
+                                TextButton({ if (offline) category = "" else chooseSource("") }) { Text(ui.catalog("Search all sources")) }
                             if (lang.isNotEmpty())
-                                TextButton({ languages = true }) { Text("Change language") }
+                                TextButton({ languages = true }) { Text(ui.catalog("Change language")) }
                         }
                     }
             }
@@ -690,7 +693,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 item { Text("The catalog repeated editions. Continue to check later pages.",
                     Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
             if (!loading && !scanning && !error && more)
-                item { TextButton({ scanProgress = null; start = next }, Modifier.fillMaxWidth()) { Text("Show more") } }
+                item { TextButton({ scanProgress = null; start = next }, Modifier.fillMaxWidth()) { Text(ui.catalog("Show more")) } }
         }
     }
     if (languages)
@@ -881,6 +884,7 @@ private fun TopicArt(topic: Topic, modifier: Modifier) {
 
 @Composable
 private fun CompactTopics(index: Int, searching: Boolean = false, choose: (Int) -> Unit) {
+    val ui = LocalCatalogLanguage.current
     var show by remember { mutableStateOf(false) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     Box(if (searching) Modifier else Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
@@ -890,37 +894,37 @@ private fun CompactTopics(index: Int, searching: Boolean = false, choose: (Int) 
         }, Modifier.heightIn(min = 48.dp)) {
             Icon(Icons.Outlined.Category, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Categories")
+            Text(ui.catalog("Categories"))
         } else Row(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(palette.surfaceVariant)
-                .clickable(role = Role.Button, onClickLabel = "Browse topics") { show = true }
+                .clickable(role = Role.Button, onClickLabel = ui.catalog("Browse topics")) { show = true }
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val current = topics[index]
             TopicArt(current, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)))
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text("Category", style = MaterialTheme.typography.labelSmall, color = palette.onSurfaceVariant)
-                Text(current.label, style = MaterialTheme.typography.titleMedium)
+                Text(ui.catalog("Category"), style = MaterialTheme.typography.labelSmall, color = palette.onSurfaceVariant)
+                Text(ui.catalog(current.label), style = MaterialTheme.typography.titleMedium)
             }
-            Icon(Icons.Outlined.ExpandMore, "Browse topics", Modifier.padding(end = 6.dp))
+            Icon(Icons.Outlined.ExpandMore, ui.catalog("Browse topics"), Modifier.padding(end = 6.dp))
         }
         if (show) {
             var query by remember { mutableStateOf("") }
-            val rows = remember(query) {
+            val rows = remember(query, ui) {
                 val words = query.trim().split(Regex("""\s+"""))
                 topics.indices.filter { i ->
                     val t = topics[i]
-                    val terms = "${t.label} ${sourceTerms(t.term)}"
+                    val terms = "${ui.catalog(t.label)} ${t.label} ${sourceTerms(t.term)}"
                     words.all { terms.contains(it, true) }
                 }.sortedBy { topics[it].term.isNotEmpty() }
             }
-            AlertDialog({ show = false }, title = { Text("Browse categories") }, text = {
+            AlertDialog({ show = false }, title = { Text(ui.catalog("Browse categories")) }, text = {
                 Column {
-                    SearchBox(query, { query = it }, Modifier.fillMaxWidth(), hint = "Category or source")
-                    if (rows.isEmpty()) Text("No matching categories", Modifier.padding(vertical = 16.dp))
+                    SearchBox(query, { query = it }, Modifier.fillMaxWidth(), hint = ui.catalog("Category or source"))
+                    if (rows.isEmpty()) Text(ui.catalog("No matching categories"), Modifier.padding(vertical = 16.dp))
                     key(query) {
                         LazyColumn(Modifier.selectableGroup()) {
                             items(rows, key = { it }) { i ->
@@ -931,9 +935,9 @@ private fun CompactTopics(index: Int, searching: Boolean = false, choose: (Int) 
                                 }.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
                                     TopicArt(t, Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
                                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                        Text(t.label, style = MaterialTheme.typography.titleSmall)
+                                        Text(ui.catalog(t.label), style = MaterialTheme.typography.titleSmall)
                                         val name = sourceName(t.term)
-                                        if (t.term.isNotEmpty() && !name.equals(t.label, true))
+                                        if (t.term.isNotEmpty() && !name.equals(ui.catalog(t.label), true))
                                             Text(name, style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
                                     }
                                     if (index == i) Icon(Icons.Outlined.Check, null, tint = palette.primary)
@@ -942,7 +946,7 @@ private fun CompactTopics(index: Int, searching: Boolean = false, choose: (Int) 
                         }
                     }
                 }
-            }, confirmButton = { TextButton({ show = false }) { Text("Cancel") } })
+            }, confirmButton = { TextButton({ show = false }) { Text(ui.catalog("Cancel")) } })
         }
     }
 }

@@ -70,6 +70,7 @@ internal fun OfflineSources(
     choose: (String) -> Unit,
     manage: () -> Unit,
 ) {
+    val ui = LocalCatalogLanguage.current
     var open by remember { mutableStateOf(false) }
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -87,13 +88,13 @@ internal fun OfflineSources(
                     Icon(Icons.Outlined.Category, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f, false)) {
-                        Text("Categories", style = MaterialTheme.typography.labelSmall)
-                        Text(sourceName(current))
+                        Text(ui.catalog("Categories"), style = MaterialTheme.typography.labelSmall)
+                        Text(ui.catalog(sourceName(current)))
                     }
                     Icon(Icons.Outlined.ArrowDropDown, null)
                 }
                 if (current.isNotEmpty()) IconButton({ choose("") }) {
-                    Icon(Icons.Outlined.Close, "Clear category")
+                    Icon(Icons.Outlined.Close, ui.catalog("Clear category"))
                 }
             }
         }
@@ -114,38 +115,39 @@ internal fun SourceDialog(
     criteria: SourceCriteria,
     close: () -> Unit, choose: (String) -> Unit,
 ) {
+    val ui = LocalCatalogLanguage.current
     var query by remember { mutableStateOf("") }
     val counts = catalogWork(editions.size, editions, lang, criteria) { check ->
         editions.sourceCounts(lang, check, criteria)
     }
     val rows =
-        remember(counts, query) {
+        remember(counts, query, ui) {
             val words = query.trim().split(Regex("\\s+"))
             counts.orEmpty().keys
                 .filter { key ->
-                    val terms = "${categoryLabel(key).orEmpty()} ${sourceTerms(key)}"
+                    val terms = "${ui.catalog(categoryLabel(key).orEmpty())} ${categoryLabel(key).orEmpty()} ${sourceTerms(key)}"
                     words.all { terms.contains(it, true) }
                 }
                 .sortedWith(compareBy({ it.isNotEmpty() }, { counts?.get(it) == 0 }, { sourceName(it).lowercase() }))
         }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text(if (loadedOnly) "Browse by source" else "Browse categories") },
+        title = { Text(if (loadedOnly) ui.catalog("Browse by source") else ui.catalog("Browse categories")) },
         text = {
             Column {
                 SearchBox(query, { query = it }, Modifier.fillMaxWidth(),
-                    hint = if (loadedOnly) "Find a source" else "Category or source")
+                    hint = if (loadedOnly) ui.catalog("Find a source") else ui.catalog("Category or source"))
                 Text(
-                    if (loadedOnly) "Matching editions in loaded results"
+                    if (loadedOnly) ui.catalog("Matching editions in loaded results")
                     else "Matching editions in ${if (lang.isEmpty()) "all languages" else catalogLanguages[lang] ?: lang}",
                     Modifier.padding(vertical = 8.dp),
                     style = MaterialTheme.typography.labelMedium,
                 )
                 if (counts == null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("Counting editions…", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    Text(ui.catalog("Counting editions…"), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 } else key(query) { LazyColumn(Modifier.selectableGroup()) {
-                    if (rows.isEmpty()) item { Text("No matching sources") }
+                    if (rows.isEmpty()) item { Text(ui.catalog("No matching sources")) }
                     items(rows, key = { it }) { key ->
                         Row(
                             Modifier.fillMaxWidth()
@@ -158,8 +160,8 @@ internal fun SourceDialog(
                         ) {
                             SourceArt(key)
                             Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                val name = sourceName(key)
-                                val label = categoryLabel(key)
+                                val name = ui.catalog(sourceName(key))
+                                val label = categoryLabel(key)?.let { ui.catalog(it) }
                                 Text(label ?: name, style = MaterialTheme.typography.titleSmall)
                                 if (label != null && !label.equals(name, true))
                                     Text(name, style = MaterialTheme.typography.bodySmall,
@@ -181,9 +183,9 @@ internal fun SourceDialog(
                 } }
             }
         },
-        confirmButton = { TextButton(close) { Text("Cancel") } },
+        confirmButton = { TextButton(close) { Text(ui.catalog("Cancel")) } },
         dismissButton = {
-            if (current.isNotEmpty()) TextButton({ choose(""); close() }) { Text("Clear source") }
+            if (current.isNotEmpty()) TextButton({ choose(""); close() }) { Text(ui.catalog("Clear source")) }
         },
     )
 }

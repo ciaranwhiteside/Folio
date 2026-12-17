@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 private fun Option(label: String, checked: Boolean, count: Int?, modifier: Modifier, change: (Boolean) -> Unit) {
+    val ui = LocalCatalogLanguage.current
     val c = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
     val fg by animateColorAsState(if (checked) c.onPrimary else c.onSurface, tween(140))
@@ -44,7 +45,9 @@ private fun Option(label: String, checked: Boolean, count: Int?, modifier: Modif
         Column {
             Text(label, color = fg, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             if (count != null) Text(
-                if (checked) "Remove to show $count" else if (count == 0) "No matches" else "Show $count",
+                if (checked) ui.localized("Remove to show $count", "Sans ce filtre · $count", "Sin este filtro · $count")
+                else if (count == 0) ui.catalog("No matches")
+                else ui.localized("Show $count", "Afficher $count", "Mostrar $count"),
                 color = if (checked) fg else c.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
             )
@@ -69,6 +72,7 @@ internal fun CatalogControls(
     onFits: (Boolean) -> Unit,
     counts: Map<CatalogConstraint, Int>,
 ) {
+    val ui = LocalCatalogLanguage.current
     val c = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -84,7 +88,7 @@ internal fun CatalogControls(
             Row(
                 Modifier.weight(1f)
                     .clip(CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = "Choose language") {
+                    .clickable(role = Role.Button, onClickLabel = ui.catalog("Choose language")) {
                         focus.clearFocus()
                         language()
                     }
@@ -108,7 +112,7 @@ internal fun CatalogControls(
                 Row(
                     Modifier.then(if (stacked) Modifier.fillMaxWidth() else Modifier)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = "Sort collections") {
+                        .clickable(role = Role.Button, onClickLabel = ui.catalog("Sort collections")) {
                             focus.clearFocus()
                             menu = true
                         }
@@ -119,7 +123,7 @@ internal fun CatalogControls(
                     Icon(Icons.Outlined.Sort, null, Modifier.size(19.dp), tint = c.primary)
                     Spacer(Modifier.width(7.dp))
                     Text(
-                        order.label,
+                        ui.catalog(order.label),
                         color = c.primary,
                         style = MaterialTheme.typography.labelLarge,
                     )
@@ -127,32 +131,32 @@ internal fun CatalogControls(
                 DropdownMenu(menu, { menu = false }) {
                     CatalogOrder.entries.forEach { o ->
                         DropdownMenuItem(
-                            { Text(o.label) },
+                            { Text(ui.catalog(o.label)) },
                             {
                                 sort(o)
                                 menu = false
                             },
                             trailingIcon = {
-                                if (o == order) Icon(Icons.Outlined.Check, "Selected")
+                                if (o == order) Icon(Icons.Outlined.Check, ui.catalog("Selected"))
                             },
                         )
                     }
                 }
             }
             val cell = Modifier.weight(1f).fillMaxRowHeight()
-            Option("Under 1 GB", small, counts[CatalogConstraint.Size], cell) {
+            Option(ui.catalog("Under 1 GB"), small, counts[CatalogConstraint.Size], cell) {
                 focus.clearFocus()
                 onSize(it)
             }
-            Option("With images", images, counts[CatalogConstraint.Images], cell) {
+            Option(ui.catalog("With images"), images, counts[CatalogConstraint.Images], cell) {
                 focus.clearFocus()
                 onImages(it)
             }
-            Option("Fits storage", fits, counts[CatalogConstraint.Space], cell) {
+            Option(ui.catalog("Fits storage"), fits, counts[CatalogConstraint.Space], cell) {
                 focus.clearFocus()
                 onFits(it)
             }
-            Option("Full-text index", indexed, counts[CatalogConstraint.Index], cell) {
+            Option(ui.catalog("Full-text index"), indexed, counts[CatalogConstraint.Index], cell) {
                 focus.clearFocus()
                 onIndex(it)
             }
@@ -168,6 +172,7 @@ internal fun CatalogSummary(
     active: Boolean,
     clear: () -> Unit,
 ) {
+    val ui = LocalCatalogLanguage.current
     val c = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
@@ -181,14 +186,15 @@ internal fun CatalogSummary(
             )
             if (loaded > 0)
                 Text(
-                    if (shown < 0) "Filtering $loaded editions…"
-                    else if (active) "$shown of $loaded editions match"
-                    else if (loaded == 1) "1 edition loaded" else "$loaded editions loaded",
+                    if (shown < 0) ui.localized("Filtering $loaded editions…", "Filtrage en cours…", "Filtrando…")
+                    else if (active) ui.localized("$shown of $loaded editions match", "$shown sur $loaded", "$shown de $loaded")
+                    else if (loaded == 1) ui.localized("1 edition loaded", "1 édition chargée", "1 edición cargada")
+                    else ui.localized("$loaded editions loaded", "$loaded éditions chargées", "$loaded ediciones cargadas"),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodySmall,
                     color = c.onSurfaceVariant,
                 )
         }
-        if (active) TextButton(clear) { Text("Clear filters") }
+        if (active) TextButton(clear) { Text(ui.catalog("Clear filters")) }
     }
 }

@@ -7,6 +7,44 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.*
 
 class ExploreFilterTest {
+    @Test fun localizedCategorySearchKeepsTheCatalogLanguage() {
+        for ((language, travel, filter) in listOf(Triple("French", "Voyages", "Avec images"),
+            Triple("Spanish", "Viajes", "Con imágenes"))) {
+            val requests = mutableListOf<Pair<String, String>>()
+            val platform = object : Platform by Desktop {
+                override val archives = MutableStateFlow(emptyList<Book>())
+                override val offlineCatalog: OfflineCatalog? = null
+                override val updates: UpdateChecks? = null
+                override fun read(key: String) = if (key == "navigation") language else null
+                override suspend fun browseSnapshot(topic: String, language: String) = emptyList<Listing>()
+                override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) = Unit
+                override suspend fun catalog(query: String, language: String, start: Int): List<Listing> {
+                    requests.add(query to language)
+                    return listOf(Listing("Paris", "https://example.org/zim/$query/paris.zim", 120, "", pictures = true))
+                }
+            }
+            val dispatcher = FrameDispatcher()
+            val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f),
+                coroutineContext = dispatcher) { Folio(platform, initial = Destination(tab = 1)) }
+            try {
+                with(ReaderControls(scene, dispatcher::drain)) {
+                    await("Paris")
+                    click(if (language == "French") "Parcourir les thèmes" else "Explorar temas")
+                    val hint = if (language == "French") "Catégorie ou source" else "Categoría o fuente"
+                    val field = generateSequence(await(hint)) { it.parent }
+                        .first { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) }
+                    assertTrue(field.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
+                        androidx.compose.ui.text.AnnotatedString(travel)))
+                    click(travel)
+                    await(if (language == "French") "Rechercher dans Wikivoyage" else "Buscar en Wikivoyage")
+                    click(filter)
+                    await(if (language == "French") "1 sur 1" else "1 de 1")
+                    assertEquals("wikivoyage" to "eng", requests.last())
+                }
+            } finally { scene.close() }
+        }
+    }
+
     @Test fun compactFiltersKeepRowsAlignedAndRevealResults() {
         val platform = object : Platform by Desktop {
             override val archives = MutableStateFlow(emptyList<Book>())
