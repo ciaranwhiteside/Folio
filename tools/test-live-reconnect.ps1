@@ -1,5 +1,5 @@
 # Opt-in real download. Use only on an offline, disposable debug emulator.
-param([Parameter(Mandatory)][ValidatePattern('^emulator-\d+$')][string]$Serial)
+param([Parameter(Mandatory)][ValidatePattern('^emulator-\d+$')][string]$Serial, [switch]$Interrupt)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/preview-controls.ps1"
 function Assert-OfflineFolio {
@@ -36,6 +36,49 @@ Test-ReconnectPhase seed
 adb -s $Serial shell am start -S -W -n io.folio.reader/.MainActivity | Out-Null
 Find-FolioControl 'Waiting for a connection · Manage transfers' -Tap
 Find-FolioControl '2.0 MB saved · 12.1 MB total'
+if ($Interrupt) {
+    # Stop the actual worker only after it has written at least 1 MB beyond the seed.
+    function Get-PartialLength {
+        $value = adb -s $Serial shell 'run-as io.folio.reader sh -c "stat -c %s files/transfers/*.part"'
+        if ($LASTEXITCODE -or $value -notmatch '^\d+$') { throw "Expected one partial file, got $value" }
+        [long]$value
+    }
+    function Get-PartialHash {
+        $value = adb -s $Serial shell 'run-as io.folio.reader sh -c "sha256sum files/transfers/*.part"'
+        if ($LASTEXITCODE -or $value -notmatch '^([a-f0-9]{64}) ') { throw "Missing partial digest: $value" }
+        $Matches[1]
+    }
+    try {
+        adb -s $Serial emu network speed 4096
+        adb -s $Serial shell svc wifi enable
+        $deadline = (Get-Date).AddMinutes(2)
+        while ((Get-PartialLength) -lt 3000000) {
+            if ((Get-Date) -gt $deadline) { throw 'No live progress before timeout' }
+            Start-Sleep -Milliseconds 150
+        }
+        adb -s $Serial shell am force-stop io.folio.reader
+        if ($LASTEXITCODE) { throw 'Could not interrupt worker' }
+    } finally {
+        adb -s $Serial shell svc wifi disable
+        adb -s $Serial emu network speed full
+        Start-Sleep 4
+    }
+    Assert-OfflineFolio
+    $length = Get-PartialLength
+    if ($length -lt 3000000 -or $length -ge 12143778) { throw "Invalid interruption point $length" }
+    $digest = Get-PartialHash
+    $stream = [IO.File]::OpenRead((Resolve-Path $fixture))
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [IO.BinaryReader]::new($stream).ReadBytes($length)
+        $expected = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '')
+    } finally { $sha.Dispose(); $stream.Dispose() }
+    if ($digest -ne $expected) { throw "Wrong prefix after interruption at $length" }
+    adb -s $Serial shell am start -W -n io.folio.reader/.MainActivity | Out-Null
+    Find-FolioControl 'Waiting for a connection · Manage transfers' -Tap
+    if ((Get-PartialHash) -ne $digest) { throw 'Partial changed across restart' }
+    "Verified $length bytes across live interruption and offline restart"
+}
 try {
     adb -s $Serial shell svc wifi enable
     $deadline = (Get-Date).AddMinutes(2)
