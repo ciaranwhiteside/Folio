@@ -28,6 +28,29 @@ class OutlineTest {
         assertTrue(passageTerms(body.last().text.repeat(20)).size <= 64)
     }
 
+    @Test fun nearbyWordsInUnspacedText() = kotlinx.coroutines.runBlocking {
+        suspend fun find(text: String, query: String) = matchingPassages(
+            listOf(ArticleBlock("p", listOf(ArticleSpan(text)))), query, nearby = true
+        ).rows
+        for ((text, query, expected) in listOf(
+            Triple("全球氣候影響海洋生態。", "海洋 氣候", "氣候影響海洋"),
+            Triple("世界の気候と海流です", "海流 気候", "気候と海流"),
+            Triple("海洋CO2濃度上昇", "co2 海洋", "海洋CO2"),
+            Triple("研究海洋生態學", "海洋生態 洋生", "海洋生態"),
+            Triple("文字𠀀研究", "𠀀 研究", "𠀀研究"),
+        )) {
+            val passage = find(text, query).single()
+            assertEquals(expected, passage.match)
+            val labels = mutableListOf<String>()
+            PassageMatcher(passage.highlights).scan(passage.text) { _, a, b ->
+                labels.add(passage.text.substring(a, b).lowercase())
+            }
+            assertEquals(passage.highlights, labels.toSet())
+        }
+        assertTrue(find("海洋CO20濃度", "海洋 CO2").isEmpty())
+        assertTrue(find("海洋ecosystem", "海洋 system").isEmpty())
+    }
+
     @Test fun nearbyTermsPreserveOriginalPassage() = kotlinx.coroutines.runBlocking {
         fun paragraph(s: String) = ArticleBlock("p", listOf(ArticleSpan(s)))
         val body = listOf(

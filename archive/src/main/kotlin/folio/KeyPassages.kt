@@ -135,24 +135,59 @@ internal data class PassageResults(val rows: List<Passage>, val limited: Boolean
 
 private val passageWord = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}]*""")
 
-// Track only the last occurrence of each requested word. The earliest of those
-// starts the shortest possible span ending at the current token.
-private suspend fun closestWords(text: String, terms: Set<String>): IntRange? {
+// A script transition can separate words without whitespace (for example 海洋CO2濃度).
+// Match contiguous Han and kana terms literally, including overlapping search terms.
+private fun compactAt(text: String, index: Int): Boolean {
+    val c = text.getOrNull(index) ?: return false
+    return c.compactScript() || (c.isHighSurrogate() && Character.isIdeographic(text.codePointAt(index)))
+}
+
+private fun compactBefore(text: String, index: Int) =
+    index > 0 && (text[index - 1].compactScript() ||
+        (text[index - 1].isLowSurrogate() && Character.isIdeographic(text.codePointBefore(index))))
+
+internal class PassageMatcher(terms: Set<String>) {
+    private val byInitial = terms.groupBy { it.first().lowercaseChar() }
+
+    fun scan(
+        text: String,
+        check: () -> Unit = {},
+        hit: (String, Int, Int) -> Unit,
+    ) {
+        for (token in passageWord.findAll(text)) {
+            check()
+            for (at in token.range) {
+                if (at % 1024 == 0) check()
+                val options = byInitial[text[at].lowercaseChar()] ?: continue
+                if (at != token.range.first && !compactAt(text, at) && !compactBefore(text, at)) continue
+                for (word in options) {
+                    val end = at + word.length
+                    if (end > token.range.last + 1 || !text.regionMatches(at, word, 0, word.length, true)) continue
+                    if (end <= token.range.last && !compactAt(text, end) && !compactBefore(text, end)) continue
+                    hit(word, at, end)
+                }
+            }
+        }
+    }
+}
+
+private suspend fun closestWords(text: String, terms: Set<String>, matcher: PassageMatcher): IntRange? {
     if (terms.isEmpty()) return null
+    val context = currentCoroutineContext()
     val recent = linkedMapOf<String, Int>()
     var best: IntRange? = null
-    var count = 0
-    for (token in passageWord.findAll(text)) {
-        if (count++ % 256 == 0) currentCoroutineContext().ensureActive()
-        val word = token.value.lowercase()
-        if (word !in terms) continue
+    var furthest = 0
+    matcher.scan(text, { context.ensureActive() }) { word, at, end ->
         recent.remove(word)
-        recent[word] = token.range.first
-        if (recent.size < terms.size) continue
-        val start = recent.values.first()
-        val end = token.range.last
-        if (end - start < 100 && (best == null || end - start < best.last - best.first))
-            best = start..end
+        recent[word] = at
+        // A later occurrence of the same fixed-length term always ends later.
+        furthest = maxOf(furthest, end)
+        if (recent.size == terms.size) {
+            val start = recent.values.first()
+            val previous = best
+            if (furthest - start <= 100 && (previous == null || furthest - start < previous.last - previous.first + 1))
+                best = start until furthest
+        }
     }
     return best
 }
@@ -162,6 +197,7 @@ internal suspend fun matchingPassages(blocks: List<ArticleBlock>, phrase: String
     val term = phrase.trim().replace(spaces, " ")
     require(term.length in 1..100)
     val terms = if (nearby) passageWord.findAll(term).map { it.value.lowercase() }.toSet() else emptySet()
+    val matcher = if (nearby) PassageMatcher(terms) else null
     val rows = mutableListOf<Passage>()
     var section = ""
     var remaining = 600_000
@@ -176,7 +212,7 @@ internal suspend fun matchingPassages(blocks: List<ArticleBlock>, phrase: String
         val raw = block.text
         val text = raw.take(remaining).replace(spaces, " ").trim()
         remaining -= raw.length
-        val span = if (nearby) closestWords(text, terms) else null
+        val span = if (matcher != null) closestWords(text, terms, matcher) else null
         val at = if (nearby) span?.first ?: -1 else text.indexOf(term, ignoreCase = true)
         if (at >= 0) {
             var start = (at - 90).coerceAtLeast(0)
@@ -209,10 +245,8 @@ private fun Passage.highlighted(): AnnotatedString {
     return buildAnnotatedString {
         append(text)
         if (highlights.isNotEmpty()) {
-            for (word in passageWord.findAll(text)) {
-                if (word.value.lowercase() in highlights)
-                    addStyle(SpanStyle(background = colors.primary, color = colors.onPrimary),
-                        word.range.first, word.range.last + 1)
+            PassageMatcher(highlights).scan(text) { _, start, end ->
+                addStyle(SpanStyle(background = colors.primary, color = colors.onPrimary), start, end)
             }
             return@buildAnnotatedString
         }
@@ -278,7 +312,7 @@ internal fun PassageDialog(
             val rows = results?.rows
             when {
                 filtering && query.length > 100 -> Text("Use a phrase of up to 100 characters.")
-                filtering && nearby && !passageWord.containsMatchIn(term) -> Text("Enter whole words in any order. All must occur within 100 characters in one paragraph.")
+                filtering && nearby && !passageWord.containsMatchIn(term) -> Text("Separate terms with spaces. They can appear in any order within 100 characters of one paragraph.")
                 filtering && term.isEmpty() -> Text("Enter words in order to find and quote matching paragraphs offline.")
                 rows == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 rows.isEmpty() && term.isNotEmpty() -> Text(
