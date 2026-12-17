@@ -1018,6 +1018,7 @@ fun Folio(
                                                 hint = nav("Search your library"),
                                                 click = { query = "" },
                                             )
+                                            platform.LibraryRecovery(scope)
                                         }
                                         val current = history.firstOrNull { p -> p.book in byId }
                                         val featured = current ?: guides.first().pages.first()

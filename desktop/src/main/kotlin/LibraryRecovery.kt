@@ -1,0 +1,52 @@
+import folio.Book
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
+// Run on IO. Publish early results without rebuilding a huge library after every file.
+internal suspend fun restoreLibraryFiles(
+    ids: List<String>,
+    path: (String) -> String?,
+    edition: (String) -> String,
+    archives: MutableStateFlow<List<Book>>,
+    describe: (File) -> Book = ::describeFile,
+): List<String> {
+    val missing = mutableListOf<String>()
+    val pending = mutableListOf<Pair<String, Book>>()
+    var batch = 32
+    suspend fun publish() {
+        currentCoroutineContext().ensureActive()
+        if (pending.isEmpty()) return
+        archives.update { existing ->
+            val found = pending.mapNotNull { (source, book) ->
+                book.takeIf { path(it.id) == source }
+            }
+            (existing + found).distinctBy { it.id }
+        }
+        pending.clear()
+        batch = (batch * 2).coerceAtMost(2048)
+    }
+    for (id in ids) {
+        currentCoroutineContext().ensureActive()
+        val source = path(id) ?: continue
+        val book = try {
+            describe(File(source))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        if (book == null || book.id != id) {
+            missing.add(id)
+        } else {
+            pending.add(source to book.copy(editionFile = edition(id)))
+            if (pending.size == batch) publish()
+        }
+    }
+    publish()
+    val visible = archives.value.mapTo(hashSetOf()) { it.id }
+    return missing.filter { it !in visible && path(it) != null }
+}

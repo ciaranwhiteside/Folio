@@ -141,7 +141,8 @@ internal object Desktop : Platform {
         index.remove(book)
         paths.remove(book.id)
         editions.remove(book.id)
-        archives.value = archives.value - book
+        unavailable.update { it - book.id }
+        archives.update { it - book }
         return true
     }
 
@@ -156,6 +157,7 @@ internal object Desktop : Platform {
                 paths.flush()
             }
             archives.update { rows -> listOf(book) + rows.filterNot { it.id == book.id } }
+            unavailable.update { it - book.id }
             return true
         } catch (e: CancellationException) {
             throw e
@@ -172,23 +174,54 @@ internal object Desktop : Platform {
             } catch (_: Exception) {
                 notice.value = "Unable to check temporary reader files."
             }
-            val rows = mutableListOf<Book>()
-            for (id in paths.keys()) {
-                ensureActive()
-                val file = File(paths.get(id, ""))
-                runCatching { describeFile(file) }
-                    .getOrNull()
-                    ?.let { if (it.id == id) rows.add(it.copy(editionFile = editions.get(id, ""))) }
-                if (rows.size == 32) archives.update { (it + rows).distinctBy { item -> item.id } }
-            }
-            val visible = rows.filter { paths.get(it.id, null) != null }
-            archives.update { (it + visible).distinctBy { item -> item.id } }
+            recoverFiles(paths.keys().toList())
             val last = updates.restore()
             if (updates.automatic.value && System.currentTimeMillis() - last >= 604800000L)
                 updates.refresh()
-            if (rows.size < paths.keys().size)
-                notice.value =
-                    "Some collections are unavailable. Reconnect the drive or open them again."
+        }
+    }
+
+    private val unavailable = MutableStateFlow(emptyList<String>())
+    private val recovering = MutableStateFlow(false)
+
+    private suspend fun recoverFiles(ids: List<String>) = withContext(Dispatchers.IO) {
+        if (!recovering.compareAndSet(false, true)) return@withContext
+        try {
+            unavailable.value = restoreLibraryFiles(ids, { paths.get(it, null) }, { editions.get(it, "") }, archives)
+        } finally {
+            recovering.value = false
+        }
+    }
+
+    @Composable
+    override fun LibraryRecovery(scope: CoroutineScope) {
+        val absent by unavailable.collectAsState()
+        if (absent.isEmpty()) return
+        val books by archives.collectAsState()
+        val remaining = remember(absent, books) { absent - books.map { it.id }.toSet() }
+        if (remaining.isEmpty()) return
+        val busy by recovering.collectAsState()
+        val count = remaining.size
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            shape = MaterialTheme.shapes.large,
+            modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        ) {
+            Column(androidx.compose.ui.Modifier.padding(16.dp)) {
+                Text(if (count == 1) "1 collection unavailable" else "$count collections unavailable",
+                    style = MaterialTheme.typography.titleMedium)
+                Text("Reconnect the drive and try again. If a file moved, open it from its new location.",
+                    style = MaterialTheme.typography.bodyMedium)
+                Button(
+                    onClick = {
+                        scope.launch {
+                            recoverFiles(remaining)
+                            if (unavailable.value == remaining) notice.value = "Files still unavailable. Check the drive or file permissions."
+                        }
+                    },
+                    enabled = !busy,
+                ) { Text(if (busy) "Checking files…" else "Check again") }
+            }
         }
     }
 

@@ -160,6 +160,7 @@ interface Platform {
     val updates: UpdateChecks?
         get() = null
 
+    @Composable fun LibraryRecovery(scope: kotlinx.coroutines.CoroutineScope) {}
     @Composable fun CollectionTools(book: Book) {}
     @Composable fun SearchCoverage(book: Book) {}
     fun searchUpdates(book: Book): kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
