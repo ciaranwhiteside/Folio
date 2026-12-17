@@ -51,6 +51,7 @@ data class Transfer(
     val total: Long = 0,
     val catalogUrl: String? = null,
     val removing: Boolean = false,
+    val canRestart: Boolean = false,
 )
 
 interface Transfers {
@@ -63,6 +64,8 @@ interface Transfers {
     fun pause(id: String)
 
     fun resume(id: String)
+
+    fun restart(confirmed: Transfer) {}
 
     fun setUnmetered(id: String, required: Boolean) {}
 

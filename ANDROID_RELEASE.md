@@ -80,6 +80,10 @@ For a separate cross-platform ZIP check, run the desktop NotebookBackupTest to g
 
 Use a fresh disposable emulator with the debug app and instrumentation APKs. Run io.folio.reader.CacheRestartTest with `-e cachePhase seed`, force-stop io.folio.reader and rerun with `-e cachePhase verify`. Seed leaves three 1 MiB simulated partial copies, an unrelated file and a symlink. Verify checks that startup removes only the copies before cleaning the two test controls. Run the linked PDF and EPUB reader tests afterward.
 
+## Changed download recovery
+
+On a fresh offline FolioQA emulator with an empty queue, run `adb shell am instrument -w -e changedEdition yes -e class io.folio.reader.TransferRestartTest#changedEdition io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner`. The test seeds the prior version’s mismatch reason, cancels the first confirmation, then confirms a restart while another transfer holds the disk gate. It checks removal of the partial file and validator, retention of the URL, queue identifier and unmetered restriction, then cancels the offline job. This test uses a simulated failed ticket. The staging and desktop recovery tests separately exercise changed prefixes and replacement with a real climate archive.
+
 ## Linked ZIM and paused import
 
 Use a fresh English API 36 emulator with the debug app and instrumentation APKs installed and notification permission granted. Push a valid ZIM with random articles to /sdcard/Download/FolioGrantFixture.zim and have Android scan it. The tested Climate change by Wikipedia fixture had SHA-256 dbcc313b4dd30cf7abbb1e6481c493d82937262158ea97624ca879a0bcf98b67.

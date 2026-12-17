@@ -34,7 +34,12 @@ internal fun retryAfterSeconds(value: String?, now: java.time.Instant = java.tim
 }
 
 internal class EditionChanged :
-    IllegalStateException("The archive changed. Remove this transfer and download again.")
+    IllegalStateException(MESSAGE) {
+    companion object {
+        const val MESSAGE = "The archive changed. Saved bytes no longer match."
+        const val LEGACY = "The archive changed. Remove this transfer and download again."
+    }
+}
 
 internal class InvalidArchive(message: String) : IOException(message)
 
@@ -90,6 +95,13 @@ internal class Staging(
     }
 
     private val validator = File(part.path + ".validator")
+
+    fun discardConfirmedPrefix(bytes: Long) {
+        if (bytes <= 0 || !part.isFile || part.length() != bytes)
+            throw IOException("Saved bytes changed. Review the download again.")
+        java.nio.file.Files.deleteIfExists(validator.toPath())
+        java.nio.file.Files.delete(part.toPath())
+    }
 
     fun clear() {
         part.delete()

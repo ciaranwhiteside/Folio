@@ -17,6 +17,55 @@ import org.junit.Test
 // Force-stop between phases on an offline disposable emulator.
 class TransferRestartTest {
     @Test
+    fun changedEdition() = runBlocking<Unit> {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("changedEdition") == "yes")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+        assertNull(context.getSystemService(ConnectivityManager::class.java).activeNetwork)
+        val library = (context.applicationContext as FolioApp).store
+        library.ready.await()
+        val queue = library.transfers
+        check(queue.tasks.value.isEmpty())
+        val url = "https://example.invalid/replaced.zim"
+        queue.enqueue(Listing("Polar skies", url, 50000000, ""), true)
+        val id = queue.tasks.value.single().id
+        val ticket = Ticket.decode(id, context.getSharedPreferences("queue", 0).getString(id, null)!!)
+        val file = queue.stage(id).part
+        val validator = java.io.File(file.path + ".validator")
+        file.writeBytes(ByteArray(4096))
+        validator.writeText("old")
+        queue.progress(ticket, "Stopping", done = file.length())
+        queue.fail(ticket, EditionChanged.LEGACY)
+        val failed = queue.tasks.value.single()
+        assertTrue(failed.canRestart)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun tap(label: String) {
+            requireNotNull(device.wait(Until.findObject(By.text(label)), 7000)) { label }.click()
+            device.waitForIdle()
+        }
+        context.startActivity(Intent(context, WorkspaceActivity::class.java).putExtra("tab", DOWNLOADS_TAB)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        tap("Start over")
+        tap("Keep saved bytes")
+        assertEquals(4096L, file.length())
+        assertEquals("old", validator.readText())
+        tap("Start over")
+        // A different transfer may own the I/O gate for hours.
+        queue.gate.lock()
+        val fresh = try {
+            tap("Restart download")
+            withTimeout(5000) { queue.tasks.first { !it.single().paused }.single() }
+        } finally { queue.gate.unlock() }
+        assertTrue(fresh.unmetered)
+        assertEquals(id, fresh.id)
+        assertEquals(url, fresh.catalogUrl)
+        assertEquals(0L, fresh.retained)
+        assertFalse(file.exists() || validator.exists())
+        queue.cancel(id)
+        withTimeout(5000) { queue.tasks.first { it.isEmpty() } }
+    }
+
+    @Test
     fun controlsSurviveRestart() {
         val phase = InstrumentationRegistry.getArguments().getString("restartPhase")
         assumeTrue(phase in listOf("backoff", "restoreBackoff", "seed", "alerts", "explore", "failure", "policy", "resume", "network", "cancel", "blocked", "retry", "empty"))

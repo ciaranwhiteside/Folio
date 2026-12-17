@@ -234,9 +234,15 @@ class TransferQueue(private val app: Application, private val library: Library) 
                     ?: Transfer(
                         t.id,
                         t.label,
-                        if (t.id in cleaning) "Removing…" else t.waitStatus(connection, deferred[t.id]),
+                        when {
+                            t.id in cleaning -> "Removing…"
+                            t.reason == EditionChanged.LEGACY -> EditionChanged.MESSAGE
+                            else -> t.waitStatus(connection, deferred[t.id])
+                        },
                         removing = t.removing,
                         paused = t.reason.isNotEmpty() && t.id !in cleaning,
+                        canRestart = t.remote && !t.removing && (partial[t.id] ?: 0) > 0 &&
+                            (t.reason == EditionChanged.MESSAGE || t.reason == EditionChanged.LEGACY),
                         canChangeNetwork = !t.removing && t.remote && t.reason.isNotEmpty(),
                         unmetered = t.wifi || t.id in pendingRestrictions,
                         networkSavePending = !t.wifi && t.id in pendingRestrictions,
@@ -434,6 +440,33 @@ class TransferQueue(private val app: Application, private val library: Library) 
                 if (required) pendingRestrictions.add(id) else pendingRestrictions.remove(id)
                 if (t.wifi != required) save(t.copy(wifi = required))
                 if (entries[id]?.wifi == required) pendingRestrictions.remove(id)
+                refresh()
+            }
+        }
+    }
+
+    override fun restart(confirmed: Transfer) {
+        if (!confirmed.paused || !confirmed.canRestart) return
+        io.launch(controls) {
+            // EditionChanged is terminal and the worker has closed this file. Waiting for
+            // the global gate here could block behind another multi-gigabyte download.
+            synchronized(this@TransferQueue) {
+                val id = confirmed.id
+                val t = entries[id] ?: return@synchronized
+                if (!t.remote || t.removing || t.reason.isEmpty() || confirmed !in tasks.value) return@synchronized
+                val stage = stage(id)
+                try {
+                    stage.discardConfirmedPrefix(confirmed.retained)
+                } catch (_: IOException) {
+                    partial[id] = stage.part.length()
+                    refresh()
+                    library.notice.value = "Couldn’t clear saved bytes. Check storage and try again."
+                    return@synchronized
+                }
+                partial[id] = 0
+                save(t.copy(reason = "", retryAt = 0, generation = t.generation + 1,
+                    wifi = t.wifi || id in pendingRestrictions))
+                if (entries[id]?.reason == "") pendingRestrictions.remove(id)
                 refresh()
             }
         }

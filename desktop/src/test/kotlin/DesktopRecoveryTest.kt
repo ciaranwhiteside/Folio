@@ -12,6 +12,35 @@ class DesktopRecoveryTest {
         Listing("Climate", "https://example.invalid/climate.zim", source.length(), "")
 
     @Test
+    fun confirmedRestartKeepsTheTicketAndRejectsStaleConfirmation() = runBlocking<Unit> {
+        assumeTrue(source.isFile)
+        val dir = java.nio.file.Files.createTempDirectory("folio-edition").toFile()
+        try {
+            val attempts = AtomicInteger()
+            val registered = CompletableDeferred<File>()
+            val queue = DesktopTransfers(dir, { file, _ -> registered.complete(file) }) { stage, _, report ->
+                val validator = File(stage.part.path + ".validator")
+                if (attempts.incrementAndGet() == 1) {
+                    stage.part.writeBytes(ByteArray(4096))
+                    validator.writeText("old")
+                    throw io.folio.reader.EditionChanged()
+                }
+                check(!stage.part.exists() && !validator.exists())
+                source.inputStream().use { stage.copyStream(it, false, report) }
+            }
+            queue.enqueue(item, false)
+            val failed = withTimeout(5000) { queue.tasks.first { it.singleOrNull()?.canRestart == true }.single() }
+            assertEquals(4096L, failed.retained)
+            queue.restart(failed.copy(retained = 1))
+            assertEquals(failed, queue.tasks.value.single())
+            queue.restart(failed)
+            withTimeout(15000) { queue.tasks.first { it.isEmpty() } }
+            assertEquals(2, attempts.get())
+            assertEquals(source.length(), registered.await().length())
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
     fun pauseWhileWaitingForHeadersPreservesPrefix() = stalledMirror(false)
 
     @Test

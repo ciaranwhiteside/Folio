@@ -275,6 +275,19 @@ class StagingTest {
 
     private fun stage() = Staging(temp.newFile())
 
+    @Test fun changedCheckpointInvalidatesRestartConfirmation() {
+        val file = stage()
+        file.part.writeBytes(content.copyOf(1024))
+        val validator = File(file.part.path + ".validator")
+        validator.writeText("existing")
+        assertThrows(IOException::class.java) { file.discardConfirmedPrefix(512) }
+        assertArrayEquals(content.copyOf(1024), file.part.readBytes())
+        assertEquals("existing", validator.readText())
+        file.discardConfirmedPrefix(1024)
+        assertFalse(file.part.exists())
+        assertFalse(validator.exists())
+    }
+
     @Test
     fun rejectsHtmlInsteadOfZim() {
         assertThrows(InvalidArchive::class.java) { zimLength(ByteArray(80)) }

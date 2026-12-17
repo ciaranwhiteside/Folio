@@ -267,6 +267,20 @@ fun DownloadCenter(
 @Composable
 internal fun TransferCard(t: Transfer, queue: Transfers, remove: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
+    var confirm by remember(t) { mutableStateOf(false) }
+    if (confirm && t.paused && t.canRestart) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Start download over?") },
+            text = {
+                Text("Discard ${t.retained.sizeLabel()} saved for ${t.label} and download it again from the beginning. Your library stays unchanged.")
+            },
+            confirmButton = {
+                TextButton({ confirm = false; queue.restart(t) }) { Text("Restart download", color = colors.error) }
+            },
+            dismissButton = { TextButton({ confirm = false }) { Text("Keep saved bytes") } },
+        )
+    }
     Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceVariant) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -366,7 +380,10 @@ internal fun TransferCard(t: Transfer, queue: Transfers, remove: (() -> Unit)? =
                 horizontalArrangement = Arrangement.SpaceBetween,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Button({ if (t.paused) queue.resume(t.id) else queue.pause(t.id) }) {
+                if (t.paused && t.canRestart) {
+                    Button({ confirm = true }) { Text("Start over") }
+                    TextButton({ queue.resume(t.id) }) { Text("Retry resume") }
+                } else Button({ if (t.paused) queue.resume(t.id) else queue.pause(t.id) }) {
                     Icon(
                         if (t.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
                         null,

@@ -165,16 +165,22 @@ internal class DesktopTransfers(
         }
     }
 
+    override fun resume(id: String) = start(id, null)
+
+    override fun restart(confirmed: Transfer) = start(confirmed.id, confirmed)
+
     @Synchronized
-    override fun resume(id: String) {
+    private fun start(id: String, confirmed: Transfer?) {
         val row = tasks.value.firstOrNull { it.id == id } ?: return
+        if (confirmed != null && (row != confirmed || !row.paused || !row.canRestart)) return
         val old = jobs[id]
         if (row.removing || id in cancelling || old?.isActive == true) return
-        change(id) { it.copy(paused = false, status = "Queued") }
+        change(id) { it.copy(paused = false, status = "Queued", canRestart = false) }
         track(id) {
             old?.join()
             val staging = stage(id)
             var completed: File? = null
+            var partialOnly = false
             var last = 0L
             var lastPhase = ""
             fun progress(label: String, n: Long, total: Long) {
@@ -197,6 +203,13 @@ internal class DesktopTransfers(
                 if (!ticket(id).exists()) record(row)
                 val expected = restore(ticket(id)).second
                 completed = expected?.takeIf { it.isFile }
+                partialOnly = expected == null
+                if (confirmed != null) {
+                    check(partialOnly) { "This download is already complete. Retry adding it." }
+                    ensureActive()
+                    staging.discardConfirmedPrefix(confirmed.retained)
+                    change(id) { it.copy(retained = 0, progress = null) }
+                }
                 var attempts = 0
                 while (completed == null) {
                     try {
@@ -263,7 +276,9 @@ internal class DesktopTransfers(
                 if (e is InvalidArchive && completed == null) staging.clear()
                 change(id) {
                     it.copy(
-                        status = e.message ?: "Download interrupted",
+                        status = if (e is EditionChanged && !partialOnly) EditionChanged.LEGACY
+                            else e.message ?: "Download interrupted",
+                        canRestart = partialOnly && e is EditionChanged && staging.part.length() > 0,
                         paused = true,
                         retained = (completed ?: staging.part).length(),
                     )
