@@ -355,8 +355,9 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     )
                 }
         }
+        val criteria = SourceCriteria(if (offline) term else "", filters, installed.takeIf { updatesOnly })
         if (offline) {
-            OfflineSources(copy, lang, category, { category = it }, { managing = true })
+            OfflineSources(copy, lang, category, criteria, { category = it }, { managing = true })
         } else if (showSources) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ pickingSource = true }, Modifier.weight(1f, false).heightIn(min = 48.dp)) {
@@ -369,7 +370,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     Icon(Icons.Outlined.Close, "Clear source")
                 }
             }
-            if (pickingSource) SourceDialog(books, "", scopeSource, true,
+            if (pickingSource) SourceDialog(books, "", scopeSource, true, criteria,
                 { pickingSource = false }, { chooseSource(it) })
         }
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 30.dp)) {

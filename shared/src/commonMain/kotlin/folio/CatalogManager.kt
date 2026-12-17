@@ -66,6 +66,7 @@ internal fun OfflineSources(
     copy: CatalogCopy?,
     lang: String,
     current: String,
+    criteria: SourceCriteria,
     choose: (String) -> Unit,
     manage: () -> Unit,
 ) {
@@ -87,17 +88,24 @@ internal fun OfflineSources(
             }
     }
     if (!open || copy == null) return
-    SourceDialog(copy.items, lang, current, false, { open = false }, choose)
+    SourceDialog(copy.items, lang, current, false, criteria, { open = false }, choose)
 }
+
+internal data class SourceCriteria(
+    val term: String = "",
+    val filters: EditionFilters = EditionFilters(),
+    val updates: EditionIndex? = null,
+)
 
 @Composable
 internal fun SourceDialog(
     editions: List<Listing>, lang: String, current: String, loadedOnly: Boolean,
+    criteria: SourceCriteria,
     close: () -> Unit, choose: (String) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val counts = catalogWork(editions.size, editions, lang) { check ->
-        editions.sourceCounts(lang, check)
+    val counts = catalogWork(editions.size, editions, lang, criteria) { check ->
+        editions.sourceCounts(lang, check, criteria)
     }
     val rows =
         remember(counts, query) {
@@ -107,7 +115,7 @@ internal fun SourceDialog(
                     val terms = sourceTerms(key)
                     words.all { terms.contains(it, true) }
                 }
-                .sortedBy { if (it.isEmpty()) "" else sourceName(it).lowercase() }
+                .sortedWith(compareBy({ it.isNotEmpty() }, { counts?.get(it) == 0 }, { sourceName(it).lowercase() }))
         }
     AlertDialog(
         onDismissRequest = close,
@@ -116,8 +124,8 @@ internal fun SourceDialog(
             Column {
                 SearchBox(query, { query = it }, Modifier.fillMaxWidth(), hint = "Find a source")
                 Text(
-                    if (loadedOnly) "Loaded editions before size and media filters"
-                    else "Editions in ${if (lang.isEmpty()) "all languages" else catalogLanguages[lang] ?: lang}",
+                    if (loadedOnly) "Matching editions in loaded results"
+                    else "Matching editions in ${if (lang.isEmpty()) "all languages" else catalogLanguages[lang] ?: lang}",
                     Modifier.padding(vertical = 8.dp),
                     style = MaterialTheme.typography.labelMedium,
                 )
@@ -160,15 +168,21 @@ internal fun SourceDialog(
     )
 }
 
-internal fun List<Listing>.sourceCounts(lang: String, check: () -> Unit = {}): Map<String, Int> {
+internal fun List<Listing>.sourceCounts(
+    lang: String, check: () -> Unit = {}, criteria: SourceCriteria = SourceCriteria(),
+): Map<String, Int> {
     val counts = mutableMapOf<String, Int>()
+    val seen = hashSetOf<String>()
     var total = 0
-    forEachIndexed { i, item ->
+    // Keep the search and edition filters, replacing only the source constraint.
+    val candidates = if (criteria.term.isBlank()) this else localCatalogSearch(criteria.term, lang, "", check)
+    candidates.forEachIndexed { i, item ->
         if (i % 128 == 0) check()
-        if (item.inLanguage(lang)) {
+        if (item.inLanguage(lang) && seen.add(item.url)) {
             val key = item.sourceKey()
-            counts[key] = (counts[key] ?: 0) + 1
-            total++
+            val matches = criteria.filters.matches(item) && criteria.updates?.update(item) != false
+            counts[key] = (counts[key] ?: 0) + if (matches) 1 else 0
+            if (matches) total++
         }
     }
     counts[""] = total

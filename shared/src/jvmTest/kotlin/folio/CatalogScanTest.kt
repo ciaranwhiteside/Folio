@@ -4,6 +4,19 @@ import kotlinx.coroutines.*
 import kotlin.test.*
 
 class CatalogScanTest {
+    @Test fun sourceCountsRespectQueryLanguageAndEditionFilters() {
+        val hit = Listing("Ocean", "https://example.org/zim/ted/ocean.zim", 12, "",
+            language = "eng", pictures = true)
+        val rows = listOf(hit, hit,
+            hit.copy(title = "Moon", url = "https://example.org/zim/ted/moon.zim"),
+            hit.copy(language = "fra", url = "https://example.org/zim/ted/ocean_fr.zim"),
+            hit.copy(pictures = false, url = "https://example.org/zim/wikivoyage/ocean.zim"))
+        val criteria = SourceCriteria("ocean", EditionFilters(images = true))
+        assertEquals(mapOf("" to 1, "ted" to 1, "wikivoyage" to 0),
+            rows.sourceCounts("eng", criteria = criteria))
+        assertEquals(0, rows.sourceCounts("eng", criteria = criteria.copy(updates = EditionIndex(emptyList())))[""])
+    }
+
     @Test fun toggleCountsMatchEveryCombination() {
         val items = List(32) { i ->
             val name = if (i % 7 == 0) "maps_$i" else "book_$i"
