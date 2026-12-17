@@ -50,7 +50,12 @@ internal fun <T> File.source(block: (ArticleSource) -> T): T =
     if (kind == "epub") EpubSource.open(this).use(block)
     else LocalZim(this).use { block(DesktopZim(it)) }
 
-internal suspend fun findDocument(file: File, book: Book, query: String): List<Page> {
+internal suspend fun findDocument(
+    file: File,
+    book: Book,
+    query: String,
+    early: (suspend (List<Page>) -> Unit)? = null,
+): List<Page> {
     val context = currentCoroutineContext()
     val q = documentTerm(query)
     if (q.isEmpty()) return emptyList()
@@ -83,16 +88,7 @@ internal suspend fun findDocument(file: File, book: Book, query: String): List<P
             }
         "epub" ->
             EpubSource.open(file).use { epub ->
-                buildList {
-                    for ((path, title) in epub.chapters) {
-                        context.ensureActive()
-                        val excerpt = runCatching { epub.chapterExcerpt(path, q) }.getOrNull()
-                        if (excerpt != null || title.contains(q, true))
-                            add(Page(book.id, path, title, matchText = excerpt.orEmpty(),
-                                findPassage = if (excerpt != null) q else ""))
-                        if (size >= 30) break
-                    }
-                }
+                epub.searchChapters(book.id, q, early)
             }
         else -> LocalZim(file).use { it.search(q) }
     }

@@ -47,12 +47,7 @@ internal suspend fun searchLinkedDocument(
         } else {
             EpubSource.open(file).use { doc ->
                 file.delete()
-                for ((chapter, title) in doc.chapters) {
-                    currentCoroutineContext().ensureActive()
-                    val text = doc.chapterExcerpt(chapter, term)
-                    if (text != null || title.contains(term, true)) hit(chapter, title, text.orEmpty())
-                    if (total >= 30) break
-                }
+                return doc.searchChapters(book.id, term, early)
             }
         }
         return hits

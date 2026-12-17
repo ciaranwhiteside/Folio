@@ -5,6 +5,7 @@ import java.nio.*
 import java.util.zip.*
 import kotlin.test.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.toList
 import org.apache.pdfbox.pdmodel.*
 import org.apache.pdfbox.pdmodel.font.*
 
@@ -185,6 +186,48 @@ class DocumentsTest {
                 file.delete()
             }
         }
+
+    @Test
+    fun unreadableChapterKeepsEarlyAndLateMatches() = runBlocking<Unit> {
+        val file = File.createTempFile("partial-search", ".epub")
+        try {
+            ZipOutputStream(file.outputStream()).use { zip ->
+                fun write(path: String, text: String) {
+                    zip.putNextEntry(ZipEntry(path))
+                    zip.write(text.encodeToByteArray())
+                    zip.closeEntry()
+                }
+                write("META-INF/container.xml", """<container><rootfile full-path="book.opf"/></container>""")
+                val chapters = 1..13
+                val items = chapters.joinToString("") {
+                    """<item id="c$it" href="$it.xhtml" media-type="application/xhtml+xml"/>"""
+                }
+                val spine = chapters.joinToString("") { """<itemref idref="c$it"/>""" }
+                write("book.opf", "<package><manifest>$items</manifest><spine>$spine</spine></package>")
+                for (i in chapters) {
+                    if (i == 4) {
+                        zip.putNextEntry(ZipEntry("4.xhtml"))
+                        val chunk = ByteArray(65536)
+                        repeat(92) { zip.write(chunk) }
+                        zip.closeEntry()
+                    } else write("$i.xhtml", "<p>Aurora $i</p>")
+                }
+            }
+            val book = describeFile(file)
+            val batches = searchProgressively(listOf(book), "Aurora", 120) { b, q, send ->
+                findDocument(file, b, q, send)
+            }.toList()
+            assertEquals("1.xhtml", batches.first().pages.single().path)
+            val final = batches.last()
+            assertEquals(setOf(book.id), final.incomplete)
+            assertEquals(1, final.failures)
+            assertEquals(12, final.matchesByBook[book.id])
+            assertEquals((1..13).filter { it != 4 }.map { "$it.xhtml" }, final.pages.map { it.path })
+            assertEquals(final.pages, findDocument(file, book, "Aurora"))
+        } finally {
+            file.delete()
+        }
+    }
 
     private val id = "zim-123456789abcdef0123456789abcdef0"
 

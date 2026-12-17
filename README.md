@@ -4,7 +4,7 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
-**In development** Android and desktop read UTF-16 EPUB package files, tables of contents and chapters, including searchable text. Original files stay unchanged.
+**In development** Android and desktop read UTF-16 EPUB package files, tables of contents and chapters, including searchable text. Original files stay unchanged. Library search shows EPUB matches as they arrive. If a chapter exceeds the reader limit or fails to open, search continues and marks the book Incomplete in the source picker.
 
 Android checks its private cache for abandoned reader, search and media copies after a process restart. Only files matching Folio’s temporary naming patterns are eligible. Downloads, linked originals and other cache entries stay in place. Desktop keeps extracted documents and media in per-process folders under ~/.folio/reader-cache. Startup skips locked sessions and removes abandoned copies. Older copies in the system temporary directory are left alone.
 
