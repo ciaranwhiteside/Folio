@@ -1,5 +1,9 @@
 # Folio Android release checks
 
+## Interrupted reader cache recovery
+
+Use a fresh disposable emulator with the debug app and instrumentation APKs. Run io.folio.reader.CacheRestartTest with `-e cachePhase seed`, force-stop io.folio.reader and rerun with `-e cachePhase verify`. Seed leaves three 1 MiB simulated partial copies, an unrelated file and a symlink. Verify checks that startup removes only the copies before cleaning the two test controls. Run the linked PDF and EPUB reader tests afterward.
+
 ## Linked ZIM and paused import
 
 Use a fresh English API 36 emulator with the debug app and instrumentation APKs installed and notification permission granted. Push a valid ZIM with random articles to /sdcard/Download/FolioGrantFixture.zim and have Android scan it. The tested Climate change by Wikipedia fixture had SHA-256 dbcc313b4dd30cf7abbb1e6481c493d82937262158ea97624ca879a0bcf98b67.

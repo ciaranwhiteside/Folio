@@ -279,6 +279,7 @@ class Library(private val app: Application, private val directory: String = "arc
 
     internal val ready =
         scope.async {
+            scope.launch { readerCache.recover(app.cacheDir) }
             val all =
                 files
                     .listFiles()

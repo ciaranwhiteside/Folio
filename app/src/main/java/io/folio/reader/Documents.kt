@@ -128,7 +128,7 @@ internal fun DocumentReader(
         var opened: Closeable? = null
         try {
             withContext(Dispatchers.IO) {
-                val f = File.createTempFile("folio-reader-", ".tmp", context.cacheDir)
+                val f = readerCache.create(context.cacheDir, StagedContent.READER)
                 temp = f
                 source.stageDocument(path, f)
                 opened = if (format == "pdf") PdfBook(f) else EpubSource.open(f)

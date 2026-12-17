@@ -20,7 +20,7 @@ internal suspend fun searchLinkedDocument(
     val pdf = path.endsWith(".pdf")
     if (pdf && android.os.Build.VERSION.SDK_INT < 35)
         throw UnsupportedOperationException("PDF text requires Android 15")
-    val file = File.createTempFile("folio-search-", ".tmp", cache)
+    val file = readerCache.create(cache, StagedContent.SEARCH)
     val hits = mutableListOf<Page>()
     var total = 0
     suspend fun hit(key: String, title: String, excerpt: String) {

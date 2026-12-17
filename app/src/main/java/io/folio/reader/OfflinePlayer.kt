@@ -116,7 +116,7 @@ internal fun OfflinePlayer(
                             }
                         } == true
                 if (!direct) {
-                    val f = java.io.File.createTempFile("folio-media-", ".tmp", context.cacheDir)
+                    val f = readerCache.create(context.cacheDir, StagedContent.MEDIA)
                     try {
                         archive.stageDocument(path, f)
                         f.inputStream().use { stream ->
