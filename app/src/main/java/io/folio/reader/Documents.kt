@@ -202,12 +202,16 @@ internal fun DocumentReader(
         else ->
             if (problem == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             else
-                Column(Modifier.padding(24.dp)) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
                     Text(
                         "Can’t open this " + format.uppercase(),
                         style = MaterialTheme.typography.headlineMedium,
                     )
                     Text(problem.orEmpty(), Modifier.padding(vertical = 12.dp))
+                    if (source is LinkedDocumentSource && page.book.startsWith("link-doc-")) {
+                        val library = (context.applicationContext as FolioApp).store
+                        ReconnectFile(page.book, library.linked) { retry++ }
+                    }
                     Button({ retry++ }) { Text("Try again") }
                 }
     }

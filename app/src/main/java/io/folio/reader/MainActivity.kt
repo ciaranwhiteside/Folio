@@ -634,7 +634,7 @@ class Library(private val app: Application, private val directory: String = "arc
     @Composable
     override fun CollectionTools(book: Book) {
         var revision by remember(book.id) { mutableIntStateOf(0) }
-        if (book.id.startsWith("link-")) ReconnectFile(book, linked) {
+        if (book.id.startsWith("link-")) ReconnectFile(book.id, linked) {
             opened.remove(book.id)
             prepared.clear()
             revision++

@@ -1,6 +1,8 @@
 package io.folio.reader
 
 import android.content.Intent
+import folio.Page
+import folio.encode
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
 import java.util.regex.Pattern
@@ -16,7 +18,7 @@ class LinkedImportTest {
     @Test
     fun sharedGrant() {
         val phase = InstrumentationRegistry.getArguments().getString("grantPhase")
-        assumeTrue(phase in listOf("link", "pause", "copy", "reconnect"))
+        assumeTrue(phase in listOf("link", "pause", "copy", "reconnect", "document", "move", "reopen"))
         val inst = InstrumentationRegistry.getInstrumentation()
         val context = inst.targetContext
         val device = UiDevice.getInstance(inst)
@@ -68,6 +70,68 @@ class LinkedImportTest {
                     launchLibrary()
                     find(By.desc("Add ZIM, PDF or EPUB")).click()
                     choose("FolioGrantFixture")
+                }
+                if (phase in listOf("document", "move", "reopen")) {
+                    val format = requireNotNull(InstrumentationRegistry.getArguments().getString("format"))
+                    require(format == "pdf" || format == "epub")
+                    if (phase == "document") {
+                        assertTrue(library.archives.value.isEmpty() && resolver.persistedUriPermissions.isEmpty())
+                        pickFixture()
+                        library.archives.first { it.isNotEmpty() }
+                    }
+                    val doc = library.archives.value.single()
+                    assertTrue(doc.id.startsWith("link-doc-"))
+                    val linked = library.linked
+                    assertTrue(linked.canMoveDocument(doc.id))
+                    val path = "document.$format"
+                    val key = doc.id + ":" + path + ":document"
+                    val note = listOf(Page(doc.id, path, "Fixture", "Keep this note")).encode()
+                    val prefs = context.getSharedPreferences("folio", 0)
+                    val positions = context.getSharedPreferences("positions", 0)
+                    val reader = ReadingPositions(prefs, positions, doc.id)
+                    if (phase == "document") {
+                        library.write("notes", note)
+                        reader.save(key, 1, 3)
+                        assertTrue(positions.edit().commit() && prefs.edit().commit())
+                        return@withTimeout
+                    }
+                    if (phase == "move") {
+                        val old = resolver.persistedUriPermissions.single().uri
+                        resolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        launchLibrary()
+                        val title = By.text(doc.title)
+                        repeat(4) {
+                            if (!device.wait(Until.hasObject(title), 1200))
+                                device.swipe(500, 1500, 500, 850, 30)
+                        }
+                        find(title).click()
+                        find(By.text("File access lost"))
+                        val reconnect = By.text(Pattern.compile("(?i)reconnect file"))
+                        find(reconnect).click()
+                        choose("WrongBook")
+                        find(By.textStartsWith("That file doesn"))
+                        assertTrue(resolver.persistedUriPermissions.isEmpty())
+                        find(reconnect).click()
+                        choose("MovedBook")
+                        while (!linked.hasGrant(doc.id)) delay(100)
+                        assertNotEquals(old, resolver.persistedUriPermissions.single().uri)
+                        find(if (format == "pdf") By.textStartsWith("Page 2 of") else By.textContains("2/2"))
+                    }
+                    assertEquals(doc.id, linked.books().single().id)
+                    assertTrue(linked.hasGrant(doc.id))
+                    assertEquals(note, library.read("notes"))
+                    assertEquals(1, reader.restore(key))
+                    val source = linked.document(doc.id)
+                    if (format == "pdf") {
+                        source.openPdf(path, context.cacheDir, StagedContent.READER).use { assertTrue(it.count > 1) }
+                    } else {
+                        val temp = java.io.File.createTempFile("moved", ".epub", context.cacheDir)
+                        try {
+                            source.stageDocument(path, temp)
+                            EpubSource.open(temp).use { assertTrue(it.chapters.isNotEmpty()) }
+                        } finally { temp.delete() }
+                    }
+                    return@withTimeout
                 }
                 if (phase == "reconnect") {
                     val book = library.archives.value.single()

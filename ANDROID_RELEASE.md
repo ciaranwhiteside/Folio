@@ -115,7 +115,16 @@ foreach ($phase in 'link','pause','copy') {
 
 The first phase uses Android Files. The second pauses an import of the same URI before unlinking. The third checks the pause survived, releases the fixture grant, picks the file again in Android Files and checks the original ticket resumes with its filename and a renewed grant. After the copy it checks grant release and opens a random article. Compare the private copy and original file hashes. This does not test removable storage or third-party file providers.
 
-For linked PDFs and EPUBs, repeat for both formats on a physical device. Link a file, save a note and reading position, then move it outside Folio. In collection tools choose Reconnect file. Reject a different document of the same size and a copy already linked to another collection. Choose a renamed identical copy, restart offline and check the note, position and grant cleanup. Repeat with a pre-upgrade link, which requires the original URI once before it can move. New links read the entire file once for SHA-256 on an IO thread. Test latency on removable storage. Only identity and stream checks have passed JVM tests so far.
+For linked PDFs and EPUBs, repeat for both formats on a physical device. Link a file, save a note and reading position, then move it outside Folio. Open the unavailable document and choose Reconnect file on the reader error screen. Reject a different document of the same size and a copy already linked to another collection. Choose a renamed identical copy, restart offline and check the note, position and grant cleanup. Repeat with a pre-upgrade link, which requires the original URI once before it can move. New links read the entire file once for SHA-256 on an IO thread. Test latency on removable storage. On 17 December 2026 a fresh English Android 16 x86_64 emulator passed all three phases for both formats. Use a three-page PDF or two-chapter EPUB in Downloads named FolioGrantFixture, an identical MovedBook and a same-size WrongBook with one changed byte, all with the appropriate extension. Start with an empty library for each format. Run the following with $format set to pdf or epub.
+
+```powershell
+foreach ($phase in 'document','move','reopen') {
+    adb -s $Serial shell am force-stop io.folio.reader
+    adb -s $Serial shell am instrument -w -e grantPhase $phase -e format $format -e class io.folio.reader.LinkedImportTest io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+}
+```
+
+The test seeds a note and position through storage APIs, revokes the read grant, rejects the changed file, checks grant cleanup, reconnects via DocumentsUI and observes page or chapter two. A fresh process then checks stored data and opens the replacement with the document parser. Duplicate links, legacy migration and physical storage remain manual checks.
 
 For the separate moved-file test, use a fresh emulator with the same original, another copy named MovedBook.zim and the Gutenberg fixture (SHA-256 d7df6be6da500ea4f3bb3156d52fb8be7edd6860973c12d3c5a2b177c1884bd5) named WrongBook.zim in Downloads. Scan the three files before running the loop with phases 'link','reconnect'. The second phase revokes the original grant and checks wrong-file rejection, permission cleanup, archive identity and opening the replacement. This passed on Android 16 x86_64 on 17 December 2026. The replacement also rendered the illustrated main page after a cold restart.
 

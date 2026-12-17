@@ -38,8 +38,9 @@ internal class LinkedArchives(private val context: Context) {
     )
 
     fun document(id: String): ArticleSource {
-        val data = JSONObject(requireNotNull(links.getString(id, null)))
         return object : LinkedDocumentSource {
+            // A reader can outlive the picker that replaces a lost grant.
+            private val data get() = JSONObject(requireNotNull(links.getString(id, null)))
             override fun asset() = requireNotNull(
                 resolver.openAssetFileDescriptor(data.getString("uri").toUri(), "r")
             )

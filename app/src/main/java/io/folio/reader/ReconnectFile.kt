@@ -7,21 +7,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import folio.Book
 import kotlinx.coroutines.*
 
 @Composable
-internal fun ReconnectFile(book: Book, links: LinkedArchives, restored: () -> Unit) = key(book.id) {
+internal fun ReconnectFile(id: String, links: LinkedArchives, restored: () -> Unit) = key(id) {
     var missing by remember { mutableStateOf<Boolean?>(null) }
-    val document = book.id.startsWith("link-doc-")
+    val document = id.startsWith("link-doc-")
     var movable by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(book.id) {
-        movable = document && withContext(Dispatchers.IO) { links.canMoveDocument(book.id) }
+    LaunchedEffect(id) {
+        movable = document && withContext(Dispatchers.IO) { links.canMoveDocument(id) }
         missing = withContext(Dispatchers.IO) {
-            try { !links.hasGrant(book.id) } catch (_: SecurityException) { true }
+            try { !links.hasGrant(id) } catch (_: SecurityException) { true }
         }
     }
     val picker = rememberLauncherForActivityResult(OpenDocument()) { uri ->
@@ -29,7 +28,7 @@ internal fun ReconnectFile(book: Book, links: LinkedArchives, restored: () -> Un
             checking = true
             error = null
             try {
-                withContext(Dispatchers.IO) { links.reconnect(book.id, uri) { ensureActive() } }
+                withContext(Dispatchers.IO) { links.reconnect(id, uri) { ensureActive() } }
                 movable = document
                 missing = false
                 restored()
