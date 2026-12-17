@@ -127,6 +127,12 @@ internal object Desktop : Platform {
     }
 
     override suspend fun remove(book: Book): Boolean {
+        try {
+            withContext(Dispatchers.IO) { positions.remove(book.id, state) }
+        } catch (_: java.io.IOException) {
+            notice.value = "Could not clear reading positions. Check disk access and retry."
+            return false
+        }
         index.remove(book)
         paths.remove(book.id)
         editions.remove(book.id)

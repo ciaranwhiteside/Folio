@@ -83,7 +83,7 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
     val design = LocalReadingDesign.current
     val tracking = LocalDesktopTracking.current != false
     val ref = remember(page) { articlePositionKey(page) }
-    val session = remember(ref) { if (tracking) Desktop.positions.open() else null }
+    val session = remember(ref) { if (tracking) Desktop.positions.open(page.book) else null }
     val start =
         remember(ref) {
             if (session == null) 0 to 0

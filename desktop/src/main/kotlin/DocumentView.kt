@@ -186,7 +186,7 @@ internal fun PdfView(
             "offset-pdf-" +
                 java.util.UUID.nameUUIDFromBytes((prefix + listOf(page).encode()).encodeToByteArray())
         }
-    val session = remember(ref) { if (tracking) Desktop.positions.open() else null }
+    val session = remember(ref) { if (tracking) Desktop.positions.open(page.book) else null }
     val allowed by rememberUpdatedState(tracking)
     var index by remember(ref) {
         mutableIntStateOf(

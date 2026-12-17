@@ -215,7 +215,7 @@ internal fun IntegratedMedia(file: File, page: Page, mime: String) {
                 java.util.UUID.nameUUIDFromBytes((page.book + "\n" + page.path).encodeToByteArray())
         }
     val tracking = LocalDesktopTracking.current != false
-    val session = remember(ref) { if (tracking) Desktop.positions.open() else null }
+    val session = remember(ref) { if (tracking) Desktop.positions.open(page.book) else null }
     val player = remember(ref) { Playback(session?.restore(ref)?.toLongOrNull() ?: 0) }
     val allowed = rememberUpdatedState(tracking)
     val checkpoint = remember(player) {

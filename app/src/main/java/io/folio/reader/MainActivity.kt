@@ -530,14 +530,7 @@ class Library(private val app: Application, private val directory: String = "arc
         opened.remove(book.id)
         prepared.clear()
         archives.update { it.filterNot { b -> b.id == book.id } }
-        val positions = app.getSharedPreferences("positions", 0)
-        positions.edit {
-            positions.all.keys
-                .filter {
-                    it.startsWith(book.id + ":") || it.startsWith("progress:" + book.id + ":")
-                }
-                .forEach { remove(it) }
-        }
+        ReadingPositions(prefs, app.getSharedPreferences("positions", 0)).removeArchive(book.id)
         return true
     }
 

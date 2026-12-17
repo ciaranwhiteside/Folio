@@ -179,6 +179,7 @@ internal fun ArchiveView(
             ReadingPositions(
                 context.getSharedPreferences("folio", 0),
                 context.getSharedPreferences("positions", 0),
+                page.book,
             )
         }
     if (format != null && archive !is EpubSource) {

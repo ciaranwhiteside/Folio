@@ -6,10 +6,13 @@ import androidx.core.content.edit
 internal class ReadingPositions(
     private val prefs: SharedPreferences,
     private val positions: SharedPreferences,
+    private val book: String? = null,
 ) {
     // Keep revocation in memory. No callback can survive a process restart.
     companion object {
         private val generations = java.util.WeakHashMap<SharedPreferences, Any>()
+
+        private val readers = java.util.WeakHashMap<ReadingPositions, Unit>()
 
         fun setTracking(prefs: SharedPreferences, value: String) = synchronized(generations) {
             if (prefs.getString("track", null) != value) generations.remove(prefs)
@@ -18,11 +21,12 @@ internal class ReadingPositions(
     }
 
     private val session = synchronized(generations) {
+        readers[this] = Unit
         if (prefs.getString("track", null) == "false") null
         else generations.getOrPut(prefs) { Any() }
     }
 
-    private fun active() = session != null && generations[prefs] === session &&
+    private fun active() = session != null && readers.containsKey(this) && generations[prefs] === session &&
         prefs.getString("track", null) != "false"
 
     fun restore(key: String) = synchronized(generations) {
@@ -45,6 +49,15 @@ internal class ReadingPositions(
                 if (range > 0)
                     putInt("progress:$key", (y.toLong() * 100 / range).toInt().coerceIn(0, 100))
             }
+    }
+
+    fun removeArchive(id: String) = synchronized(generations) {
+        readers.keys.removeAll { it.positions === positions && it.book == id }
+        positions.edit {
+            positions.all.keys
+                .filter { it.startsWith("$id:") || it.startsWith("progress:$id:") }
+                .forEach { remove(it) }
+        }
     }
 
     fun clear() = synchronized(generations) {
