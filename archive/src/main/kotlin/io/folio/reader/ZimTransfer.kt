@@ -67,6 +67,23 @@ internal fun expectedRange(value: String?, offset: Long): ResponseRange {
     return ResponseRange(last + 1, total)
 }
 
+private const val MAX_VALIDATOR_BYTES = 4096L
+
+private fun strongTag(value: String?): String? = value?.takeIf { tag ->
+    tag.length in 2..MAX_VALIDATOR_BYTES.toInt() && tag.first() == '"' && tag.last() == '"' &&
+        (1 until tag.lastIndex).all { tag[it] in '!'..'~' && tag[it] != '"' }
+}
+
+private fun modifiedDate(value: String?): String? = value?.takeIf { date ->
+    date.length == 29 && date.endsWith(" GMT") && date.all { it in ' '..'~' } &&
+        try {
+            java.time.ZonedDateTime.parse(date, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+            true
+        } catch (_: java.time.format.DateTimeParseException) {
+            false
+        }
+}
+
 internal fun https(url: String) =
     (URL(url).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
         connectTimeout = 15000
@@ -178,8 +195,13 @@ internal class Staging(
                 }
             }
             try {
+                // A torn sidecar is not evidence that a tail match is sufficient.
+                // Compare the entire saved prefix before trusting a replacement token.
+                val ifRange = if (resume && validator.isFile) {
+                    val saved = if (validator.length() in 1..MAX_VALIDATOR_BYTES) validator.readText() else null
+                    (strongTag(saved) ?: modifiedDate(saved)).also { if (it == null) resume = false }
+                } else replacementToken
                 val offset = if (resume) maxOf(0L, current - overlap) else checkedPrefix
-                val ifRange = if (resume && validator.isFile) validator.readText() else replacementToken
                 if (resume || checkedPrefix > 0) {
                     connection.setRequestProperty("Range", "bytes=$offset-")
                     if (ifRange != null) connection.setRequestProperty("If-Range", ifRange)
@@ -250,8 +272,8 @@ internal class Staging(
                         continue
                     }
                     val token =
-                        connection.getHeaderField("ETag")?.takeIf { it.startsWith('"') }
-                            ?: connection.getHeaderField("Last-Modified")
+                        strongTag(connection.getHeaderField("ETag"))
+                            ?: modifiedDate(connection.getHeaderField("Last-Modified"))
                     if (range != null && current in 80 until expected) {
                         if (range.total != expected) throw EditionChanged()
                         if (checkedPrefix == 0L) {

@@ -148,6 +148,49 @@ class DesktopRecoveryTest {
     }
 
     @Test
+    fun damagedValidatorRecoversAcrossAnotherDisconnect() = runBlocking<Unit> {
+        assumeTrue(source.isFile)
+        val archive = source.readBytes()
+        val mirror = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        val part = File.createTempFile("folio-reconnect", ".part")
+        val requests = java.util.concurrent.CopyOnWriteArrayList<Pair<String?, String?>>()
+        try {
+            part.writeBytes(archive.copyOf(300000))
+            File(part.path + ".validator").writeText("\"broken\nheader")
+            mirror.createContext("/archive") { exchange ->
+                exchange.use {
+                    val range = it.requestHeaders.getFirst("Range")
+                    requests.add(range to it.requestHeaders.getFirst("If-Range"))
+                    val offset = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt() ?: 0
+                    it.responseHeaders.add("ETag", "\"replacement\"")
+                    if (range != null) it.responseHeaders.add("Content-Range", "bytes $offset-${archive.lastIndex}/${archive.size}")
+                    it.sendResponseHeaders(if (range == null) 200 else 206, (archive.size - offset).toLong())
+                    it.responseBody.write(archive, offset, if (requests.size == 1) 700000 else archive.size - offset)
+                    it.responseBody.flush()
+                }
+            }
+            mirror.start()
+            val url = java.net.URI("http://127.0.0.1:${mirror.address.port}/archive").toURL()
+            suspend fun reconnect() = io.folio.reader.Staging(part).fetchFrom({
+                (url.openConnection(java.net.Proxy.NO_PROXY) as java.net.HttpURLConnection).apply {
+                    readTimeout = 3000
+                    connectTimeout = 3000
+                }
+            }) { _, _ -> }
+            assertFailsWith<java.io.IOException> { reconnect() }
+            val saved = part.length()
+            assertTrue(saved in 300001L..700000L)
+            reconnect()
+            assertEquals(listOf<Pair<String?, String?>>(null to null, "bytes=${saved - 65536}-" to "\"replacement\""), requests.toList())
+            assertEquals("dbcc313b4dd30cf7abbb1e6481c493d82937262158ea97624ca879a0bcf98b67",
+                io.folio.reader.Staging(part).verify { _, _ -> })
+        } finally {
+            mirror.stop(0)
+            io.folio.reader.Staging(part).clear()
+        }
+    }
+
+    @Test
     fun cappedHttpMirrorResumesRealArchive() = runBlocking<Unit> {
         assumeTrue(source.isFile)
         val mirror = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
