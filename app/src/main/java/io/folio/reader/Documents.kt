@@ -8,6 +8,9 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
@@ -19,6 +22,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
@@ -95,6 +99,14 @@ private class PdfBook(file: File) : Closeable {
         }
     }
 
+    @Synchronized
+    fun readablePage(index: Int): String {
+        if (android.os.Build.VERSION.SDK_INT < 35) return ""
+        return pdf.openPage(index).use { page ->
+            page.textContents.joinToString("\n\n") { it.text.trim() }.trim()
+        }
+    }
+
     @Synchronized override fun close() = pdf.close()
 }
 
@@ -144,7 +156,7 @@ internal fun DocumentReader(
         }
     }
     when (val doc = book) {
-        is PdfBook -> PdfPages(doc, key, positions)
+        is PdfBook -> PdfPages(doc, key, positions, zoom)
         is EpubSource -> EpubPages(doc, key, page, positions, zoom, dark, message)
         else ->
             if (problem == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -411,7 +423,57 @@ private fun DocumentFinder(
 }
 
 @Composable
-private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions) {
+private fun PdfTextPage(doc: PdfBook, index: Int, zoom: Int, original: () -> Unit) {
+    val content by produceState<Result<String>?>(null, doc, index) {
+        value = withContext(Dispatchers.IO) { runCatching { doc.readablePage(index) } }
+    }
+    val text = content?.getOrNull()
+    val palette = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxSize().background(palette.surface),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        when {
+            content == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+            text.isNullOrBlank() -> Column(
+                Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    if (content?.isFailure == true) "Couldn’t read text on this page"
+                    else "No selectable text on this page",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Spacer(Modifier.height(16.dp))
+                FilledTonalButton(original) { Text("Show original page") }
+            }
+            else -> Column(
+                Modifier.widthIn(max = 720.dp).fillMaxWidth()
+                    .verticalScroll(rememberScrollState()).padding(24.dp),
+            ) {
+                Text(
+                    "Page ${index + 1}  ·  Extracted text",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.primary,
+                )
+                Spacer(Modifier.height(18.dp))
+                SelectionContainer {
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = palette.onSurface,
+                        fontSize = (18f * zoom / 100).sp,
+                        lineHeight = (29f * zoom / 100).sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoom: Int) {
+    var textMode by rememberSaveable(key) { mutableStateOf(false) }
     val state = rememberPagerState(positions.restore(key).coerceIn(0, doc.count - 1)) { doc.count }
     val scope = rememberCoroutineScope()
     var scale by remember { mutableFloatStateOf(1f) }
@@ -425,8 +487,15 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions) {
         HorizontalPager(
             state,
             Modifier.fillMaxWidth().weight(1f).clipToBounds().background(Color(0xff293732)),
-            userScrollEnabled = scale == 1f,
+            userScrollEnabled = textMode || scale == 1f,
         ) { i ->
+            if (textMode) {
+                val visible = !state.isScrollInProgress && state.settledPage == i
+                Box(if (visible) Modifier else Modifier.clearAndSetSemantics {}) {
+                    PdfTextPage(doc, i, zoom) { textMode = false }
+                }
+                return@HorizontalPager
+            }
             val width = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
             val heightPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
             val image by
@@ -474,25 +543,34 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions) {
             }
         }
         if (!LocalReadingFocus.current) {
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton({
-                    scale = (scale - .5f).coerceAtLeast(1f)
-                    pan = Offset.Zero
-                }) {
-                    Icon(Icons.Outlined.ZoomOut, "Zoom out")
+                if (android.os.Build.VERSION.SDK_INT >= 35) {
+                    TextButton({ textMode = !textMode }) {
+                        Icon(if (textMode) Icons.Outlined.Image else Icons.Outlined.Subject, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (textMode) "Original page" else "Text view")
+                    }
                 }
-                TextButton({
-                    scale = 1f
-                    pan = Offset.Zero
-                }) {
-                    Text("${(scale*100).toInt()}%")
-                }
-                IconButton({ scale = (scale + .5f).coerceAtMost(5f) }) {
-                    Icon(Icons.Outlined.ZoomIn, "Zoom in")
+                if (!textMode) {
+                    IconButton({
+                        scale = (scale - .5f).coerceAtLeast(1f)
+                        pan = Offset.Zero
+                    }, enabled = scale > 1f) {
+                        Icon(Icons.Outlined.ZoomOut, "Zoom out")
+                    }
+                    TextButton({
+                        scale = 1f
+                        pan = Offset.Zero
+                    }) {
+                        Text("${(scale*100).toInt()}%")
+                    }
+                    IconButton({ scale = (scale + .5f).coerceAtMost(5f) }, enabled = scale < 5f) {
+                        Icon(Icons.Outlined.ZoomIn, "Zoom in")
+                    }
                 }
             }
             PageControls(state.currentPage, doc.count, pdf = doc) {

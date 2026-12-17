@@ -116,7 +116,7 @@ class DocumentReaderTest {
                 sheet.canvas.drawColor(Color.rgb(246, 241, 226))
                 paint.color = Color.rgb(11, 69, 57)
                 paint.textSize = 13f
-                sheet.canvas.drawText(
+                if (i != 3) sheet.canvas.drawText(
                     "F O L I O    /    F I E L D   N O T E S                                      0$i",
                     30f,
                     50f,
@@ -124,7 +124,7 @@ class DocumentReaderTest {
                 )
                 paint.typeface = Typeface.create("serif", Typeface.BOLD)
                 paint.textSize = 36f
-                sheet.canvas.drawText(
+                if (i != 3) sheet.canvas.drawText(
                     listOf("The coast", "The highlands", "The forest")[i - 1],
                     30f,
                     144f,
@@ -184,6 +184,19 @@ class DocumentReaderTest {
                 shot("pdfSearch20")
                 match.click()
                 see("Page 2 of 3")
+                see("Text view").click()
+                see("The highlands")
+                shot("pdfText37")
+                press("Previous page")
+                see("The coast")
+                press("Next page")
+                see("The highlands")
+                press("Next page")
+                see("No selectable text")
+                shot("pdfEmpty37")
+                see("Show original page").click()
+                see("Text view")
+                see("Page 3 of 3")
             }
         } finally {
             prefs.edit().remove(id).commit()
