@@ -3,6 +3,27 @@ package folio
 import kotlin.test.*
 
 class NotebookTest {
+    @Test fun filterLargeNotebookAndInterruptObsoleteQueries() {
+        val entries = List(100_000) { i ->
+            Clip(Page("book", "$i", "Page $i"), "Science",
+                if (i % 100 == 0) "#ice #sea polar waves" else "", i % 300 != 0)
+        }
+        val notebook = PreparedNotebook(entries)
+        assertEquals(listOf("", "notes", "missing", "#ice", "#sea"), notebook.filters)
+        assertEquals("Notes · 1000", notebook.labels["notes"])
+        assertSame(entries, notebook.results(NotebookQuery(""), ""))
+        val hits = notebook.results(NotebookQuery("science #sea \"polar waves\""), "missing")
+        assertEquals(334, hits.size)
+        assertEquals("99900", hits.last().page.path)
+        var checks = 0
+        assertFailsWith<kotlin.coroutines.cancellation.CancellationException> {
+            notebook.results(NotebookQuery("none"), "#ice") {
+                if (++checks == 3) throw kotlin.coroutines.cancellation.CancellationException("obsolete")
+            }
+        }
+        assertEquals(3, checks)
+    }
+
     @Test fun citationExportsKeepNotesAndStorageIdentifiersPrivate() {
         val clip = Clip(Page("private", "/secret", "海 & 50%"), "A_B", "#confidential")
         val rows = listOf(clip, clip.copy(note = "private"))

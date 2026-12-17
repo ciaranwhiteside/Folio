@@ -1066,27 +1066,12 @@ fun Folio(
                                 else -> {
                                     val journal = tab == 2
                                     val source = if (journal) saved else history
-                                    val entries =
-                                        remember(
-                                            source,
-                                            byId,
-                                            annotations,
-                                            previousSources,
-                                            journal,
-                                        ) {
-                                            notebookEntries(
-                                                source,
-                                                byId,
-                                                previousSources,
-                                                annotations,
-                                                !journal,
-                                            )
-                                        }
+                                    val notebook = prepareNotebook(source, byId, previousSources, annotations, !journal)
                                     val scroll = if (journal) savedScroll else historyScroll
                                     key(journal) {
                                         Notebook(
                                             platform,
-                                            entries,
+                                            notebook,
                                             !journal,
                                             tracking,
                                             if (journal) savedQuery else historyQuery,

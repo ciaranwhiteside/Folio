@@ -16,6 +16,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 internal fun tagsIn(text: String): Set<String> = buildSet {
     text.forEachIndexed { i, ch ->
@@ -68,10 +71,12 @@ internal fun notebookEntries(
     previous: Map<String, String>,
     annotations: Map<Pair<String, String>, Page>,
     history: Boolean,
+    checkpoint: () -> Unit = {},
 ): List<Clip> =
-    pages.mapNotNull { page ->
+    pages.mapIndexedNotNull { index, page ->
+        if (index % 128 == 0) checkpoint()
         val book = books[page.book]
-        if (history && book == null) return@mapNotNull null
+        if (history && book == null) return@mapIndexedNotNull null
         Clip(
             page,
             book?.title ?: previous[page.book] ?: "Unknown collection",
@@ -99,10 +104,59 @@ internal data class Clip(
     }
 }
 
+internal class PreparedNotebook(val entries: List<Clip>, checkpoint: () -> Unit = {}) {
+    val labels = buildMap {
+        val tags = mutableSetOf<String>()
+        var notes = 0
+        var missing = 0
+        this@PreparedNotebook.entries.forEachIndexed { index, clip ->
+            if (index % 128 == 0) checkpoint()
+            if (clip.note.isNotBlank()) notes++
+            if (!clip.available) missing++
+            tags.addAll(clip.tags)
+        }
+        put("", "All · " + this@PreparedNotebook.entries.size)
+        if (notes > 0) put("notes", "Notes · $notes")
+        if (missing > 0) put("missing", "Unavailable · $missing")
+        tags.sorted().forEach { put(it, it) }
+    }
+    val filters = labels.keys.toList()
+
+    fun results(search: NotebookQuery, selected: String, checkpoint: () -> Unit = {}): List<Clip> {
+        if (search.empty && selected.isEmpty()) return entries
+        return entries.filterIndexed { index, clip ->
+            if (index % 128 == 0) checkpoint()
+            clip.matches(search, selected)
+        }
+    }
+}
+
+// A fresh state per request keeps a previous query's results out of the export action.
+@Composable
+private fun <T : Any> notebookWork(size: Int, vararg keys: Any?, work: (() -> Unit) -> T): T? {
+    if (size <= 128) return remember(*keys) { work {} }
+    var result by remember(*keys) { mutableStateOf<T?>(null, referentialEqualityPolicy()) }
+    LaunchedEffect(*keys) {
+        result = withContext(Dispatchers.Default) { work { ensureActive() } }
+    }
+    return result
+}
+
+@Composable
+internal fun prepareNotebook(
+    pages: List<Page>,
+    books: Map<String, Book>,
+    previous: Map<String, String>,
+    annotations: Map<Pair<String, String>, Page>,
+    history: Boolean,
+) = notebookWork(pages.size, pages, books, previous, annotations, history) { checkpoint ->
+    PreparedNotebook(notebookEntries(pages, books, previous, annotations, history, checkpoint), checkpoint)
+}
+
 @Composable
 internal fun Notebook(
     platform: Platform,
-    entries: List<Clip>,
+    notebook: PreparedNotebook?,
     history: Boolean,
     tracking: Boolean,
     query: String,
@@ -118,25 +172,22 @@ internal fun Notebook(
     preferences: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
-    val labels =
-        remember(entries) {
-            val notes = entries.count { it.note.isNotBlank() }
-            buildMap {
-                put("", "All · " + entries.size)
-                if (notes > 0) put("notes", "Notes · " + notes)
-                val missing = entries.count { !it.available }
-                if (missing > 0) put("missing", "Unavailable · $missing")
-                entries.flatMap { it.tags }.distinct().sorted().forEach { put(it, it) }
-            }
-        }
-    val selected = filter.takeIf { it in labels }.orEmpty()
-    LaunchedEffect(selected) { if (selected != filter) choose(selected) }
-    val search = remember(query) { NotebookQuery(query) }
-    val rows = remember(entries, search, selected) { entries.filter { it.matches(search, selected) } }
     val save = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Markdown)
     val references = if (history) null else platform.rememberNotebookSaver(NotebookFormat.References)
     val bib = if (history) null else platform.rememberNotebookSaver(NotebookFormat.BibTeX)
     var selection by remember { mutableStateOf<List<Clip>?>(null) }
+    if (notebook == null) {
+        LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = "Loading pages" })
+        return
+    }
+    val entries = notebook.entries
+    val labels = notebook.labels
+    val selected = filter.takeIf { it in labels }.orEmpty()
+    LaunchedEffect(selected, filter) { if (selected != filter) choose(selected) }
+    val search = remember(query) { NotebookQuery(query) }
+    val matches = if (search.empty && selected.isEmpty()) entries
+        else notebookWork(entries.size, notebook, search, selected) { notebook.results(search, selected, it) }
+    val rows = matches.orEmpty()
     val snapshot = selection
     if (snapshot != null && save != null) {
         var format by remember { mutableStateOf(NotebookFormat.Markdown) }
@@ -144,9 +195,17 @@ internal fun Notebook(
             onDismissRequest = { selection = null },
             title = { Text("Export " + clipCount(snapshot.size)) },
             text = {
-                val notes = snapshot.count { it.note.isNotBlank() }
+                val notes = notebookWork(snapshot.size, snapshot) { check ->
+                    var count = 0
+                    snapshot.forEachIndexed { index, clip ->
+                        if (index % 128 == 0) check()
+                        if (clip.note.isNotBlank()) count++
+                    }
+                    count
+                }
                 val detail =
                     when (notes) {
+                        null -> " and any private notes"
                         0 -> ""
                         1 -> " plus 1 private note"
                         else -> " plus $notes private notes"
@@ -234,7 +293,7 @@ internal fun Notebook(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(horizontal = 20.dp),
                     ) {
-                        items(labels.keys.toList(), key = { it }) { id ->
+                        items(notebook.filters, key = { it }) { id ->
                             FilterChip(
                                 id == selected,
                                 { choose(if (id == selected) "" else id) },
@@ -265,7 +324,11 @@ internal fun Notebook(
                     }
                 }
             }
-            if (rows.isEmpty())
+            if (matches == null)
+                item {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = "Filtering pages" })
+                }
+            else if (rows.isEmpty())
                 item {
                     Text(
                         if (selected.isEmpty()) "No matches. Try fewer words or use quotes for a phrase."
@@ -274,7 +337,7 @@ internal fun Notebook(
                         color = c.onSurfaceVariant,
                     )
                 }
-            if (rows.isEmpty() && selected.isNotEmpty())
+            if (matches != null && rows.isEmpty() && selected.isNotEmpty())
                 item {
                     TextButton({ choose("") }, Modifier.padding(horizontal = 14.dp)) {
                         Text("Clear filter")
