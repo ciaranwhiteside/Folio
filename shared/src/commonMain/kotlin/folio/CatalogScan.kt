@@ -2,6 +2,15 @@ package folio
 
 import kotlinx.coroutines.*
 
+// The feed can include entries without a usable ZIM. They still occupy server offsets.
+class CatalogPage(private val listings: List<Listing>, val entryCount: Int) : AbstractList<Listing>() {
+    override val size get() = listings.size
+    override fun get(index: Int) = listings[index]
+}
+
+internal val List<Listing>.hasNextCatalogPage: Boolean
+    get() = ((this as? CatalogPage)?.entryCount ?: size) >= 30
+
 internal data class CatalogProgress(
     val items: List<Listing>,
     val next: Int,
@@ -33,8 +42,8 @@ internal suspend fun scanCatalog(
         items = items + fresh
         found += fresh.count(matches)
         offset += 30
-        val more = batch.size >= 30
-        duplicates = if (more && fresh.isEmpty()) duplicates + 1 else 0
+        val more = batch.hasNextCatalogPage
+        duplicates = if (more && batch.isNotEmpty() && fresh.isEmpty()) duplicates + 1 else 0
         publish(CatalogProgress(items, offset, more, page, found, duplicates >= 2))
         if (!more || duplicates >= 2 || found >= 12) return
         yield()

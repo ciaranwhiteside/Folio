@@ -88,7 +88,17 @@ class ExploreFilterTest {
             override suspend fun catalog(query: String, language: String, start: Int): List<Listing> {
                 offsets.add(start)
                 if (start == 60 && offsets.size == 3) error("Disconnected")
-                if (start == 60) return List(30) { Listing("Book $it", "url$it", 123, "") }
+                if (start <= 60) {
+                    val base = if (start == 60) 0 else start
+                    val xml = buildString {
+                        append("<feed><entry><title>Unsupported</title></entry>")
+                        repeat(29) {
+                            append("""<entry><title>Book ${base + it}</title><link type="application/x-zim" href="https://example.org/${base + it}.zim"/></entry>""")
+                        }
+                        append("</feed>")
+                    }
+                    return parseCatalog(xml.byteInputStream())
+                }
                 return List(if (start == 90) 4 else 30) {
                     Listing("Book ${start + it}", "url${start + it}", 123, "", pictures = start >= 60)
                 }
@@ -99,15 +109,15 @@ class ExploreFilterTest {
         }
         try {
             with(ReaderControls(scene)) {
-                await("30 editions loaded")
+                await("29 editions loaded")
                 click("With images")
                 await("No matches in loaded editions")
                 click("Find more matches · Up to 10 pages")
-                await("0 of 60 editions match")
+                await("0 of 58 editions match")
                 click("Retry")
-                await("4 of 64 editions match")
+                await("4 of 62 editions match")
                 click("With images")
-                await("64 editions loaded")
+                await("62 editions loaded")
                 assertEquals(listOf(0, 30, 60, 60, 90), offsets)
             }
         } finally { scene.close() }

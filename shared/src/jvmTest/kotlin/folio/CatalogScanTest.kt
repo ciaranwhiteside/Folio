@@ -68,6 +68,21 @@ class CatalogScanTest {
         assertTrue(events.last().more)
     }
 
+    @Test fun unsupportedEntriesOccupyOffsetsButAreNotDuplicateDownloads() = runBlocking {
+        val events = mutableListOf<CatalogProgress>()
+        scanCatalog(emptyList(), 0, { true }, { offset ->
+            when (offset) {
+                0, 30 -> CatalogPage(emptyList(), 30)
+                60 -> CatalogPage(page(60, 2), 29)
+                else -> error("Read beyond the final page")
+            }
+        }) { events.add(it) }
+        assertEquals(listOf(30, 60, 90), events.map { it.next })
+        assertTrue(events.none { it.repeated })
+        assertFalse(events.last().more)
+        assertEquals(2, events.last().matches)
+    }
+
     @Test fun shortPagesEndTheScan() = runBlocking {
         for (batch in listOf(page(30, 4), emptyList())) {
             val events = mutableListOf<CatalogProgress>()

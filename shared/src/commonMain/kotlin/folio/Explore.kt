@@ -214,8 +214,8 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             val old = if (start == 0) emptyList() else books
             books = (old + batch).distinctBy { it.url }
             next = start + 30
-            more = batch.size >= 30
-            repeated = more && books.size == old.size
+            more = batch.hasNextCatalogPage
+            repeated = more && batch.isNotEmpty() && books.size == old.size
             cached = false
             if (browse && start == 0) platform.storeSnapshot(term, lang, batch)
         } catch (e: CancellationException) {
@@ -499,13 +499,15 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 if (!loading && !scanning && !filtering && !error && !checkingSpace && groups.isEmpty())
                     Column(Modifier.padding(20.dp)) {
                         Text(
-                            if (books.isEmpty()) "No collections found"
+                            if (books.isEmpty() && more) "No downloadable editions on these pages"
+                            else if (books.isEmpty()) "No collections found"
                             else if (more) "No matches in loaded editions" else "No editions match these filters",
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
                             when {
                                 alternatives.isNotEmpty() -> "Change one filter to see matching editions."
+                                more && books.isEmpty() -> "Choose Show more to check the next catalog page."
                                 more -> "More editions are available. Load the next page or clear filters."
                                 filters.active -> "Try removing a filter or changing the language."
                                 else -> "Try another search or language."

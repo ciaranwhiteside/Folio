@@ -188,8 +188,9 @@ fun parseCatalog(input: java.io.InputStream): List<Listing> {
     return catalogListings(doc)
 }
 
-internal fun catalogListings(doc: org.jsoup.nodes.Document) =
-    doc.select("entry").mapNotNull { entry ->
+internal fun catalogListings(doc: org.jsoup.nodes.Document): CatalogPage {
+    val entries = doc.select("entry")
+    val listings = entries.mapNotNull { entry ->
         fun field(name: String) =
             entry
                 .children()
@@ -219,3 +220,5 @@ internal fun catalogListings(doc: org.jsoup.nodes.Document) =
             flag("ftindex"),
         )
     }
+    return CatalogPage(listings, entries.size)
+}
