@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
@@ -192,6 +193,7 @@ internal fun Notebook(
     val c = MaterialTheme.colorScheme
     val save = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Markdown)
     val references = if (history) null else platform.rememberNotebookSaver(NotebookFormat.References)
+    val guideSaver = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Guide)
     val quotesSaver = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Quotes)
     val bib = if (history) null else platform.rememberNotebookSaver(NotebookFormat.BibTeX)
     var quoteSource by remember(notebook, query, filter) { mutableStateOf<Clip?>(null) }
@@ -237,6 +239,8 @@ internal fun Notebook(
     val rows = matches.orEmpty()
     val snapshot = selection
     if (snapshot != null && save != null) {
+        var guideTitle by remember { mutableStateOf("") }
+        var includeNotes by remember { mutableStateOf(false) }
         var format by remember { mutableStateOf(NotebookFormat.Markdown) }
         AlertDialog(
             onDismissRequest = { selection = null },
@@ -267,6 +271,7 @@ internal fun Notebook(
                     }
                 Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                     for (option in NotebookFormat.entries) {
+                        if (option == NotebookFormat.Guide && guideSaver == null) continue
                         if (option == NotebookFormat.Quotes && (quotesSaver == null || totals == null || totals.second == 0)) continue
                         if (option == NotebookFormat.References && references == null) continue
                         if (option == NotebookFormat.BibTeX && bib == null) continue
@@ -279,13 +284,33 @@ internal fun Notebook(
                             Spacer(Modifier.width(12.dp))
                             Text(when (option) {
                                 NotebookFormat.Markdown -> "Notebook (Markdown)"
+                                NotebookFormat.Guide -> "Reading guide (HTML)"
                                 NotebookFormat.Quotes -> "Quotes only (Markdown)"
                                 else -> "References (${option.label})"
                             })
                         }
                     }
+                    if (format == NotebookFormat.Guide) {
+                        OutlinedTextField(
+                            guideTitle, { guideTitle = it.take(100).trimEnd { c -> c.isHighSurrogate() } },
+                            label = { Text("Guide title (optional)") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(includeNotes, role = Role.Checkbox) { includeNotes = it },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(includeNotes, null)
+                            Spacer(Modifier.width(12.dp))
+                            Text("Include private notes and tags", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                     Text(
-                        if (format == NotebookFormat.Quotes && totals != null) {
+                        if (format == NotebookFormat.Guide) {
+                            if (includeNotes) "Anyone with the file can read all selected notes and tags. Full articles are omitted."
+                            else "Offline page titles, collections and standalone quotes, including ones you typed. Other notes and full articles are omitted."
+                        } else if (format == NotebookFormat.Quotes && totals != null) {
                             val quantity = if (totals.second == 1) "1 quote" else "${totals.second} quotes"
                             "$quantity from ${clipCount(totals.third)} with titles and collections. Includes every standalone line in a single pair of curly double quotes, even those you typed yourself."
                         } else if (format != NotebookFormat.Markdown) "Page and collection titles only. Private notes and tags stay in Folio. Check authors and dates before citing."
@@ -299,6 +324,11 @@ internal fun Notebook(
                 TextButton({
                     selection = null
                     when (format) {
+                        NotebookFormat.Guide -> {
+                            val title = guideTitle
+                            val notes = includeNotes
+                            guideSaver?.invoke { out -> snapshot.writeGuide(out, title, notes) }
+                        }
                         NotebookFormat.Quotes -> quotesSaver?.invoke { out -> snapshot.writeQuotes(out) }
                         NotebookFormat.Markdown -> save { out -> snapshot.writeMarkdown(out) }
                         NotebookFormat.References -> references?.invoke { out -> snapshot.writeReferences(out) }

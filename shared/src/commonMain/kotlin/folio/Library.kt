@@ -109,6 +109,7 @@ enum class NotebookFormat(val label: String, val filename: String, val mime: Str
     Markdown("Markdown", "Folio-notebook.md", "text/markdown"),
     Quotes("Quotes", "Folio-quotes.md", "text/markdown"),
     References("RIS", "Folio-references.ris", "application/x-research-info-systems"),
+    Guide("Reading guide", "Folio-guide.html", "text/html"),
     BibTeX("BibTeX", "Folio-references.bib", "application/x-bibtex"),
 }
 

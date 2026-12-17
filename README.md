@@ -12,6 +12,8 @@ On desktop, select one ZIM to see its search coverage. Choose Build index to inc
 
 Edit notes directly from library search. Export filtered references in BibTeX or RIS.
 
+To make a reading guide, filter Saved, choose **Export → Reading guide (HTML)** and optionally enter a title. Open the file in a browser to navigate or print it offline. The guide contains titles, collections and standalone quoted lines, including those typed by hand. Enable **Include private notes and tags** only if everyone receiving the file should see them. Full articles and archive files are excluded.
+
 In Saved, filter your pages and choose **Export → Quotes only (Markdown)**. This option appears when at least one line is enclosed in a single pair of curly double quotes. Review the count before saving. Manually quoted lines are included. Nested quotes, inline quotations and other notes are omitted. Exact repeats appear once per page. Each page keeps its title and collection name.
 
 **[0.27 preview](FOLIO_027.md)** On Windows, choose Read aloud in Reading preferences to hear the current article, EPUB chapter or PDF page with the default installed desktop voice. Pause, resume or stop from the reader. Changing the document source stops playback. This requires Windows PowerShell and System.Speech.

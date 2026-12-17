@@ -12,6 +12,7 @@ class NotebookExportTest {
         val pages = List(20_000) { Page("archive", "private/$it", "Article $it") }
         val notes = pages.filterIndexed { i, _ -> i % 100 == 0 }.map { it.copy(title = "#sky confidential") }
         val prefs = mutableMapOf("saved" to pages.encode(), "notes" to notes.encode())
+        var expected = NotebookFormat.BibTeX
         var output = ""
         val platform = object : Platform by Desktop {
             override val archives = MutableStateFlow(emptyList<Book>())
@@ -19,7 +20,7 @@ class NotebookExportTest {
             override fun write(key: String, value: String) { prefs[key] = value }
             @Composable
             override fun rememberNotebookSaver(format: NotebookFormat): (NotebookWriter) -> Unit = { write ->
-                assertEquals(NotebookFormat.BibTeX, format)
+                assertEquals(expected, format)
                 output = buildString { write(this) }
             }
         }
@@ -39,6 +40,20 @@ class NotebookExportTest {
             assertEquals(200, output.lineSequence().count { it.startsWith("@misc") })
             assertContains(output, "{{Article 19900}}")
             assertFalse("private/" in output || "confidential" in output || "#sky" in output)
+            expected = NotebookFormat.Guide
+            with(ReaderControls(scene)) {
+                click("Export")
+                click("Reading guide (HTML)")
+                await("Include private notes and tags")
+                click("Choose file")
+                scene.render().close()
+            }
+            val guide = org.jsoup.Jsoup.parse(output)
+            assertEquals(200, guide.select("article").size)
+            assertEquals(200, guide.select("nav a").size)
+            assertEquals("Article 19900", guide.select("article h2").last()!!.text())
+            assertFalse("private/" in output || "confidential" in output || "#sky" in output)
+            assertTrue(guide.select("script, img, link, iframe, form").isEmpty())
         } finally {
             scene.close()
         }

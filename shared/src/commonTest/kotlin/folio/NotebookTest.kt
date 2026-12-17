@@ -3,6 +3,21 @@ package folio
 import kotlin.test.*
 
 class NotebookTest {
+    @Test fun guideEscapesMarkupAndKeepsNotesPrivateByDefault() {
+        val clip = Clip(Page("secret", "hidden", "<img src=x>"), "A & B", "#private\n“Sea 🌊”")
+        val rows = listOf(clip, clip.copy(note = "<script>secret</script>"))
+        val safe = buildString { rows.writeGuide(this, "</title><script>", false) }
+        assertContains(safe, "&lt;img src=x&gt;")
+        assertContains(safe, "A &amp; B")
+        assertContains(safe, "Sea 🌊")
+        assertContains(safe, "href=\"#p1\"")
+        assertContains(safe, "id=\"p1\"")
+        for (word in listOf("<script", "<img", "secret", "hidden", "#private")) assertFalse(word in safe)
+        val full = buildString { rows.writeGuide(this, "", true) }
+        assertContains(full, "#private")
+        assertContains(full, "&lt;script&gt;secret&lt;/script&gt;")
+    }
+
     @Test fun quoteExportPreservesOmissionsAndExcludesSurroundingNotes() {
         val page = Clip(Page("private", "/secret", "Sea"), "Atlas",
             "private #tag\r\n “ …🌊 & sky… ” \n“ …🌊 & sky… ”\n“one” private “two”\n“…”\n“<img>”")
