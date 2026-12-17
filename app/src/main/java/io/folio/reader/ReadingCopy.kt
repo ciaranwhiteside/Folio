@@ -2,6 +2,7 @@ package io.folio.reader
 
 import java.io.SequenceInputStream
 import org.jsoup.Jsoup
+import folio.hasRowLabels
 import org.jsoup.nodes.Element
 
 // Keep standards mode and any UTF-8 BOM. Stream the stylesheet before first paint,
@@ -71,6 +72,12 @@ internal fun readingCopy(
                     table.parents().any { it.tagName() == "details" || it.tagName() == "table" }
                 }
             var changed = prepareOffline(doc, onShelf)
+            for (table in doc.select("table")) {
+                if (table.hasRowLabels()) {
+                    table.addClass("folio-data")
+                    changed = true
+                }
+            }
             if (references != null) {
                 val notes = folio.referenceTexts(doc)
                 if (notes.isNotEmpty()) {

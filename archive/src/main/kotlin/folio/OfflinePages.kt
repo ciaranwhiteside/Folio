@@ -98,7 +98,7 @@ fun readingBlocks(path: String, html: ByteArray): List<ArticleBlock> {
         val block = node.isBlock || name == "br"
         if (block) flush()
         if (name == "table") {
-            val rows = tableBlocks(node, path, blocks.size, 12000 - blocks.size)
+            val rows = tableBlocks(node, path, blocks.size, 12000 - blocks.size, references)
             if (rows != null) {
                 val target = node.id().ifBlank { anchor }
                 blocks +=

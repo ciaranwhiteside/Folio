@@ -966,6 +966,13 @@ pre code {background:none; padding:0; color:inherit}
 dt {font-weight:650; margin-top:1em} dd {margin:.45em 0 1em 1em}
 table {font: .94rem/1.5 sans-serif; margin-block:1em} th {background:#51977724; text-align:start}
 tr:nth-child(even) {background:#5197770e}
+table.folio-data {border-collapse:separate; border-spacing:0}
+.folio-data tr > * {min-width:7em; box-sizing:border-box}
+@media (min-width: 320px) {
+ .folio-data tr > :first-child {position:sticky; inset-inline-start:0; z-index:1;
+    min-width:min(27vw, 10em); max-width:min(36vw, 14em); white-space:normal; font-weight:600;
+    background:${design.paper.resolve(dark).bg}; border-inline-end:2px solid #619988}
+}
 .folio-qa .answer,.folio-qa .s-post-summary {border-top:1px solid #76988b66;margin-top:1.25em;padding-top:.4em}
 .folio-qa .accepted-answer {border-inline-start:4px solid #399375; padding-inline:1rem; background:#51977712; border-radius:8px}
 .folio-qa .answer h3 {margin-top:.5rem}

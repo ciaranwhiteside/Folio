@@ -39,6 +39,33 @@ class ArticleTableTest {
         )
     }
 
+    @Test fun keepLabelsVisibleWhileValuesScroll() {
+        val html = """<table><tr><th>Port</th><th>Arrival</th><th>Departure</th></tr>
+            <tr><td>Dublin</td><td>10:00</td><td>11:00<a href="#cite_note-1">[1]</a></td></tr></table>
+            <li id="cite_note-1">Tide forecast</li>"""
+        val rows = parse(html).mapNotNull { it.row }
+        assertTrue(rows.all { it.pinFirst })
+        assertFalse(parse(sample).any { it.row?.pinFirst == true })
+        assertEquals("Tide forecast", rows.last().cells.last().spans.last().reference)
+        val scroll = ScrollState(0)
+        val scene = ImageComposeScene(width = 340, height = 260, density = Density(1f)) {
+            Column {
+                for (row in rows) ArticleTableRow(row, scroll, 100) {
+                    AnnotatedString(it.joinToString("") { s -> s.text })
+                }
+            }
+        }
+        try {
+            with(ReaderControls(scene)) {
+                val before = await("Dublin").boundsInRoot
+                scroll.dispatchRawDelta(scroll.maxValue.toFloat())
+                assertEquals(140, scroll.value)
+                assertEquals(before, await("Dublin").boundsInRoot)
+                assertTrue(await("11:00[1]").boundsInRoot.left >= before.right)
+            }
+        } finally { scene.close() }
+    }
+
     @Test
     fun render() {
         val rows = parse(sample).mapNotNull { it.row }

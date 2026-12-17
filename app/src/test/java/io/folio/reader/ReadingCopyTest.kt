@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReadingCopyTest {
+    @Test fun freezeOnlySimpleDataTables() {
+        val table = "<table><tr><th>City<th>Low<th>High<tr><td>Tokyo<td>18<td>23</table>"
+        val html = table + table.replace("<table>", "<table class=infobox>") +
+            table.replace("<td>Tokyo", "<td colspan=2>Tokyo") + table.replace("<th>", "<td>")
+        val result = Jsoup.parse(readingCopy(html.encodeToByteArray(), photos = mutableListOf()).decodeToString())
+        assertEquals(1, result.select("table.folio-data").size)
+    }
+
     @Test fun longGalleryKeepsStableNumbersForRepeatedImages() {
         val images = (listOf(1, 1) + (2..520)).joinToString("") {
             """<img width="240" height="180" src="image$it.jpg" alt="Image $it">"""

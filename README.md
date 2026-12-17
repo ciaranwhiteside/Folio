@@ -190,6 +190,10 @@ Select the page number to browse thumbnails. With more than four pages, drag the
 
 In Saved, narrow the notebook with search or tags, then choose **Export → Reading guide (EPUB)**. Review the selected pages before saving. The book contains titles, source names and standalone quotations by default. Turn on private notes only when you intend to share those too. Full articles and archive files stay out of the export. Folio groups notebooks larger than 512 pages into chapters of up to 50 entries.
 
+### Read wide tables
+
+Scroll sideways to compare columns. In simple data tables with a header row, Folio keeps the first column visible when there’s enough room. Tables with merged cells, images or nested tables retain normal scrolling.
+
 ### Browse article images
 
 Open an illustration, then select **Browse images** in an article with multiple pictures. Search by caption or image number, or select a thumbnail to jump to it. Clear the search to return to the current image. Pictures come from the offline archive. Android includes up to 512 distinct eligible images per article or EPUB chapter.
