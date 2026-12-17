@@ -13,13 +13,19 @@ private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
 private fun String.html() = replace("&", "&amp;").replace("<", "&lt;")
     .replace(">", "&gt;").replace("\"", "&quot;")
 
+internal val nearbyMediaTypes = setOf(
+    "audio/mpeg", "audio/mp4", "audio/ogg", "audio/wav", "audio/x-wav", "audio/webm",
+    "audio/flac", "audio/aac", "video/mp4", "video/webm", "video/ogg",
+)
+
 private val allowed = Safelist.none()
-    .addTags("details", "summary", "p", "h1", "h2", "h3", "h4", "h5", "h6", "br", "hr", "strong", "b",
+    .addTags("video", "audio", "source", "details", "summary", "p", "h1", "h2", "h3", "h4", "h5", "h6", "br", "hr", "strong", "b",
         "em", "i", "ul", "ol", "li", "dl", "dt", "dd", "sup", "sub", "blockquote",
         "figure", "figcaption", "code", "pre", "table", "thead", "tbody", "th", "td",
         "tr", "caption", "a", "img", "section", "div", "span", "bdi")
     .addAttributes("a", "href").addAttributes("img", "src", "alt")
-    .addAttributes(":all", "id")
+    .addAttributes("video", "src", "poster").addAttributes("audio", "src")
+    .addAttributes("source", "src").addAttributes(":all", "id")
 
 // Rebuild every URL from an archive path. Never serve archive HTML or scripts directly.
 internal fun readingBody(path: String, source: String): String {
@@ -52,6 +58,25 @@ internal fun readingBody(path: String, source: String): String {
         val target = assetPath(path, img.attr("src"))
         if (target == null) img.remove()
         else img.attr("src", "?image=" + encode(target)).attr("loading", "lazy")
+    }
+    for (element in body.select("video,audio,source")) {
+        val target = assetPath(path, element.attr("src"))
+        element.removeAttr("src")
+        if (element.tagName() == "source") {
+            if (target == null || element.parent()?.tagName() !in setOf("video", "audio")) {
+                element.remove()
+                continue
+            }
+        } else {
+            element.attr("controls", "").attr("preload", "none").attr("playsinline", "")
+            val poster = assetPath(path, element.attr("poster"))
+            element.removeAttr("poster")
+            if (poster != null) element.attr("poster", "?image=" + encode(poster))
+        }
+        if (target != null) element.attr("src", "?media=" + encode(target))
+    }
+    for (player in body.select("video,audio")) {
+        if (!player.hasAttr("src") && player.select("source[src]").isEmpty()) player.remove()
     }
     return body.html()
 }
@@ -89,6 +114,7 @@ summary{cursor:pointer;color:var(--link);padding:.8rem 0;font:600 1rem system-ui
 article{font:1.15rem/1.65 Georgia,serif}article h1{font-size:1.9em;margin-bottom:.65em}
 article a{text-decoration-thickness:.055em}article a:not([href]){color:inherit;text-decoration:none}
 article sup{font-size:.7em;line-height:0}img{max-width:100%;height:auto}figure{margin:1rem 0}
+audio,video{display:block;width:100%;max-height:80vh;margin:1rem auto;border-radius:.6rem}
 table,pre{display:block;overflow:auto;font-size:.95rem}td,th{padding:.5rem;border:1px solid var(--rule)}
 figcaption{font:.9rem/1.5 system-ui} :focus-visible{outline:3px solid var(--link)}
 </style><nav><a href="../">← Collections</a><strong>Folio</strong></nav>

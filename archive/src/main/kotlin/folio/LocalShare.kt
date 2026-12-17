@@ -1,5 +1,6 @@
 package folio
 
+import io.folio.reader.byteWindow
 import java.io.*
 import java.net.*
 import java.util.UUID
@@ -117,9 +118,41 @@ internal class LocalShare(
         val verb = lines.first().substringBefore(' ')
         val target = lines.first().substringAfter(' ').substringBefore(' ')
         if (verb != "GET" && verb != "HEAD") return headers("404 Not Found")
+        fun stream(size: Long, mime: String, disposition: String, source: (Long, Long) -> InputStream) {
+            val ranges = lines.filter { it.startsWith("Range:", true) }
+            val range = ranges.firstOrNull()?.substringAfter(':')?.trim()?.lowercase()
+            val window = byteWindow(range, size)
+            if (ranges.size > 1 || (window == null && range != null))
+                return headers("416 Range Not Satisfiable", "Content-Range: bytes */$size\r\n")
+            val start = window?.first ?: 0L
+            var left = if (window == null) 0 else window.last - start + 1
+            val partial = if (range == null) "" else "Content-Range: bytes $start-${window!!.last}/$size\r\n"
+            headers(
+                if (range == null) "200 OK" else "206 Partial Content",
+                partial + "Content-Type: $mime\r\nContent-Disposition: $disposition\r\n" +
+                    "X-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'\r\n" +
+                    "Accept-Ranges: bytes\r\nContent-Length: $left\r\n",
+            )
+            if (verb == "HEAD" || left == 0L) return
+            transfers.incrementAndGet()
+            try {
+                source(start, left).use { data ->
+                    val buffer = ByteArray(128 * 1024)
+                    while (left > 0 && running.get()) {
+                        val count = data.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        sent.addAndGet(count.toLong())
+                        left -= count
+                    }
+                }
+            } finally {
+                transfers.decrementAndGet()
+            }
+        }
         fun respond(response: NearbyResponse, status: String = "200 OK") {
             headers(status, "Content-Type: ${response.mime}\r\n" +
-                "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'\r\n" +
+                "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'\r\n" +
                 "Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Length: ${response.bytes.size}\r\n")
             if (verb == "GET") output.write(response.bytes)
         }
@@ -130,8 +163,37 @@ internal class LocalShare(
                 ?: return headers("404 Not Found")
             val item = archives.getOrNull(index) ?: return headers("404 Not Found")
             if (!item.unchanged()) return headers("410 Gone")
+            val query = target.substringAfter('?', "")
+            if (query.startsWith("media=")) {
+                var started = false
+                try {
+                    item.file.inputStream().use { input ->
+                        LocalZim(input).use { zim ->
+                            val name = URLDecoder.decode(query.removePrefix("media="), "UTF-8")
+                            require(name.length <= 2048)
+                            val mime = zim.mime(name).lowercase()
+                            if (mime !in nearbyMediaTypes) return headers("415 Unsupported Media Type")
+                            val raw = zim.media(name)
+                            if (raw != null) {
+                                started = true
+                                stream(raw.second, mime, "inline", zim::mediaStream)
+                            } else {
+                                // Compressed entries use LocalZim's bounded resource decoder.
+                                val bytes = zim.resource(name).second
+                                started = true
+                                stream(bytes.size.toLong(), mime, "inline") { start, length ->
+                                    ByteArrayInputStream(bytes, start.toInt(), length.toInt())
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    if (!started) headers("404 Not Found")
+                }
+                return
+            }
             val response = try {
-                nearbyRead(item, target.substringAfter('?', ""))
+                nearbyRead(item, query)
             } catch (_: Exception) {
                 return respond(NearbyResponse("text/html; charset=utf-8",
                     """<!doctype html><meta name="viewport" content="width=device-width"><title>Folio</title>
@@ -142,40 +204,10 @@ internal class LocalShare(
         }
         val selected = routes[target] ?: return headers("404 Not Found")
         if (!selected.unchanged()) return headers("410 Gone")
-        val disposition = selected.disposition
-        RandomAccessFile(selected.file, "r").use { archive ->
-            val size = archive.length()
-            val range =
-                lines.firstOrNull { it.startsWith("Range:", true) }?.substringAfter(':')?.trim()
-            val bounds =
-                range?.let { Regex("bytes=([0-9]+)-([0-9]*)").matchEntire(it)?.groupValues }
-            val start = bounds?.get(1)?.toLongOrNull() ?: 0L
-            val end = minOf(size - 1, bounds?.get(2)?.toLongOrNull() ?: Long.MAX_VALUE)
-            if (
-                range != null && (bounds == null || bounds[1].toLongOrNull() == null || start > end)
-            )
-                return headers("416 Range Not Satisfiable", "Content-Range: bytes */$size\r\n")
-            var left = end - start + 1
-            val partial = if (range == null) "" else "Content-Range: bytes $start-$end/$size\r\n"
-            headers(
-                if (range == null) "200 OK" else "206 Partial Content",
-                partial +
-                    "Content-Type: application/x-zim\r\nContent-Disposition: $disposition\r\nAccept-Ranges: bytes\r\nContent-Length: $left\r\n",
-            )
-            if (verb == "HEAD") return
-            transfers.incrementAndGet()
-            try {
-                archive.seek(start)
-                val buffer = ByteArray(128 * 1024)
-                while (left > 0 && running.get()) {
-                    val count = archive.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
-                    if (count < 0) break
-                    output.write(buffer, 0, count)
-                    sent.addAndGet(count.toLong())
-                    left -= count
-                }
-            } finally {
-                transfers.decrementAndGet()
+        selected.file.inputStream().use { file ->
+            stream(file.channel.size(), "application/x-zim", selected.disposition) { start, _ ->
+                file.channel.position(start)
+                file
             }
         }
     }

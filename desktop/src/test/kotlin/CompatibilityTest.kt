@@ -96,6 +96,9 @@ class CompatibilityTest {
                 )
                 assertEquals(10, connect().apply { requestMethod = "HEAD" }.contentLength)
                 assertEquals(0L, server.bytesSent)
+                val suffix = connect().apply { setRequestProperty("Range", "bytes=-3") }
+                assertEquals("789", suffix.inputStream.bufferedReader().use { it.readText() })
+                assertEquals("bytes 7-9/10", suffix.getHeaderField("Content-Range"))
                 val request = connect().apply { setRequestProperty("Range", "bytes=4-6") }
                 assertContains(request.getHeaderField("Content-Disposition"), "Ocean atlas.zim")
                 assertEquals(206, request.responseCode)
@@ -110,7 +113,7 @@ class CompatibilityTest {
                 )
             }
             assertFalse(server.isRunning)
-            assertEquals(13L, server.bytesSent)
+            assertEquals(16L, server.bytesSent)
             assertFails { connect().inputStream }
         } finally {
             file.delete()
