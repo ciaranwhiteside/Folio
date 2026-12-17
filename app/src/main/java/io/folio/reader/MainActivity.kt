@@ -232,13 +232,23 @@ class Library(private val app: Application, private val directory: String = "arc
         scope.launch {
             ready.await()
             try {
-                val book =
-                    if (format != null) linked.addDocument(uri, name.orEmpty(), format)
-                    else linked.add(uri)
+                val book = if (format != null) {
+                    val feedback = launch {
+                        delay(700)
+                        notice.value = "Checking ${name.orEmpty().ifBlank { "document" }}…"
+                    }
+                    try {
+                        linked.addDocument(uri, name.orEmpty(), format)
+                    } finally {
+                        feedback.cancelAndJoin()
+                    }
+                } else linked.add(uri)
                 opened.remove(book.id)
                 prepared.clear()
                 archives.update { listOf(book) + it.filterNot { b -> b.id == book.id } }
                 notice.value = "Linked ${book.title}"
+            } catch (_: DocumentMismatch) {
+                notice.value = "This file has changed. Save it under a new name to link it separately."
             } catch (e: Exception) {
                 notice.value = "Could not link this file. Try copying it into Folio."
             }

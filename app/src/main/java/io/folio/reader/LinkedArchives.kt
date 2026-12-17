@@ -53,31 +53,30 @@ internal class LinkedArchives(private val context: Context) {
         }
     }
 
-    @Synchronized
     fun addDocument(uri: Uri, name: String, format: String): Book {
         require(uri.scheme == "content" && format in listOf("pdf", "epub"))
         return grants.registering(uri.toString()) {
-            val id =
-                entries()
-                    .firstOrNull {
-                        it.second.optString("uri") == uri.toString() &&
-                            it.first.startsWith("link-doc-")
-                    }
-                    ?.first ?: "link-doc-" + java.util.UUID.randomUUID()
-            val b =
-                Book(
+            val digest = fingerprint(uri)
+            synchronized(this) {
+                val existing = entries().firstOrNull {
+                    it.second.optString("uri") == uri.toString() && it.first.startsWith("link-doc-")
+                }
+                existing?.second?.let { it.verifyDocument(uri.toString(), digest, format) }
+                val id = existing?.first ?: "link-doc-" + java.util.UUID.randomUUID()
+                val book = Book(
                     id,
                     name.substringBeforeLast('.').ifBlank { format.uppercase() },
                     "Linked · " + format.uppercase(),
                 )
-            val record =
-                JSONObject()
+                val record = JSONObject()
                     .put("uri", uri.toString())
                     .put("format", format)
-                    .put("title", b.title)
-                    .put("info", b.info)
-            save(id, record)
-            b
+                    .put("sha256", digest)
+                    .put("title", book.title)
+                    .put("info", book.info)
+                save(id, record)
+                book
+            }
         }
     }
 
@@ -141,22 +140,38 @@ internal class LinkedArchives(private val context: Context) {
         return resolver.persistedUriPermissions.any { it.isReadPermission && it.uri.toString() == source }
     }
 
-    @Synchronized
-    fun reconnect(id: String, uri: Uri) {
+    private fun fingerprint(uri: Uri, checkActive: () -> Unit = {}): String =
+        (resolver.openAssetFileDescriptor(uri, "r") ?: error("File unavailable")).use { asset ->
+            val length = asset.length
+            asset.createInputStream().use { documentDigest(it, length, checkActive) }
+        }
+
+    fun canMoveDocument(id: String): Boolean =
+        links.getString(id, null)?.let { JSONObject(it).has("sha256") } == true
+
+    fun reconnect(id: String, uri: Uri, checkActive: () -> Unit = {}) {
         require(uri.scheme == "content")
-        val record = JSONObject(requireNotNull(links.getString(id, null)))
+        val previous = requireNotNull(links.getString(id, null))
+        val record = JSONObject(previous)
         grants.registering(uri.toString()) {
             if (id.startsWith("link-doc-")) {
-                // PDF and EPUB links lack an archive UUID. Never retarget notes by filename.
-                require(record.getString("uri") == uri.toString())
-                resolver.openInputStream(uri)?.use { require(it.read() >= 0) } ?: error("File unavailable")
+                val digest = fingerprint(uri, checkActive)
+                record.verifyDocument(uri.toString(), digest, record.getString("format"))
+                record.put("sha256", digest)
             } else {
                 openDocument(uri).use {
                     require("link-" + it.id == id)
                     it.canonical("")
                 }
             }
-            save(id, record.put("uri", uri.toString()))
+            synchronized(this) {
+                checkActive()
+                check(links.getString(id, null) == previous)
+                if (entries().any { (other, data) ->
+                        other != id && data.optString("uri") == uri.toString()
+                    }) throw DocumentAlreadyLinked()
+                save(id, record.put("uri", uri.toString()))
+            }
         }
     }
 
