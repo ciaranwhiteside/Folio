@@ -114,15 +114,16 @@ class ExploreFilterTest {
         withOfflineCatalog(CatalogCopy(items, "Replay")) {
             await("${english.size} editions loaded")
             click("All sources")
-            await("Browse by source")
-            val field = generateSequence(await("Find a source")) { it.parent }
+            await("Browse categories")
+            val field = generateSequence(await("Category or source")) { it.parent }
                 .first { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) }
             assertTrue(field.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
                 androidx.compose.ui.text.AnnotatedString("ebooks")))
-            click("Project Gutenberg")
+            await("Project Gutenberg")
+            click("Books")
             await("${books.size} editions loaded")
-            click("Project Gutenberg")
-            click("Clear source")
+            await("Project Gutenberg")
+            click("Clear category")
             await("${english.size} editions loaded")
         }
     }
@@ -134,13 +135,14 @@ class ExploreFilterTest {
         }, "Today")
         withOfflineCatalog(saved) {
             await("6000 editions loaded")
-            click("All sources")
+            click("Categories")
             await("2000")
-            click("TED")
+            await("TED")
+            click("Talks")
             await("2000 editions loaded")
             click("TED")
-            await("Browse by source")
-            val field = generateSequence(await("Find a source")) { it.parent }
+            await("Browse categories")
+            val field = generateSequence(await("Category or source")) { it.parent }
                 .first { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) }
             assertTrue(field.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
                 androidx.compose.ui.text.AnnotatedString("Dev Docs")))

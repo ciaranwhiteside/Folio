@@ -833,6 +833,16 @@ private fun CatalogRow(
         }
 }
 
+internal fun categoryLabel(source: String): String? =
+    topics.firstOrNull { it.term == source }?.label
+
+@Composable
+internal fun SourceArt(source: String) {
+    val topic = topics.firstOrNull { it.term == source }
+    if (topic == null) ArchiveMark(sourceName(source), 36)
+    else TopicArt(topic, Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
+}
+
 @Composable
 private fun TopicArt(topic: Topic, modifier: Modifier) {
     val icon = when (topic.term) {

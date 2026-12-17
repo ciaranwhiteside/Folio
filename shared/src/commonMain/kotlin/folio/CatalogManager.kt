@@ -81,11 +81,22 @@ internal fun OfflineSources(
                 style = MaterialTheme.typography.labelMedium,
             )
         }
-        if (copy != null)
-            TextButton({ open = true }, Modifier.heightIn(min = 48.dp)) {
-                Text(sourceName(current))
-                Icon(Icons.Outlined.ArrowDropDown, null)
+        if (copy != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ open = true }, Modifier.weight(1f, false).heightIn(min = 48.dp)) {
+                    Icon(Icons.Outlined.Category, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Column(Modifier.weight(1f, false)) {
+                        Text("Categories", style = MaterialTheme.typography.labelSmall)
+                        Text(sourceName(current))
+                    }
+                    Icon(Icons.Outlined.ArrowDropDown, null)
+                }
+                if (current.isNotEmpty()) IconButton({ choose("") }) {
+                    Icon(Icons.Outlined.Close, "Clear category")
+                }
             }
+        }
     }
     if (!open || copy == null) return
     SourceDialog(copy.items, lang, current, false, criteria, { open = false }, choose)
@@ -112,17 +123,18 @@ internal fun SourceDialog(
             val words = query.trim().split(Regex("\\s+"))
             counts.orEmpty().keys
                 .filter { key ->
-                    val terms = sourceTerms(key)
+                    val terms = "${categoryLabel(key).orEmpty()} ${sourceTerms(key)}"
                     words.all { terms.contains(it, true) }
                 }
                 .sortedWith(compareBy({ it.isNotEmpty() }, { counts?.get(it) == 0 }, { sourceName(it).lowercase() }))
         }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("Browse by source") },
+        title = { Text(if (loadedOnly) "Browse by source" else "Browse categories") },
         text = {
             Column {
-                SearchBox(query, { query = it }, Modifier.fillMaxWidth(), hint = "Find a source")
+                SearchBox(query, { query = it }, Modifier.fillMaxWidth(),
+                    hint = if (loadedOnly) "Find a source" else "Category or source")
                 Text(
                     if (loadedOnly) "Matching editions in loaded results"
                     else "Matching editions in ${if (lang.isEmpty()) "all languages" else catalogLanguages[lang] ?: lang}",
@@ -141,9 +153,18 @@ internal fun SourceDialog(
                                     choose(key)
                                     close()
                                 }
-                                .heightIn(min = 52.dp),
+                                .heightIn(min = 60.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            SourceArt(key)
+                            Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                val name = sourceName(key)
+                                val label = categoryLabel(key)
+                                Text(label ?: name, style = MaterialTheme.typography.titleSmall)
+                                if (label != null && !label.equals(name, true))
+                                    Text(name, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             if (key == current)
                                 Icon(
                                     Icons.Outlined.Check,
@@ -151,7 +172,6 @@ internal fun SourceDialog(
                                     Modifier.padding(end = 8.dp),
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
-                            Text(sourceName(key), Modifier.weight(1f))
                             Text(
                                 counts.getValue(key).toString(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
