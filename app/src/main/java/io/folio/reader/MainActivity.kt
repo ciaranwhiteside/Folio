@@ -629,7 +629,8 @@ class Library(private val app: Application, private val directory: String = "arc
                 try {
                     if (book.id.startsWith("link-")) {
                         return@withLock linked.open(book.id).use { zim ->
-                            val prefixes = zim.search(query).map { it.copy(book = book.id) }
+                            val prefixes = zim.search(query).distinctBy { it.path }.map { it.copy(book = book.id) }
+                            val paths = prefixes.mapTo(hashSetOf()) { it.path }
                             if (early != null && prefixes.isNotEmpty()) early(prefixes)
                             ensureActive()
                             val extra =
@@ -637,17 +638,23 @@ class Library(private val app: Application, private val directory: String = "arc
                                     native
                                     val handle = Archive(zim.descriptor)
                                     try {
-                                        indexedSearch(handle, book, query, null)
+                                        indexedSearch(handle, book, query, early?.let { publish ->
+                                            { hits ->
+                                                val fresh = hits.filterNot { it.path in paths }
+                                                if (fresh.isNotEmpty()) publish(fresh)
+                                            }
+                                        })
                                     } finally {
                                         handle.dispose()
                                     }
                                 } catch (e: CancellationException) {
                                     throw e
-                                } catch (_: Exception) {
+                                } catch (e: Exception) {
+                                    if (early != null) throw e
                                     emptyList()
                                 }
-                            val merged = (prefixes + extra).distinctBy { it.path }
-                            if (early == null) merged else merged.drop(prefixes.size)
+                            val fresh = extra.filterNot { it.path in paths }
+                            if (early == null) prefixes + fresh else fresh
                         }
                     }
                     val a =
@@ -683,45 +690,35 @@ class Library(private val app: Application, private val directory: String = "arc
                     } else null
                 }
                 .getOrNull()
-        val suggestions =
-            runCatching {
-                    val finder = SuggestionSearcher(a)
+        return archiveResults(
+            exact,
+            early,
+            suggestions = {
+                val finder = SuggestionSearcher(a)
+                try {
+                    val results = finder.suggest(query)
                     try {
-                        val results = finder.suggest(query)
+                        val it = results.getResults(0, 30)
                         try {
-                            val it = results.getResults(0, 30)
-                            try {
-                                buildList {
-                                    while (it.hasNext()) {
-                                        val hit = it.next()
-                                        add(Page(book.id, hit.path, hit.title))
-                                    }
+                            buildList {
+                                while (it.hasNext()) {
+                                    val hit = it.next()
+                                    add(Page(book.id, hit.path, hit.title))
                                 }
-                            } finally {
-                                it.dispose()
                             }
                         } finally {
-                            results.dispose()
+                            it.dispose()
                         }
                     } finally {
-                        finder.dispose()
+                        results.dispose()
                     }
+                } finally {
+                    finder.dispose()
                 }
-                .getOrDefault(emptyList<Page>())
-        val titles =
-            if (exact == null) suggestions
-            else listOf(exact) + suggestions.filterNot { it.path == exact.path }
-        currentCoroutineContext().ensureActive()
-        val unique = titles.distinctBy { it.path }
-        if (!a.hasFulltextIndex()) return unique
-        if (early != null && unique.isNotEmpty()) {
-            early(unique)
-            // Let fast typists cancel before entering a non-interruptible full-text lookup.
-            delay(100)
-        }
-        val full = runCatching { fullText(a, book.id, query) }.getOrDefault(emptyList())
-        val all = (unique + full).distinctBy { it.path }
-        return if (early == null) all else all.drop(unique.size)
+            },
+            hasBody = { a.hasFulltextIndex() },
+            body = { fullText(a, book.id, query) },
+        )
     }
 
     private fun fullText(a: Archive, id: String, text: String): List<Page> {

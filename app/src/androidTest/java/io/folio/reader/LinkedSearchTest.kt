@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
 import folio.*
 import java.io.File
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.*
@@ -38,6 +39,16 @@ class LinkedSearchTest {
                 val more = library.searchInStages(book, "Glacier") { early.addAll(it) }
                 Assert.assertTrue(early.any { it.title == "Glacier" })
                 Assert.assertTrue(more.none { p -> early.any { it.path == p.path } })
+                val copied = Book("climate", "Climate copy", "Local")
+                val both = searchProgressively(
+                    listOf(copied, book), "greenhouse gases", 120, library::searchInStages
+                ).last()
+                Assert.assertTrue(both.incomplete.isEmpty())
+                for (source in listOf(copied, book)) {
+                    val pages = both.pages.filter { it.book == source.id }
+                    Assert.assertTrue(pages.any { it.matchText.isNotBlank() })
+                    Assert.assertEquals(pages.size, pages.distinctBy { it.path }.size)
+                }
             } finally {
                 prefs.edit().remove(book.id).commit()
             }
