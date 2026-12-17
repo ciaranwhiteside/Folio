@@ -19,7 +19,7 @@ class TransferRestartTest {
     @Test
     fun controlsSurviveRestart() {
         val phase = InstrumentationRegistry.getArguments().getString("restartPhase")
-        assumeTrue(phase in listOf("seed", "failure", "policy", "resume", "cancel", "empty"))
+        assumeTrue(phase in listOf("seed", "failure", "policy", "resume", "network", "cancel", "empty"))
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertNull(context.getSystemService(ConnectivityManager::class.java).activeNetwork)
         val library = (context.applicationContext as FolioApp).store
@@ -39,6 +39,7 @@ class TransferRestartTest {
                 assertEquals(url, Ticket.decode(id, prefs.getString(id, null)!!).source)
                 when (phase) {
                     "seed" -> {
+                        queue.tasks.first { it.single().status == "Waiting for a connection" }
                         queue.pause(id)
                         queue.tasks.first { it.single().paused }
                     }
@@ -97,8 +98,33 @@ class TransferRestartTest {
                         queue.resume(id)
                         assertTrue(queue.tasks.first { !it.single().paused }.single().unmetered)
                     }
+                    "network" -> {
+                        assertTrue(!task.paused && task.unmetered)
+                        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                        context.startActivity(
+                            Intent(context, WorkspaceActivity::class.java)
+                                .putExtra("tab", DOWNLOADS_TAB)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                        )
+                        val offline = By.textStartsWith("Waiting for a connection")
+                        assertTrue(device.wait(Until.hasObject(offline), 10000))
+                        // Explicit opt-in on a disposable emulator only, with both radios off.
+                        check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+                        check(InstrumentationRegistry.getArguments().getString("toggleData") == "yes")
+                        val metered = By.textStartsWith("Waiting for an unmetered connection")
+                        try {
+                            device.executeShellCommand("svc data enable")
+                            assertTrue(device.wait(Until.hasObject(metered), 12000))
+                        } finally {
+                            device.executeShellCommand("svc data disable")
+                        }
+                        val restored = device.wait(Until.hasObject(offline), 12000)
+                        assertTrue(queue.tasks.value.single().status, restored)
+                        assertTrue(queue.tasks.value.single().unmetered)
+                    }
                     "cancel" -> {
                         assertTrue(!task.paused && task.unmetered)
+                        queue.tasks.first { it.single().status == "Waiting for a connection" }
                         queue.cancel(id)
                         queue.tasks.first { it.isEmpty() }
                     }

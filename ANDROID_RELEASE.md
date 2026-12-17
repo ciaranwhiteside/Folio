@@ -55,6 +55,8 @@ foreach ($phase in 'seed','policy','resume','cancel','empty') {
 }
 ```
 
+For live network transitions on a disposable Android emulator, start with Wi-Fi and cellular data disabled. Insert the network phase after resume and before cancel, adding `-e toggleData yes` to the instrumentation command. This opt-in test waits for Downloads to report the offline state, temporarily enables cellular data, checks the unmetered restriction and disables cellular data again. It requires a metered cellular network. The queued URL is synthetic.
+
 For the failure variant, grant the test app notification permission on a disposable emulator before starting. Use phases seed, failure, cancel and empty. The failure phase temporarily makes the app’s preferences directory read-only, then restores its mode in a finally block. It checks rollback of the network setting, resume and cancellation, opens Downloads, checks the unsaved restriction warning and taps Resume. The next process verifies unmetered-only persisted. Discard the emulator if interrupted.
 
 ## Metered queue verification

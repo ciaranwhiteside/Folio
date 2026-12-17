@@ -3,6 +3,9 @@ package io.folio.reader
 import android.app.*
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
@@ -15,6 +18,11 @@ import java.io.*
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
@@ -67,6 +75,71 @@ internal fun Collection<Ticket>.eligibleHeads() =
         .distinctBy { if (it.remote) it.wifi else null }
         .toList()
 
+internal enum class Connection { Unknown, Offline, Unvalidated, UnvalidatedMetered, Metered, Unmetered }
+
+internal fun Ticket.waitStatus(connection: Connection, deferred: String? = null): String {
+    if (reason.isNotEmpty()) return reason
+    if (remote) {
+        when (connection) {
+            Connection.Offline -> return "Waiting for a connection"
+            Connection.Unvalidated, Connection.UnvalidatedMetered ->
+                return if (wifi && connection == Connection.UnvalidatedMetered)
+                    "Waiting for an unmetered connection" else "Waiting for internet access"
+            Connection.Metered -> if (wifi) return "Waiting for an unmetered connection"
+            else -> Unit
+        }
+    }
+    return deferred ?: if (wifi && remote) "Queued · Unmetered only" else "Queued"
+}
+
+// Observe only the default network, and only while remote work is pending.
+// WorkManager remains responsible for enforcing each ticket's constraints.
+private fun Application.connections() = callbackFlow {
+    val manager = getSystemService(ConnectivityManager::class.java)
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        private var received = false
+
+        @Synchronized
+        fun initial() {
+            if (received) return
+            val network = manager.activeNetwork
+            trySend(if (network == null) Connection.Offline
+                else manager.getNetworkCapabilities(network).connection())
+        }
+
+        @Synchronized
+        override fun onLost(network: Network) {
+            received = true
+            trySend(Connection.Offline)
+        }
+
+        @Synchronized
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            received = true
+            trySend(caps.connection())
+        }
+    }
+    manager.registerDefaultNetworkCallback(callback)
+    try {
+        callback.initial()
+        awaitClose()
+    } finally {
+        manager.unregisterNetworkCallback(callback)
+    }
+}.conflate().catch { emit(Connection.Unknown) }
+
+private fun NetworkCapabilities?.connection(): Connection {
+    val capabilities = this
+    return when {
+        capabilities == null -> Connection.Unknown
+        !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ->
+            if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+                Connection.Unvalidated else Connection.UnvalidatedMetered
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) -> Connection.Unmetered
+        else -> Connection.Metered
+    }
+}
+
 class TransferQueue(private val app: Application, private val library: Library) : Transfers {
     private val manager by lazy { WorkManager.getInstance(app) }
     private val prefs = app.getSharedPreferences("queue", 0)
@@ -77,6 +150,9 @@ class TransferQueue(private val app: Application, private val library: Library) 
     private val pendingRestrictions = mutableSetOf<String>()
     private val entries = linkedMapOf<String, Ticket>()
     private val running = mutableMapOf<String, Transfer>()
+    private val observeNetwork = MutableStateFlow(false)
+    private var connection = Connection.Unknown
+    private val deferred = mutableMapOf<String, String>()
     private val partial = mutableMapOf<String, Long>()
     internal val gate = Mutex()
     override val tasks = MutableStateFlow<List<Transfer>>(emptyList())
@@ -84,6 +160,18 @@ class TransferQueue(private val app: Application, private val library: Library) 
     override fun available() = android.os.StatFs(app.filesDir.path).availableBytes
 
     init {
+        io.launch {
+            observeNetwork.collectLatest { pending ->
+                if (pending) app.connections().collect { state ->
+                    synchronized(this@TransferQueue) {
+                        if (connection != state) {
+                            connection = state
+                            refresh()
+                        }
+                    }
+                }
+            }
+        }
         directory.mkdirs()
         prefs.all
             .mapNotNull { (id, v) -> runCatching { Ticket.decode(id, v.toString()) }.getOrNull() }
@@ -112,7 +200,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
                     ?: Transfer(
                         t.id,
                         t.label,
-                        t.reason.ifEmpty { if (t.wifi) "Queued · Unmetered only" else "Queued" },
+                        t.waitStatus(connection, deferred[t.id]),
                         paused = t.reason.isNotEmpty(),
                         canChangeNetwork = t.remote && t.reason.isNotEmpty(),
                         unmetered = t.wifi || t.id in pendingRestrictions,
@@ -124,6 +212,8 @@ class TransferQueue(private val app: Application, private val library: Library) 
     }
 
     private fun schedule() {
+        observeNetwork.value = entries.values.any { it.remote && it.reason.isEmpty() }
+        if (!observeNetwork.value) connection = Connection.Unknown
         entries.values.eligibleHeads().forEach { t ->
             val request =
                 OneTimeWorkRequestBuilder<TransferWorker>()
@@ -159,6 +249,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
         if (!persist(t.id, t)) return
         entries[t.id] = t
         running.remove(t.id)
+        deferred.remove(t.id)
         refresh()
         schedule()
     }
@@ -166,6 +257,15 @@ class TransferQueue(private val app: Application, private val library: Library) 
     @Synchronized
     internal fun current(id: String, generation: Int) =
         entries[id]?.takeIf { it.generation == generation && it.reason.isEmpty() }
+
+    @Synchronized
+    internal fun waiting(t: Ticket, message: String, saved: Long) {
+        if (entries[t.id] != t) return
+        partial[t.id] = saved
+        running.remove(t.id)
+        deferred[t.id] = message
+        refresh()
+    }
 
     @Synchronized
     internal fun progress(
@@ -301,6 +401,7 @@ class TransferQueue(private val app: Application, private val library: Library) 
         entries.remove(t.id)
         partial.remove(t.id)
         running.remove(t.id)
+        deferred.remove(t.id)
         if (!t.remote) library.linked.grants.releaseIfUnused(t.source)
         refresh()
         schedule()
@@ -414,9 +515,13 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                     queue.publish(t, stage, book)
                     Result.success()
                 } catch (e: CancellationException) {
-                    queue.progress(t, "Waiting to resume")
+                    queue.waiting(t, "Waiting to resume", stage.part.length())
                     throw e
                 } catch (e: Exception) {
+                    if (!isActive) {
+                        queue.waiting(t, "Waiting to resume", stage.part.length())
+                        ensureActive()
+                    }
                     if (e is InvalidArchive || (!t.remote && e !is StorageShortfall)) {
                         stage.clear()
                         queue.progress(t, "Stopping", done = 0)
@@ -424,7 +529,7 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                     if (
                         e is IOException && e !is InvalidArchive && t.remote && runAttemptCount < 5
                     ) {
-                        queue.progress(t, "Connection interrupted · Retrying", done = stage.part.length())
+                        queue.waiting(t, "Connection interrupted · Retrying", stage.part.length())
                         Result.retry()
                     } else {
                         val reason =
