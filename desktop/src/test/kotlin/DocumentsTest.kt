@@ -87,7 +87,10 @@ class DocumentsTest {
         val archive = File.createTempFile("folio", ".zim")
         try {
             pdf(file)
-            assertEquals("2", findDocument(file, describeFile(file), "aurora").single().path)
+            val hit = findDocument(file, describeFile(file), "aurora").single()
+            assertEquals("2", hit.path)
+            assertEquals("Page 2", hit.title)
+            assertTrue(hit.matchText.contains("Aurora on the coast"))
             assertEquals(2, renderPdf(file, 0, 768).first)
             zim(archive, file.readBytes())
             val copy = extractDocument(archive, "Book.pdf", "pdf")
@@ -128,7 +131,9 @@ class DocumentsTest {
                 val book = describeFile(file)
                 assertEquals("Atlas", book.title)
                 assertEquals("text/b.xhtml", file.source { it.canonical("") })
-                assertEquals("text/a.xhtml", findDocument(file, book, "aurora").single().path)
+                val hit = findDocument(file, book, "aurora").single()
+                assertEquals("text/a.xhtml", hit.path)
+                assertTrue(hit.matchText.contains("Aurora"))
                 assertFails { file.source { it.resource("../private") } }
             } finally {
                 file.delete()

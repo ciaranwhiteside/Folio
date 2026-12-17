@@ -174,6 +174,17 @@ class DocumentReaderTest {
                 .text = "3"
             device.findObject(By.text("Go")).click()
             see("Page 3 of 3")
+            if (android.os.Build.VERSION.SDK_INT >= 35) {
+                press("Search document")
+                requireNotNull(
+                        device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000)
+                    )
+                    .text = "highlands"
+                val match = see("The highlands")
+                shot("pdfSearch20")
+                match.click()
+                see("Page 2 of 3")
+            }
         } finally {
             prefs.edit().remove(id).commit()
         }

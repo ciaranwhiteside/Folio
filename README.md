@@ -1,5 +1,7 @@
 # Folio
 
+**In development** Library search on Android and desktop now includes saved page titles and note text. Results from the notebook respect the selected source. Failed collection searches can be retried. Search inside an open EPUB on Android, or inside selectable PDF text on Android 15 and later. Choose a result to go to its chapter or page. The document dialog shows up to 100 matching sections. Desktop library search includes PDF and EPUB excerpts.
+
 **0.19 preview** adds GPS on Android and saved pins, map label selection, straight-line measurements and animated zoom on both Android and desktop.
 
 - On Android, tap the location target and allow precise location. Folio uses the GPS provider only while this map is active. Drag to pause following and tap the target to recenter. The status chip opens coordinates and estimated accuracy. Use its × to stop. The movement arrow shows course when the fix includes bearing and speed exceeds 1 m/s. Positions expire after 20 seconds without a fresh fix. GPS may take longer outdoors after a cold start. A position outside the archive bounds does not move the map.

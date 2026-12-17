@@ -87,6 +87,14 @@ private class PdfBook(file: File) : Closeable {
             bitmap.asImageBitmap()
         }
 
+    @Synchronized
+    fun excerpt(index: Int, q: String): String? {
+        if (android.os.Build.VERSION.SDK_INT < 35) return null
+        return pdf.openPage(index).use { page ->
+            documentExcerpt(page.textContents.joinToString(" ") { it.text }, q)
+        }
+    }
+
     @Synchronized override fun close() = pdf.close()
 }
 
@@ -158,9 +166,16 @@ private fun PageControls(
     count: Int,
     chapters: List<Pair<String, String>>? = null,
     pdf: PdfBook? = null,
+    epub: EpubSource? = null,
     go: (Int) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    var finding by remember { mutableStateOf(false) }
+    if (finding)
+        DocumentFinder(count, pdf, epub, { finding = false }) {
+            finding = false
+            go(it)
+        }
     val title = chapters?.get(index)?.second
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp),
@@ -183,6 +198,8 @@ private fun PageControls(
                 Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (title == null) "Page ${index+1} of $count" else "  ${index+1}/$count")
         }
+        if (epub != null || (pdf != null && android.os.Build.VERSION.SDK_INT >= 35))
+            IconButton({ finding = true }) { Icon(Icons.Outlined.Search, "Search document") }
         IconButton({ go(index + 1) }, enabled = index + 1 < count) {
             Icon(
                 Icons.AutoMirrored.Outlined.KeyboardArrowRight,
@@ -292,6 +309,105 @@ private fun PageControls(
             dismissButton = { TextButton({ menu = false }) { Text("Close") } },
         )
     }
+}
+
+@Composable
+private fun DocumentFinder(
+    count: Int,
+    pdf: PdfBook?,
+    epub: EpubSource?,
+    close: () -> Unit,
+    go: (Int) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val q = query.trim()
+    val hits = remember(q) { mutableStateListOf<Pair<Int, String>>() }
+    var scanned by remember(q) { mutableIntStateOf(0) }
+    var failed by remember(q) { mutableIntStateOf(0) }
+    LaunchedEffect(q) {
+        if (q.isBlank()) return@LaunchedEffect
+        delay(230)
+        val ui = currentCoroutineContext()
+        withContext(Dispatchers.IO) {
+            var errors = 0
+            for (i in 0 until count) {
+                ensureActive()
+                val excerpt =
+                    try {
+                        if (epub == null) pdf?.excerpt(i, q)
+                        else {
+                            val (path, title) = epub.chapters[i]
+                            epub.chapterExcerpt(path, q) ?: title.takeIf { it.contains(q, true) }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        errors++
+                        null
+                    }
+                if (excerpt != null || i % 8 == 0 || i == count - 1) {
+                    val full =
+                        withContext(ui) {
+                            if (excerpt != null) hits.add(i to excerpt)
+                            scanned = i + 1
+                            failed = errors
+                            hits.size >= 100
+                        }
+                    if (full) break
+                }
+            }
+        }
+    }
+    AlertDialog(
+        close,
+        title = { Text("Search document") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    query,
+                    { query = it.take(160) },
+                    singleLine = true,
+                    label = {
+                        Text(if (epub == null) "Search all pages" else "Search all chapters")
+                    },
+                )
+                if (q.isNotEmpty()) {
+                    when {
+                        hits.size >= 100 && scanned < count ->
+                            Text("First 100 results · Refine your search")
+                        scanned < count -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        hits.isEmpty() ->
+                            Text(
+                                if (epub == null) "No matches in selectable text"
+                                else "No matches in this book"
+                            )
+                    }
+                    if (failed > 0) Text("Couldn’t read $failed of $scanned sections")
+                    LazyColumn(Modifier.heightIn(max = 330.dp)) {
+                        items(hits) { (i, s) ->
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .clickable { go(i) }
+                                    .padding(vertical = 12.dp)
+                            ) {
+                                Text(
+                                    epub?.chapters?.get(i)?.second ?: "Page ${i+1}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    highlight(s, q),
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(close) { Text("Close") } },
+    )
 }
 
 @Composable
@@ -408,8 +524,8 @@ private fun EpubPages(
         positions.save(id, i, doc.chapters.lastIndex)
     }
     Column(Modifier.fillMaxSize()) {
-        if (!LocalReadingFocus.current && doc.chapters.size > 1)
-            PageControls(index, doc.chapters.size, doc.chapters) { select(it) }
+        if (!LocalReadingFocus.current)
+            PageControls(index, doc.chapters.size, doc.chapters, epub = doc) { select(it) }
         key(index, anchor) {
             ArchiveView(
                 Page(

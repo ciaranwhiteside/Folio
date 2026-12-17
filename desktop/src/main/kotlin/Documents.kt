@@ -64,19 +64,9 @@ internal suspend fun findDocument(file: File, book: Book, query: String): List<P
                         strip.startPage = i
                         strip.endPage = i
                         val text = strip.getText(pdf)
-                        val hit = text.indexOf(q, ignoreCase = true)
-                        if (hit >= 0)
-                            add(
-                                Page(
-                                    book.id,
-                                    i.toString(),
-                                    "Page $i · " +
-                                        text
-                                            .drop(maxOf(0, hit - 28))
-                                            .take(104)
-                                            .replace(Regex("\\s+"), " "),
-                                )
-                            )
+                        documentExcerpt(text, q)?.let {
+                            add(Page(book.id, i.toString(), "Page $i", matchText = it))
+                        }
                         if (size >= 30) break
                     }
                 }
@@ -86,18 +76,9 @@ internal suspend fun findDocument(file: File, book: Book, query: String): List<P
                 buildList {
                     for ((path, title) in epub.chapters) {
                         context.ensureActive()
-                        if (
-                            title.contains(q, true) ||
-                                runCatching {
-                                        org.jsoup.Jsoup.parse(
-                                                epub.resource(path).second.decodeToString()
-                                            )
-                                            .text()
-                                            .contains(q, true)
-                                    }
-                                    .getOrDefault(false)
-                        )
-                            add(Page(book.id, path, title))
+                        val excerpt = runCatching { epub.chapterExcerpt(path, q) }.getOrNull()
+                        if (excerpt != null || title.contains(q, true))
+                            add(Page(book.id, path, title, matchText = excerpt.orEmpty()))
                         if (size >= 30) break
                     }
                 }

@@ -36,6 +36,9 @@ class NotebookFlowTest {
         get(By.text("Save note")).click()
         get(By.desc("Back")).click()
         get(By.desc("Clear search"))
+        get(By.clazz("android.widget.EditText")).text = "August nights"
+        get(By.textContains("From your notebook"))
+        get(By.text("August nights #sky"))
         get(By.desc("Back")).click()
         get(By.text("Saved")).click()
         get(By.text("#sky")).click()

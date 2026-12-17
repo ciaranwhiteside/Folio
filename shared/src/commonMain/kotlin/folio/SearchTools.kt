@@ -16,7 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
-internal fun highlight(value: String, query: String) = buildAnnotatedString {
+fun highlight(value: String, query: String) = buildAnnotatedString {
     append(value)
     val term = query.trim()
     if (term.isEmpty()) return@buildAnnotatedString
