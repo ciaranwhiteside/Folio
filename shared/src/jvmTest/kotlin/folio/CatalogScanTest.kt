@@ -184,6 +184,17 @@ class CatalogScanTest {
         }
     }
 
+    @Test fun automaticCategoryScanStopsAfterTwoEmptyPages() = runBlocking {
+        val offsets = mutableListOf<Int>()
+        var next = 0
+        scanCatalog(page(0), 30, { false }, {
+            offsets.add(it)
+            page(it)
+        }, mode = ScanMode.FirstMatch) { next = it.next }
+        assertEquals(listOf(30, 60), offsets)
+        assertEquals(90, next)
+    }
+
     @Test fun repeatedPagesPauseWithoutHidingLaterEditions() = runBlocking {
         val events = mutableListOf<CatalogProgress>()
         scanCatalog(page(0), 30, { true }, { page(0) }) { events.add(it) }

@@ -293,6 +293,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     var interrupted by remember(scanKeys) { mutableStateOf(false) }
     val error = pageError || interrupted
     var scanning by remember(scanKeys) { mutableStateOf(false) }
+    var mode by remember(scanKeys) { mutableStateOf(ScanMode.More) }
     var scanProgress by remember(scanKeys) { mutableStateOf<CatalogProgress?>(null) }
     LaunchedEffect(scanKeys, scanning) {
         if (!scanning) return@LaunchedEffect
@@ -302,7 +303,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         try {
             scanCatalog(books, next, { it.inTopic(browseKey) && (scopeSource.isEmpty() || it.sourceKey().matchesSource(scopeSource)) &&
                 filters.matches(it) && (!updatesOnly || installed.update(it)) },
-                { platform.catalog(catalogTerm(term), lang, it) }, resume) { progress ->
+                { platform.catalog(catalogTerm(term), lang, it) }, resume, mode) { progress ->
                 books = progress.items
                 next = progress.next
                 more = progress.more
@@ -344,7 +345,17 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val filtering = selection == null || snapshot == null
     val groups = selection?.groups.orEmpty()
     val alternatives = selection?.alternatives.orEmpty()
-    val emptyResults = !loading && !scanning && !filtering && !error && !checkingSpace && groups.isEmpty()
+    val noMatches = !loading && !scanning && !filtering && !error && !checkingSpace && groups.isEmpty()
+    // Broad categories share an unfiltered feed. Look just beyond the first page once,
+    // without restarting after Stop or silently paging through the entire catalog.
+    var attempted by remember(scanKeys) { mutableStateOf(false) }
+    val lookAhead = grouped && noMatches && more && next == 30 && start == 0 && !attempted
+    if (lookAhead) SideEffect {
+        attempted = true
+        mode = ScanMode.FirstMatch
+        scanning = true
+    }
+    val emptyResults = noMatches && !lookAhead
     val saved = copy?.items.orEmpty()
     val otherLanguages = if (emptyResults && offline && lang.isNotEmpty()) {
         catalogWork(saved.size, saved, source, criteria, lang) { check ->
@@ -601,12 +612,15 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                     val progress = scanProgress
                     if (progress != null || scanning) Text(
                         if (progress == null) "Checking more editions…"
-                        else "${progress.pages} of 10 pages checked · ${progress.matches} new matches",
+                        else "${progress.pages} of ${mode.pages} pages checked · ${progress.matches} new matches",
                         Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodySmall,
                     )
                     if (more || scanning) OutlinedButton(
-                        { scanning = !scanning },
+                        {
+                            if (!scanning) mode = ScanMode.More
+                            scanning = !scanning
+                        },
                         Modifier.padding(horizontal = 20.dp, vertical = 4.dp).heightIn(min = 48.dp),
                     ) {
                         Text(if (scanning) ui.catalog("Stop search") else ui.catalog("Find more matches · Up to 10 pages"))

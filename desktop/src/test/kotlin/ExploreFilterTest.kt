@@ -88,6 +88,44 @@ class ExploreFilterTest {
         } finally { scene.close() }
     }
 
+    @Test fun sparseCategoryFindsTheFirstMatchingPageAndReusesIt() {
+        val offsets = mutableListOf<Int>()
+        val platform = object : Platform by Desktop {
+            override val archives = MutableStateFlow(emptyList<Book>())
+            override val offlineCatalog: OfflineCatalog? = null
+            override val updates: UpdateChecks? = null
+            override fun read(key: String): String? = null
+            override suspend fun browseSnapshot(topic: String, language: String) = emptyList<Listing>()
+            override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) = Unit
+            override suspend fun catalog(query: String, language: String, start: Int): List<Listing> {
+                if (query.isEmpty()) offsets.add(start)
+                return List(30) { i ->
+                    val source = if (start == 30 && i == 0) "libretexts" else "wikipedia"
+                    Listing("Book $start $i", "https://example.org/zim/$source/$start-$i.zim", 120, "")
+                }
+            }
+        }
+        val dispatcher = FrameDispatcher()
+        val scene = ImageComposeScene(width = 390, height = 940, density = Density(1f),
+            coroutineContext = dispatcher) { Folio(platform, initial = Destination(tab = 1)) }
+        try {
+            with(ReaderControls(scene, dispatcher::drain)) {
+                await("30 editions loaded")
+                click("Browse topics")
+                val picker = generateSequence(await("Category or source")) { it.parent }
+                    .first { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) }
+                assertTrue(picker.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(
+                    androidx.compose.ui.text.AnnotatedString("literature")))
+                click("Books & literature")
+                await("1 of 60 editions match")
+                click("Browse topics")
+                click("All categories")
+                await("60 editions loaded")
+                assertEquals(listOf(0, 30), offsets)
+            }
+        } finally { scene.close() }
+    }
+
     @Test fun categoryPickerCombinesWithMediaAndSearchWithoutRefetching() {
         val requests = mutableListOf<String>()
         val platform = object : Platform by Desktop {
