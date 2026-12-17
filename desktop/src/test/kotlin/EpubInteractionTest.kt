@@ -64,10 +64,11 @@ class EpubInteractionTest {
     }
 
     private fun read(file: File, path: String) {
-        var page by mutableStateOf(Page("fixture", path, "Libahunt"))
+        var page by mutableStateOf(Page(if (path.isEmpty()) "doc-fixture" else "fixture", path, "Libahunt"))
+        var bookmark: Page? = null
         val scene = ImageComposeScene(width = 760, height = 680, density = Density(1f)) {
             MaterialTheme {
-                CompositionLocalProvider(LocalDesktopTracking provides false) {
+                CompositionLocalProvider(LocalDesktopTracking provides false, LocalDocumentLocation provides { bookmark = it }) {
                     Surface {
                         key(page) { DocumentView(file, page, 100) { page = it } }
                     }
@@ -91,6 +92,8 @@ class EpubInteractionTest {
                 assertTrue(page.matchText.isEmpty())
                 assertFalse(listOf(page).encode().contains("Kitzberg"))
                 if (path.isNotEmpty()) assertTrue(page.path.startsWith("folio-epub:"))
+                assertEquals(page.path, bookmark?.path)
+                assertEquals("", bookmark?.findPassage)
                 scene.render().use {
                     File("build/epub-find-${file.kind}.png").writeBytes(it.encodeToData()!!.bytes)
                 }
@@ -105,6 +108,8 @@ class EpubInteractionTest {
                 assertEquals("Kitzberg", await("input").config[SemanticsProperties.EditableText].text)
                 click("Libahunt.")
                 await("Clear highlights")
+                page = listOf(requireNotNull(bookmark)).encode().decode(emptyList()).single()
+                await("Libahunt., by A. Kitzberg", heading = true)
             }
         } finally {
             scene.close()

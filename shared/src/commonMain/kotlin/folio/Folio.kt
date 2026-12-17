@@ -32,13 +32,15 @@ import kotlinx.coroutines.*
 
 // Only the main reading pane publishes a save target. Updating it must not reopen
 // the document, push a navigation entry or persist a transient search highlight.
+val LocalDocumentPrefix = staticCompositionLocalOf { "" }
 val LocalDocumentLocation = staticCompositionLocalOf<((Page) -> Unit)?> { null }
 
 @Composable
 fun ReportDocumentLocation(page: Page, path: String, title: String) {
     val publish = LocalDocumentLocation.current ?: return
-    if (!isDocumentId(page.book)) return
-    SideEffect { publish(Page(page.book, path, title)) }
+    val prefix = LocalDocumentPrefix.current
+    if (prefix.isEmpty() && !isDocumentId(page.book)) return
+    SideEffect { publish(Page(page.book, prefix + path, title)) }
 }
 
 val LocalReadingFocus = compositionLocalOf { false }

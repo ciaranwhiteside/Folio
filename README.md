@@ -4,7 +4,7 @@ Folio is an offline library and reader. Prioritize opening downloaded content re
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.
 
-**In development** In standalone PDFs and EPUBs, Save and Article note follow the current page or chapter. Each location has its own bookmark and note. Reopening a saved PDF page starts in original view without retaining the search query.
+**In development** Save and Article note follow the current PDF page or EPUB chapter, including documents inside ZIM archives. Embedded bookmarks include the outer archive entry so different books in one collection can each have their own chapter notes. Each location has its own bookmark and note. Reopening a saved PDF page starts in original view without retaining the search query.
 
 On desktop, double-click a PDF detail to zoom to 200%. Double-click again or select the percentage to fit the page width. Use the scrollbars to explore an enlarged page. The zoom buttons keep the center in view within the page bounds.
 

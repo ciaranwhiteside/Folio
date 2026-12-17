@@ -7,6 +7,8 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.foundation.focusable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -20,6 +22,36 @@ import java.io.File
 import kotlin.test.*
 
 class PdfInteractionTest {
+    @Test fun embeddedPdfReopensSavedPage() {
+        val archive = File("../build/nopic15.zim")
+        org.junit.Assume.assumeTrue(archive.isFile)
+        val path = "_assets_/0c70a452f799bfe840676ee341124611/Hemispherical_photography-methodological_paper.pdf"
+        var page by androidx.compose.runtime.mutableStateOf(Page("fixture", path, "Study"))
+        var bookmark: Page? = null
+        val scene = ImageComposeScene(width = 760, height = 680, density = Density(1f)) {
+            MaterialTheme {
+                CompositionLocalProvider(LocalDesktopTracking provides false, LocalDocumentLocation provides { bookmark = it }) {
+                    androidx.compose.runtime.key(page) { DocumentView(archive, page, 100) {} }
+                }
+            }
+        }
+        try {
+            with(ReaderControls(scene)) {
+                await("Page 1")
+                click("Next")
+                await("Page 2")
+                val saved = requireNotNull(bookmark)
+                assertEquals(io.folio.reader.DocumentRoute.prefix("pdf", path) + "2", saved.path)
+                click("Prev")
+                await("Page 1")
+                page = saved
+                await("Page 2")
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test fun openLibraryMatchDirectly() {
         val file = File.createTempFile("library-hit", ".pdf")
         try {

@@ -22,14 +22,8 @@ internal fun DocumentView(file: File, page: Page, zoom: Int, navigate: (Page) ->
         "pdf" -> key(file, page.book, page.path) { PdfView(file, page, zoom) }
         "epub" -> ChapterView(file, page, zoom, navigate)
         else -> {
-            val nested = page.path.startsWith("folio-epub:")
-            val path =
-                if (nested)
-                    page.path.removePrefix("folio-epub:").substringBefore(':').let {
-                        runCatching { java.util.Base64.getUrlDecoder().decode(it).decodeToString() }
-                            .getOrDefault("")
-                    }
-                else page.path
+            val route = remember(page.path) { DocumentRoute.parse(page.path) }
+            val path = route?.entry ?: page.path
             var region by remember(file, path) { mutableStateOf<MapRegion?>(null) }
             var media by remember(file, path) { mutableStateOf<String?>(null) }
             var resolved by remember(file, path) { mutableStateOf<File?>(null) }
@@ -52,6 +46,7 @@ internal fun DocumentView(file: File, page: Page, zoom: Int, navigate: (Page) ->
                                 "application/epub+zip" -> "epub"
                                 else -> null
                             }
+                        if (route != null) require(route.format == ext)
                         if (ext != null) temp = extractDocument(file, path, ext)
                         resolved = temp ?: file
                         awaitCancellation()
@@ -76,16 +71,14 @@ internal fun DocumentView(file: File, page: Page, zoom: Int, navigate: (Page) ->
                     key(file, path) { MapViewer(region!!, platform = Desktop) { LocalZim(file) } }
                 media != null -> IntegratedMedia(file, page, media!!)
                 doc == file -> DesktopArticle(file, page, zoom, navigate)
-                doc.kind == "pdf" -> key(doc, page.book, page.path) { PdfView(doc, page, zoom) }
                 else -> {
-                    val prefix =
-                        "folio-epub:" +
-                            java.util.Base64.getUrlEncoder()
-                                .withoutPadding()
-                                .encodeToString(path.encodeToByteArray()) +
-                            ":"
-                    ChapterView(doc, page.copy(path = page.path.substringAfter(prefix, "")), zoom) {
-                        navigate(it.copy(path = prefix + it.path))
+                    val prefix = DocumentRoute.prefix(doc.kind, path)
+                    val inner = page.copy(path = route?.location.orEmpty())
+                    CompositionLocalProvider(LocalDocumentPrefix provides prefix) {
+                        if (doc.kind == "pdf") key(doc, page.book, page.path) { PdfView(doc, inner, zoom) }
+                        else ChapterView(doc, inner, zoom) {
+                            navigate(it.copy(path = prefix + it.path))
+                        }
                     }
                 }
             }
@@ -165,15 +158,16 @@ internal fun PdfView(
     file: File,
     page: Page,
     textSize: Int,
-    tracking: Boolean = remember { Desktop.read("track") != "false" },
+    tracking: Boolean = LocalDesktopTracking.current ?: remember { Desktop.read("track") != "false" },
 ) {
     var textMode by remember { mutableStateOf(page.findPassage.isNotBlank()) }
     var finding by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf(page.findPassage) }
+    val prefix = LocalDocumentPrefix.current
     val ref =
-        remember(page) {
+        remember(page, prefix) {
             "offset-pdf-" +
-                java.util.UUID.nameUUIDFromBytes(listOf(page).encode().encodeToByteArray())
+                java.util.UUID.nameUUIDFromBytes((prefix + listOf(page).encode()).encodeToByteArray())
         }
     var index by remember {
         mutableIntStateOf(

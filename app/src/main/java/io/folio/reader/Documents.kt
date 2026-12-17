@@ -461,7 +461,7 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoo
     var textMode by rememberSaveable(key) {
         mutableStateOf(query.isNotBlank() && android.os.Build.VERSION.SDK_INT >= 35)
     }
-    val target = page.path.takeIf { page.book.startsWith("link-doc-") }?.toIntOrNull()
+    val target = page.path.toIntOrNull()?.takeIf { it > 0 }
     val state = rememberPagerState(
         ((target?.minus(1)) ?: positions.restore(key)).coerceIn(0, doc.count - 1)
     ) { doc.count }

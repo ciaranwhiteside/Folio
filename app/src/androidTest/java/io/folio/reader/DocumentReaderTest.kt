@@ -396,6 +396,54 @@ class DocumentReaderTest {
     }
 
     @Test
+    fun embeddedPdfBookmark() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("embeddedPdf") == "yes")
+        val library = (context.applicationContext as FolioApp).store
+        val entry = "_assets_/0c70a452f799bfe840676ee341124611/Hemispherical_photography-methodological_paper.pdf"
+        Assert.assertTrue(library.read("saved").isNullOrEmpty())
+        open(Page("paper61", entry, "Study"))
+        see("Page 1 of")
+        press("Next page")
+        see("Page 2 of")
+        device.waitForIdle()
+        press("Save")
+        requireNotNull(device.wait(Until.findObject(By.desc("Unsave")), 5000))
+        val mark = library.read("saved").orEmpty().decode(emptyList()).single()
+        Assert.assertEquals(DocumentRoute("pdf", entry, "2"), DocumentRoute.parse(mark.path))
+        press("Previous page")
+        see("Page 1 of")
+        device.waitForIdle()
+        open(mark)
+        see("Page 2 of")
+        press("Unsave")
+        requireNotNull(device.wait(Until.findObject(By.desc("Save")), 5000))
+    }
+
+    @Test
+    fun embeddedBookmark() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("sources") == "yes")
+        val library = (context.applicationContext as FolioApp).store
+        val entry = "Libahunt: Draama wiies vaatuses.44217.epub"
+        Assume.assumeTrue(library.read("saved").isNullOrEmpty())
+        open(Page("book13", entry, "Libahunt"))
+        see("1/")
+        press("Next chapter")
+        see("2/")
+        press("Save")
+        requireNotNull(device.wait(Until.findObject(By.desc("Unsave")), 5000))
+        val mark = library.read("saved").orEmpty().decode(emptyList()).single()
+        val route = requireNotNull(DocumentRoute.parse(mark.path))
+        Assert.assertEquals(entry, route.entry)
+        press("Previous chapter")
+        see("1/")
+        requireNotNull(device.wait(Until.findObject(By.desc("Save")), 5000))
+        open(mark)
+        see("2/")
+        press("Unsave")
+        requireNotNull(device.wait(Until.findObject(By.desc("Save")), 5000))
+    }
+
+    @Test
     fun insideGutenberg() {
         Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("sources") == "yes")
         open(Page("book13", "Libahunt: Draama wiies vaatuses.44217", "Libahunt"))

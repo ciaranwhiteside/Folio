@@ -232,6 +232,20 @@ class DocumentsTest {
         }
     }
 
+    @Test fun embeddedLocationsSurviveNotebookExchange() {
+        val entry = "A/books/夜: atlas.pdf"
+        val pdf = DocumentRoute.prefix("pdf", entry) + "493"
+        val epub = DocumentRoute.prefix("epub", "A/books/夜: atlas.epub") + "OPS/Chap:二.xhtml"
+        val pages = listOf(Page(id, pdf, "Page 493"), Page(id, epub, "Second"))
+        val exchange = NotebookExchange(mapOf(id to id))
+        val restored = exchange.decode(exchange.encode(pages, pages)).notes
+        assertEquals(pages, restored)
+        assertEquals(DocumentRoute("pdf", entry, "493"), DocumentRoute.parse(restored[0].path))
+        assertEquals("OPS/Chap:二.xhtml", DocumentRoute.parse(restored[1].path)?.location)
+        assertNull(DocumentRoute.parse("folio-epub:***:text"))
+        assertNull(DocumentRoute.parse(DocumentRoute.prefix("pdf", entry) + "0"))
+    }
+
     private val id = "zim-123456789abcdef0123456789abcdef0"
 
     @Test

@@ -114,6 +114,7 @@ internal fun ArchiveView(
     initialFind: String = "",
     message: (String) -> Unit,
 ) {
+    val route = remember(page) { DocumentRoute.parse(page.path) }
     var reload by remember { mutableIntStateOf(0) }
     var region by remember(page) { mutableStateOf<MapRegion?>(null) }
     var format by remember { mutableStateOf<String?>(null) }
@@ -125,7 +126,7 @@ internal fun ArchiveView(
             withContext(Dispatchers.IO) {
                 runCatching {
                         val a = load(page.book)
-                        val path = a.resolveLocal(page.path)
+                        val path = a.resolveLocal(if (a is EpubSource) page.path else route?.entry ?: page.path)
                         if (path == "index.html" || path.startsWith("search/"))
                             region =
                                 runCatching { a.openStreamSource()?.use { it.mapRegion(path) } }
@@ -142,6 +143,7 @@ internal fun ArchiveView(
                                     }
                                 else -> null
                             }
+                        if (route != null && a !is EpubSource) require(route.format == format)
                         a to path
                     }
                     .getOrNull()
@@ -177,7 +179,13 @@ internal fun ArchiveView(
             )
         }
     if (format != null && archive !is EpubSource) {
-        DocumentReader(archive, originalPath, page, format!!, zoom, dark, positions, message)
+        val kind = requireNotNull(format)
+        val linked = page.book.startsWith("link-doc-")
+        val prefix = if (linked) "" else DocumentRoute.prefix(kind, originalPath)
+        CompositionLocalProvider(folio.LocalDocumentPrefix provides prefix) {
+            val inner = if (linked) page else page.copy(path = route?.location.orEmpty())
+            DocumentReader(archive, originalPath, inner, kind, zoom, dark, positions, message)
+        }
         return
     }
     var directory by remember { mutableStateOf<String?>(null) }
