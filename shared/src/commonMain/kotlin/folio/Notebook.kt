@@ -242,7 +242,14 @@ internal fun Notebook(
         var guideTitle by remember { mutableStateOf("") }
         var includeNotes by remember { mutableStateOf(false) }
         var format by remember { mutableStateOf(NotebookFormat.Markdown) }
-        AlertDialog(
+        val guideSelection = remember { GuideSelection() }
+        var reviewing by remember { mutableStateOf(false) }
+        if (reviewing && guideSaver != null) {
+            GuideReview(guideSelection, snapshot, guideTitle, includeNotes, { reviewing = false }) { writer ->
+                selection = null
+                guideSaver(writer)
+            }
+        } else AlertDialog(
             onDismissRequest = { selection = null },
             title = { Text("Export " + clipCount(snapshot.size)) },
             text = {
@@ -322,20 +329,16 @@ internal fun Notebook(
             },
             confirmButton = {
                 TextButton({
-                    selection = null
+                    if (format != NotebookFormat.Guide) selection = null
                     when (format) {
-                        NotebookFormat.Guide -> {
-                            val title = guideTitle
-                            val notes = includeNotes
-                            guideSaver?.invoke { out -> snapshot.writeGuide(out, title, notes) }
-                        }
+                        NotebookFormat.Guide -> reviewing = true
                         NotebookFormat.Quotes -> quotesSaver?.invoke { out -> snapshot.writeQuotes(out) }
                         NotebookFormat.Markdown -> save { out -> snapshot.writeMarkdown(out) }
                         NotebookFormat.References -> references?.invoke { out -> snapshot.writeReferences(out) }
                         NotebookFormat.BibTeX -> bib?.invoke { out -> snapshot.writeBibTeX(out) }
                     }
                 }) {
-                    Text("Choose file")
+                    Text(if (format == NotebookFormat.Guide) "Review guide" else "Choose file")
                 }
             },
             dismissButton = { TextButton({ selection = null }) { Text("Cancel") } },

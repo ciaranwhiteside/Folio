@@ -12,7 +12,7 @@ On desktop, select one ZIM to see its search coverage. Choose Build index to inc
 
 Edit notes directly from library search. Export filtered references in BibTeX or RIS.
 
-To make a reading guide, filter Saved, choose **Export → Reading guide (HTML)** and optionally enter a title. Open the file in a browser to navigate or print it offline. The guide contains titles, collections and standalone quoted lines, including those typed by hand. Enable **Include private notes and tags** only if everyone receiving the file should see them. Full articles and archive files are excluded.
+To make a reading guide, filter Saved, choose **Export → Reading guide (HTML)** and optionally enter a title. Choose **Review guide** to check the excerpts and deselect individual pages before saving. Your selections affect only this guide. Open the file in a browser to navigate or print it offline. The guide contains titles, collections and standalone quoted lines, including those typed by hand. Enable **Include private notes and tags** only if everyone receiving the file should see them. Full articles and archive files are excluded.
 
 In Saved, filter your pages and choose **Export → Quotes only (Markdown)**. This option appears when at least one line is enclosed in a single pair of curly double quotes. Review the count before saving. Manually quoted lines are included. Nested quotes, inline quotations and other notes are omitted. Exact repeats appear once per page. Each page keeps its title and collection name.
 
