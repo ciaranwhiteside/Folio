@@ -168,6 +168,13 @@ class LocalZim(
             when (kind and 15) {
                 0,
                 1 -> raw
+                // Stop at one cluster and keep ownership of the archive channel.
+                4 -> org.tukaani.xz.SingleXZInputStream(
+                    object : BufferedInputStream(raw, 32768) {
+                        override fun close() {}
+                    },
+                    64 * 1024, // decoder memory limit in KiB
+                )
                 5 ->
                     ZstdInputStream(
                             object : FilterInputStream(raw) {
@@ -212,7 +219,7 @@ class LocalZim(
             }
             return byteArrayOf()
         } finally {
-            if (stream is ZstdInputStream) stream.close()
+            if (stream !== raw) stream.close()
         }
     }
 

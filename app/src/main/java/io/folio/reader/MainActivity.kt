@@ -114,6 +114,7 @@ class WorkspaceActivity : ComponentActivity() {
                                     "AndroidX & Kotlin · Apache 2.0" to "Apache-2.0",
                                     "jsoup · MIT" to "jsoup",
                                     "ZXing · Apache 2.0" to "Apache-2.0",
+                                    "XZ for Java · 0BSD" to "xz",
                                     "Zstandard JNI · BSD" to "zstd-jni",
                                     "Fraunces · OFL" to "fraunces",
                                     "DM Sans · OFL" to "dmsans",

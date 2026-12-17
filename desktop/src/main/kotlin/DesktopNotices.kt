@@ -21,6 +21,7 @@ The Windows ZIP includes a Notices folder containing an inventory and available 
         mapOf(
             "Apache License 2.0" to "Apache-2.0",
             "jsoup" to "jsoup",
+            "XZ for Java · 0BSD" to "xz",
             "Zstandard JNI" to "zstd-jni",
         )) {
         put(title) {

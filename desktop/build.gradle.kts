@@ -7,7 +7,7 @@ kotlin.sourceSets.getByName("main").kotlin.srcDir("../archive/src/main/kotlin")
 tasks.processResources {
     from("../app/src/main/assets/notices") {
         into("notices")
-        include("Apache-2.0.txt","jsoup.txt","zstd-jni.txt")
+        include("Apache-2.0.txt","jsoup.txt","zstd-jni.txt","xz.txt")
     }
 }
 tasks.test {
@@ -67,6 +67,7 @@ dependencies {
     implementation("com.github.luben:zstd-jni:1.6.0-2")
     implementation("org.apache.pdfbox:pdfbox:3.0.8")
     implementation("org.json:json:20250517")
+    implementation("org.tukaani:xz:1.13")
     implementation("org.jsoup:jsoup:1.24.1")
     testImplementation(kotlin("test"))
     implementation(project(":shared"))

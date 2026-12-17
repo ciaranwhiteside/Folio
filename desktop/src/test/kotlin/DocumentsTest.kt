@@ -57,7 +57,7 @@ class DocumentsTest {
         path: String = "Book.pdf",
         paths: List<String> = listOf(path),
         legacy: Boolean = false,
-        compressed: Boolean = false,
+        compression: Int = 1,
     ) {
         val cluster = 128 + paths.size * 136
         val header = ByteBuffer.allocate(cluster).order(ByteOrder.LITTLE_ENDIAN)
@@ -66,7 +66,13 @@ class DocumentsTest {
         header.putInt(paths.size).putInt(1).putLong(104).putLong(-1).putLong(104L + paths.size * 8).putLong(80)
         val raw = ByteBuffer.allocate(8 + bytes.size).order(ByteOrder.LITTLE_ENDIAN)
             .putInt(8).putInt(8 + bytes.size).put(bytes).array()
-        val payload = if (compressed) com.github.luben.zstd.Zstd.compress(raw) else raw
+        val payload = when (compression) {
+            4 -> java.io.ByteArrayOutputStream().apply {
+                org.tukaani.xz.XZOutputStream(this, org.tukaani.xz.LZMA2Options(0)).use { it.write(raw) }
+            }.toByteArray()
+            5 -> com.github.luben.zstd.Zstd.compress(raw)
+            else -> raw
+        }
         if (legacy) header.putInt(64, paths.indexOfFirst { it.startsWith("A/") })
         header.putLong(72, cluster.toLong() + 1 + payload.size)
         header.position(80)
@@ -81,9 +87,38 @@ class DocumentsTest {
         }
         file.outputStream().use { out ->
             out.write(header.array())
-            out.write(if (compressed) 5 else 1)
+            out.write(compression)
             out.write(payload)
             out.write(ByteArray(16))
+        }
+    }
+
+    @Test
+    fun xzLegacyClusterHonoursMemoryLimitAndKeepsArchiveOpen() {
+        val file = File.createTempFile("folio-xz", ".zim")
+        try {
+            val payload = "<p>Older archive</p>".encodeToByteArray()
+            zim(file, payload, "text/html", paths = listOf("A/Home"), legacy = true, compression = 4)
+            LocalZim(file).use { archive ->
+                assertEquals("Older archive", archive.article("").second)
+                assertContentEquals(payload, archive.resource("A/Home").second)
+                assertContentEquals(payload, archive.indexEntry(0)?.third)
+            }
+            // Change just the LZMA2 dictionary declaration and refresh the block header CRC.
+            val data = file.readBytes()
+            val buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+            val block = buffer.getLong(buffer.getLong(48).toInt()).toInt() + 1 + 12
+            assertEquals(0x21, data[block + 2].toInt())
+            data[block + 4] = 32 // 256 MiB
+            val length = data[block].toInt() * 4
+            val crc = java.util.zip.CRC32().apply { update(data, block, length) }
+            buffer.putInt(block + length, crc.value.toInt())
+            file.writeBytes(data)
+            LocalZim(file).use { archive ->
+                assertFailsWith<org.tukaani.xz.MemoryLimitException> { archive.article("") }
+            }
+        } finally {
+            file.delete()
         }
     }
 
@@ -92,7 +127,7 @@ class DocumentsTest {
         val file = File.createTempFile("folio-legacy", ".zim")
         try {
             zim(file, "<p>Home</p>".encodeToByteArray(), "text/html",
-                paths = listOf("-/style", "A/Home"), legacy = true, compressed = true)
+                paths = listOf("-/style", "A/Home"), legacy = true, compression = 5)
             LocalZim(file).use { archive ->
                 assertEquals("A/Home", archive.canonical(""))
                 assertEquals("Home", archive.article("").second)

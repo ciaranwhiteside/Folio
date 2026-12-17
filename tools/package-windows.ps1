@@ -7,7 +7,7 @@ $image=Join-Path $root 'desktop/build/compose/binaries/main/app/Folio'
 if(!(Test-Path -LiteralPath "$image/Folio.exe")){throw 'Run :desktop:createDistributable first'}
 $notices=Join-Path $image 'Notices'
 New-Item -ItemType Directory -Force $notices|Out-Null
-Copy-Item "$root/app/src/main/assets/notices/Apache-2.0.txt","$root/app/src/main/assets/notices/jsoup.txt","$root/app/src/main/assets/notices/zstd-jni.txt" $notices
+Copy-Item "$root/app/src/main/assets/notices/Apache-2.0.txt","$root/app/src/main/assets/notices/jsoup.txt","$root/app/src/main/assets/notices/zstd-jni.txt","$root/app/src/main/assets/notices/xz.txt" $notices
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $inventory=foreach($jar in Get-ChildItem -LiteralPath "$image/app" -Filter '*.jar' -File){
  $zip=[IO.Compression.ZipFile]::OpenRead($jar.FullName)

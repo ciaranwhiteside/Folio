@@ -53,6 +53,7 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     implementation("com.github.luben:zstd-jni:1.6.0-2@aar")
+    implementation("org.tukaani:xz:1.13")
     implementation("org.jsoup:jsoup:1.24.1")
     implementation(project(":shared"))
     implementation("androidx.activity:activity-compose:1.13.0")
