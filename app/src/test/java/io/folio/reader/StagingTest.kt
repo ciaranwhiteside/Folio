@@ -525,9 +525,47 @@ class StagingTest {
     }
 
     @Test
-    fun streamingProvidersRestartAtZero() = runBlocking {
+    fun workerKeepsInterruptedCopiesButRejectsDamagedArchives() {
+        for (error in listOf(EOFException(), FileNotFoundException(), SecurityException())) {
+            assertTrue(keepCheckpoint(false, true, error))
+            assertFalse(keepCheckpoint(false, false, error))
+        }
+        assertTrue(keepCheckpoint(false, false, StorageShortfall(1024)))
+        assertTrue(keepCheckpoint(true, false, IOException()))
+        for (remote in listOf(true, false)) {
+            assertFalse(keepCheckpoint(remote, !remote, InvalidArchive("bad checksum")))
+        }
+    }
+
+    @Test
+    fun streamingProviderKeepsCheckpointThroughRepeatedInterruptions() = runBlocking {
         val file = stage()
-        file.part.writeBytes(content.copyOf(123456))
+        val saved = content.copyOf(123456)
+        file.part.writeBytes(saved)
+        for (cut in listOf(100, 65537, 123455)) {
+            try {
+                file.copyLocal({ content.inputStream(0, cut) }) { _, _ -> fail() }
+                fail("Expected an incomplete provider stream")
+            } catch (_: EOFException) {}
+            assertArrayEquals(saved, file.part.readBytes())
+        }
+        var opens = 0
+        val matched = mutableListOf<Long>()
+        val copied = mutableListOf<Long>()
+        file.copyLocal({ opens++; content.inputStream() }, { done, _ -> matched.add(done) }) {
+            done, _ -> copied.add(done)
+        }
+        assertEquals(1, opens)
+        assertEquals(listOf(0L, 65536L, 123456L), matched)
+        assertEquals(123456L, copied.first())
+        assertEquals(64, file.verify { _, _ -> }.length)
+        assertArrayEquals(content, file.part.readBytes())
+    }
+
+    @Test
+    fun changedStreamingSourceReplacesMismatchedPrefix() = runBlocking {
+        val file = stage()
+        file.part.writeBytes(content.copyOf(123456).apply { this[80000] = 42 })
         file.copyLocal({ content.inputStream() }) { _, _ -> }
         assertArrayEquals(content, file.part.readBytes())
     }

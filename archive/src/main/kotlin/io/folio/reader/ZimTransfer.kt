@@ -361,24 +361,41 @@ internal class Staging(
         }
     }
 
-    suspend fun copyLocal(open: () -> InputStream, report: (Long, Long) -> Unit) {
+    suspend fun copyLocal(open: () -> InputStream, report: (Long, Long) -> Unit) =
+        copyLocal(open, { _, _ -> }, report)
+
+    suspend fun copyLocal(
+        open: () -> InputStream,
+        matching: (Long, Long) -> Unit,
+        report: (Long, Long) -> Unit,
+    ) {
         val offset = part.length()
         if (offset >= 80) {
             open().use { input ->
-                val resume =
-                    input is FileInputStream &&
-                        try {
-                            matchesPrefix(input, offset)
-                        } catch (_: IOException) {
-                            false
-                        }
-                if (resume) {
+                val seekable = input is FileInputStream && try {
+                    input.channel.position() == 0L && input.channel.size() > 0
+                } catch (_: IOException) { false }
+                if (seekable) {
+                    if (!matchesPrefix(input as FileInputStream, offset)) return@use
                     report(offset, input.channel.size())
-                    copyStream(input, true, report)
-                    return
+                } else {
+                    // Document providers can expose pipes through FileInputStream. Compare in
+                    // place so a second interruption doesn't truncate the saved checkpoint.
+                    val size = part.inputStream().use { zimLength(it.readBytesExactly(80)) }
+                    if (offset > size) return@use
+                    matching(0, offset)
+                    try {
+                        checkPrefix(input, 0, offset, offset, matching)
+                    } catch (_: EditionChanged) {
+                        return@use
+                    }
+                    report(offset, size)
                 }
+                copyStream(input, true, report)
+                return
             }
         }
+        currentCoroutineContext().ensureActive()
         open().use { copyStream(it, false, report) }
     }
 

@@ -484,6 +484,10 @@ class TransferQueue(private val app: Application, private val library: Library) 
     }
 }
 
+internal fun keepCheckpoint(remote: Boolean, copyingLocal: Boolean, error: Exception): Boolean =
+    error !is InvalidArchive && (remote || error is StorageShortfall ||
+        (copyingLocal && (error is IOException || error is SecurityException)))
+
 class TransferWorker(context: android.content.Context, parameters: WorkerParameters) :
     CoroutineWorker(context, parameters) {
     private val library = (applicationContext as FolioApp).store
@@ -526,6 +530,7 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                     queue.current(key, inputData.getInt("generation", -1))
                         ?: return@withLock Result.success()
                 val stage = queue.stage(key)
+                var copyingLocal = false
                 try {
                     setForeground(foreground(t, "Preparing", null))
                     library.ready.await()
@@ -565,12 +570,14 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                             update("Matching saved bytes", done, saved)
                         }) { done, size -> update("Downloading", done, size) }
                     else {
+                        copyingLocal = true
                         stage.copyLocal({
                             applicationContext.contentResolver.openInputStream(t.source.toUri())
-                                ?: error("File unavailable")
-                        }) { done, size ->
+                                ?: throw IOException("File unavailable")
+                        }, { done, saved -> update("Matching saved bytes", done, saved) }) { done, size ->
                             update("Copying", done, size)
                         }
+                        copyingLocal = false
                     }
                     lastUpdate = 0
                     val id = stage.verify { done, size -> update("Checking", done, size) }
@@ -586,7 +593,8 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                         queue.waiting(t, "Waiting to resume", stage.part.length())
                         ensureActive()
                     }
-                    if (e is InvalidArchive || (!t.remote && e !is StorageShortfall)) {
+                    val keep = keepCheckpoint(t.remote, copyingLocal, e)
+                    if (!keep) {
                         stage.clear()
                         queue.progress(t, "Stopping", done = 0)
                     }
@@ -610,12 +618,14 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                                     "Not enough space"
                                         .takeIf { e.message?.startsWith("Not enough") == true }
                                         ?: "Could not finish. Retry or remove."
+                                is SecurityException -> "File access lost. Restore access and retry."
                                 is IOException ->
-                                    if (t.remote) "Download interrupted"
+                                    if (copyingLocal) "Import interrupted. Check the source and retry."
+                                    else if (t.remote) "Download interrupted"
                                     else "Choose a complete local file"
                                 else -> "Cannot read this archive"
                             }
-                        if (t.remote || e is StorageShortfall)
+                        if (keep)
                             queue.progress(t, "Stopping", done = stage.part.length())
                         queue.fail(t, reason ?: "Transfer failed")
                         Result.failure()
