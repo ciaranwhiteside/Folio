@@ -156,10 +156,8 @@ internal fun ReadingSheet(
                 ) {
                     if (!pin) preview()
                     tools()
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
+                    FlowRow(
+                        Modifier.fillMaxWidth().selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Paper.entries.forEach { p ->
@@ -240,14 +238,25 @@ internal fun ReadingSheet(
                     HorizontalDivider()
                     Text(nav("Quick styles"), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        fun setStyle(book: Boolean, zoom: Int, spacing: Int, margin: Int) {
-                            classic = book
-                            size = zoom
-                            encoded = draft.copy(spacing = spacing, margin = margin).encode()
+                        @Composable
+                        fun style(label: String, book: Boolean, zoom: Int, spacing: Int, margin: Int) {
+                            val selected = classic == book && size == zoom &&
+                                draft.spacing == spacing && draft.margin == margin
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    classic = book
+                                    size = zoom
+                                    encoded = draft.copy(spacing = spacing, margin = margin).encode()
+                                },
+                                label = { Text(nav(label)) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                shape = CircleShape,
+                            )
                         }
-                        OutlinedButton({ setStyle(true, 110, 1, 1) }) { Text(nav("Book")) }
-                        OutlinedButton({ setStyle(false, 100, 0, 0) }) { Text(nav("Compact")) }
-                        OutlinedButton({ setStyle(false, 130, 2, 0) }) { Text(nav("Large print")) }
+                        style("Book", true, 110, 1, 1)
+                        style("Compact", false, 100, 0, 0)
+                        style("Large print", false, 130, 2, 0)
                     }
                 }
                 Row(

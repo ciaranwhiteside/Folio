@@ -45,6 +45,56 @@ class ReaderSmokeTest {
         find(By.desc("Pin Wild Earth"))
     }
 
+    private fun reveal(label: String, direction: Direction = Direction.DOWN): UiObject2 {
+        val selector = By.text(label)
+        repeat(8) {
+            device.findObject(selector)?.let { if (it.visibleBounds.height() > 36) return it }
+            val panel = find(By.scrollable(true))
+            panel.setGestureMargin(35)
+            panel.scroll(direction, 0.65f)
+        }
+        return find(selector)
+    }
+
+    @Test
+    fun readingStyles() {
+        val context = instrumentation.targetContext
+        context.startActivity(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        find(By.text("Search your library")).click()
+        find(By.clazz("android.widget.EditText"))
+        device.executeShellCommand("input text meteor")
+        find(By.text("Meteor showers")).click()
+        fun preferences() {
+            find(By.desc("Reading preferences")).click()
+            find(By.textStartsWith("A comet sheds dust"))
+            device.waitForIdle()
+        }
+        preferences()
+        find(By.text("Reset")).click()
+        find(By.text("Done")).click()
+        preferences()
+        reveal("Large print").click()
+        find(By.text("Cancel")).click()
+        preferences()
+        reveal("Night").click()
+        reveal("100%")
+        reveal("Large print").click()
+        find(By.text("Done")).click()
+        preferences()
+        fun selected(label: String) {
+            val node = reveal(label)
+            Assert.assertTrue("$label should be selected", generateSequence(node) { it.parent }
+                .take(3).any { it.isSelected || it.isChecked })
+        }
+        selected("Night")
+        reveal("130%")
+        selected("Large print")
+        find(By.text("Reset")).click()
+        find(By.text("Done")).click()
+        find(By.desc("Reading preferences"))
+    }
+
     @Test
     fun offlineSearchAndBack() {
         val context = instrumentation.targetContext
