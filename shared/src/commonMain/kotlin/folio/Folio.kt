@@ -33,7 +33,7 @@ import kotlinx.coroutines.*
 // Only the main reading pane publishes a save target. Updating it must not reopen
 // the document, push a navigation entry or persist a transient search highlight.
 class DocumentText(val label: String, val unavailable: String?, val load: suspend () -> String)
-private val LocalDocumentText = staticCompositionLocalOf<MutableState<DocumentText?>?> { null }
+val LocalDocumentText = staticCompositionLocalOf<MutableState<DocumentText?>?> { null }
 
 @Composable
 fun ReportDocumentText(document: Any, location: String, label: String, unavailable: String? = null, load: suspend () -> String) {

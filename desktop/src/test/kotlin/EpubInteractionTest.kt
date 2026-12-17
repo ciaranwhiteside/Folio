@@ -66,9 +66,10 @@ class EpubInteractionTest {
     private fun read(file: File, path: String) {
         var page by mutableStateOf(Page(if (path.isEmpty()) "doc-fixture" else "fixture", path, "Libahunt"))
         var bookmark: Page? = null
+        val source = mutableStateOf<DocumentText?>(null)
         val scene = ImageComposeScene(width = 760, height = 680, density = Density(1f)) {
             MaterialTheme {
-                CompositionLocalProvider(LocalDesktopTracking provides false, LocalDocumentLocation provides { bookmark = it }) {
+                CompositionLocalProvider(LocalDesktopTracking provides false, LocalDocumentText provides source, LocalDocumentLocation provides { bookmark = it }) {
                     Surface {
                         key(page) { DocumentView(file, page, 100) { page = it } }
                     }
@@ -88,6 +89,9 @@ class EpubInteractionTest {
                     title.text.substring(it.start, it.end) == "Kitzberg" &&
                         it.item.background != androidx.compose.ui.graphics.Color.Unspecified
                 }, "Missing highlight in ${title.spanStyles}")
+                val active = requireNotNull(source.value)
+                assertEquals("Libahunt.", active.label)
+                assertContains(runBlocking { active.load() }, "August Kitzberg")
                 assertEquals("Kitzberg", page.findPassage)
                 assertTrue(page.matchText.isEmpty())
                 assertFalse(listOf(page).encode().contains("Kitzberg"))

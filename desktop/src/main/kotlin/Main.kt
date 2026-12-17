@@ -154,13 +154,31 @@ internal object Desktop : Platform {
     }
 
     @Composable
-    override fun rememberNotebookSaver(format: NotebookFormat): (NotebookWriter) -> Unit {
+    override fun ReaderActions(page: Page, documentText: DocumentText?) {
+        val source = documentText ?: remember(page) {
+            page.body.takeIf { it.isNotBlank() }?.let { body -> DocumentText(page.title, null) { body } }
+        } ?: return
+        key(source) {
+            val save = rememberTextSaver("reader text", "Folio-reading.txt")
+            DesktopText(source, { text ->
+                val clipboard = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+                clipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
+            }, { text -> save { it.append(text) } })
+        }
+    }
+
+    @Composable
+    override fun rememberNotebookSaver(format: NotebookFormat): (NotebookWriter) -> Unit =
+        rememberTextSaver(format.label, format.filename)
+
+    @Composable
+    private fun rememberTextSaver(label: String, filename: String): (NotebookWriter) -> Unit {
         val scope = rememberCoroutineScope()
         return { write ->
-            val dialog = FileDialog(null as java.awt.Frame?, "Save ${format.label}", FileDialog.SAVE)
+            val dialog = FileDialog(null as java.awt.Frame?, "Save $label", FileDialog.SAVE)
             val file =
                 try {
-                    dialog.file = format.filename
+                    dialog.file = filename
                     dialog.isVisible = true
                     dialog.files.firstOrNull()
                 } finally {
@@ -170,16 +188,12 @@ internal object Desktop : Platform {
                 scope.launch(Dispatchers.IO) {
                     notice.value =
                         try {
-                            java.nio.file.Files.newBufferedWriter(
-                                    file.toPath(),
-                                    java.nio.file.StandardOpenOption.CREATE_NEW,
-                                )
-                                .use { write(it) }
-                            "${format.label} saved"
+                            writeNewText(file, write)
+                            "$label saved"
                         } catch (_: java.nio.file.FileAlreadyExistsException) {
                             "Choose a new filename to keep the existing file."
                         } catch (_: Exception) {
-                            "Could not save ${format.label}. Check available space and try again."
+                            "Could not save $label. Check available space and try again."
                         }
                 }
         }

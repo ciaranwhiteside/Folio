@@ -142,7 +142,7 @@ private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> U
         key(request) {
             DesktopArticle(
                 file,
-                page.copy(path = page.path.ifBlank { list.first().first }, findPassage = term),
+                page.copy(path = list[index].first, title = list[index].second, findPassage = term),
                 zoom,
                 navigate,
             ) {
@@ -177,7 +177,13 @@ internal fun PdfView(
         )
     }
     var count by remember { mutableIntStateOf(0) }
-    if (index in 0 until count) ReportDocumentLocation(page, (index + 1).toString(), "Page ${index + 1}")
+    if (index in 0 until count) {
+        val current = index
+        ReportDocumentLocation(page, (current + 1).toString(), "Page ${current + 1}")
+        ReportDocumentText(file, current.toString(), "Page ${current + 1} of $count") {
+            withContext(Dispatchers.IO) { pdfPageText(file, current) }
+        }
+    }
     var zoom by remember { mutableFloatStateOf(1f) }
     var jump by remember { mutableStateOf(false) }
     var failed by remember(index) { mutableStateOf(false) }

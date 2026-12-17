@@ -28,9 +28,10 @@ class PdfInteractionTest {
         val path = "_assets_/0c70a452f799bfe840676ee341124611/Hemispherical_photography-methodological_paper.pdf"
         var page by androidx.compose.runtime.mutableStateOf(Page("fixture", path, "Study"))
         var bookmark: Page? = null
+        val source = androidx.compose.runtime.mutableStateOf<folio.DocumentText?>(null)
         val scene = ImageComposeScene(width = 760, height = 680, density = Density(1f)) {
             MaterialTheme {
-                CompositionLocalProvider(LocalDesktopTracking provides false, LocalDocumentLocation provides { bookmark = it }) {
+                CompositionLocalProvider(LocalDesktopTracking provides false, folio.LocalDocumentText provides source, LocalDocumentLocation provides { bookmark = it }) {
                     androidx.compose.runtime.key(page) { DocumentView(archive, page, 100) {} }
                 }
             }
@@ -40,6 +41,17 @@ class PdfInteractionTest {
                 await("Page 1")
                 click("Next")
                 await("Page 2")
+                val active = requireNotNull(source.value)
+                assertEquals("Page 2 of 4", active.label)
+                val original = kotlinx.coroutines.runBlocking { extractDocument(archive, path, "pdf") }
+                try {
+                    val text = kotlinx.coroutines.runBlocking { active.load() }
+                    assertTrue(text.isNotBlank())
+                    assertEquals(pdfPageText(original, 1), text)
+                    assertNotEquals(pdfPageText(original, 0), text)
+                } finally {
+                    original.delete()
+                }
                 val saved = requireNotNull(bookmark)
                 assertEquals(folio.DocumentRoute.prefix("pdf", path) + "2", saved.path)
                 click("Prev")
@@ -60,8 +72,9 @@ class PdfInteractionTest {
                 findDocument(file, describeFile(file), "aurora").single()
             }.copy(matchText = "")
             var bookmark: Page? = null
+            val source = androidx.compose.runtime.mutableStateOf<folio.DocumentText?>(null)
             val scene = ImageComposeScene(width = 600, height = 500, density = Density(1f)) {
-                CompositionLocalProvider(LocalDocumentLocation provides { bookmark = it }) {
+                CompositionLocalProvider(folio.LocalDocumentText provides source, LocalDocumentLocation provides { bookmark = it }) {
                     MaterialTheme { Surface { PdfView(file, hit, 100, tracking = false) } }
                 }
             }
@@ -70,10 +83,12 @@ class PdfInteractionTest {
                     await("1 of 2")
                     await("2 / 3")
                     assertEquals(Page(hit.book, "2", "Page 2"), bookmark)
+                    assertEquals("Aurora and aurora", kotlinx.coroutines.runBlocking { source.value!!.load() })
                     click("Next")
                     await("Page 3  ·  Extracted text")
                     await("No match")
                     assertEquals(Page(hit.book, "3", "Page 3"), bookmark)
+                    assertEquals("End", kotlinx.coroutines.runBlocking { source.value!!.load() })
                     click("Original page")
                     await("Page 3")
                 }

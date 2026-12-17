@@ -76,6 +76,11 @@ private fun ArticleBody(file: File, page: Page, zoom: Int, navigate: (Page) -> U
         }
         return
     }
+    ReportDocumentText(blocks, page.path, page.title) {
+        withContext(Dispatchers.Default) {
+            blocks.asSequence().map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+        }
+    }
     val design = LocalReadingDesign.current
     val tracking = LocalDesktopTracking.current ?: (Desktop.read("track") != "false")
     val ref = remember { articlePositionKey(page) }
