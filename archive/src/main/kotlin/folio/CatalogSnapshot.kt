@@ -23,10 +23,10 @@ internal fun snapshotJson(items: List<Listing>): String {
     return rows.toString()
 }
 
-internal fun snapshotListings(data: String): List<Listing> =
+internal fun snapshotListings(data: String, limit: Int = 100): List<Listing> =
     runCatching {
             val rows = JSONArray(data)
-            require(rows.length() <= 100)
+            require(rows.length() <= limit)
             List(rows.length()) { i ->
                 val r = rows.getJSONArray(i)
                 require(r.getString(1).startsWith("https://"))

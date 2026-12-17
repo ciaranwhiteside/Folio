@@ -2,7 +2,7 @@ package folio
 
 private val releaseFile = Regex("""^(.+)_(\d{4}-(?:0[1-9]|1[0-2])[a-z]?)\.zim$""")
 
-internal class EditionIndex(books: List<Book>) {
+class EditionIndex(books: List<Book>) {
     private val exact = mutableSetOf<String>()
     private val newest = mutableMapOf<String, String>()
 
@@ -15,6 +15,14 @@ internal class EditionIndex(books: List<Book>) {
             if (date > newest[series].orEmpty()) newest[series] = date
         }
     }
+
+    val seriesCount
+        get() = newest.size
+
+    fun series(item: Listing) =
+        releaseFile.matchEntire(item.url.substringAfterLast('/'))?.groupValues?.get(1)?.takeIf {
+            it in newest
+        }
 
     fun installed(item: Listing) = item.url.substringAfterLast('/') in exact
 

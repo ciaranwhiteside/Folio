@@ -123,7 +123,11 @@ internal fun resolvedBlocks(
 
 fun parseCatalog(input: java.io.InputStream): List<Listing> {
     val doc = Jsoup.parse(input, "UTF-8", "", Parser.xmlParser())
-    return doc.select("entry").mapNotNull { entry ->
+    return catalogListings(doc)
+}
+
+internal fun catalogListings(doc: org.jsoup.nodes.Document) =
+    doc.select("entry").mapNotNull { entry ->
         fun field(name: String) =
             entry
                 .children()
@@ -153,4 +157,3 @@ fun parseCatalog(input: java.io.InputStream): List<Listing> {
             flag("ftindex"),
         )
     }
-}

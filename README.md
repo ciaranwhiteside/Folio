@@ -1,6 +1,6 @@
 # Folio
 
-**In development** Explore recognizes catalog editions downloaded with this version. The updates filter compares filenames in loaded results with installed editions of the same language and variant. Updates are separate downloads. Previously imported files and downloads without origin records remain unclassified.
+**In development** Explore recognizes catalog editions downloaded with this version. Under Explore, choose Check library for updates to compare all recorded editions against the public catalog. Weekly checks are optional. Android uses unmetered networks with sufficient battery. Desktop checks when Folio opens. A failed check preserves the previous results. The updates filter compares filenames in loaded results with installed editions of the same language and variant. Updates are separate downloads. Previously imported files and downloads without origin records remain unclassified.
 
  Library search on Android and desktop now includes saved page titles and note text. Results from the notebook respect the selected source. Failed collection searches can be retried. Search inside an open EPUB on Android, or inside selectable PDF text on Android 15 and later. Choose a result to go to its chapter or page. The document dialog shows up to 100 matching sections. Desktop library search includes PDF and EPUB excerpts.
 

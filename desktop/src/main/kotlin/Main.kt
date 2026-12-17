@@ -43,6 +43,7 @@ internal object Desktop : Platform {
             ?.forEach { it.delete() }
     }
 
+    override val updates by lazy { CatalogUpdates(this, "Check weekly when Folio opens") }
     override val archives = MutableStateFlow(emptyList<Book>())
     override val notice = MutableStateFlow<String?>(null)
 
@@ -113,6 +114,9 @@ internal object Desktop : Platform {
             }
             val visible = rows.filter { paths.get(it.id, null) != null }
             archives.update { (it + visible).distinctBy { item -> item.id } }
+            val last = updates.restore()
+            if (updates.automatic.value && System.currentTimeMillis() - last >= 604800000L)
+                updates.refresh()
             if (rows.size < paths.keys().size)
                 notice.value =
                     "Some collections are unavailable. Reconnect the drive or open them again."

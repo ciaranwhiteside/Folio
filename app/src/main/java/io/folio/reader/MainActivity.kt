@@ -155,6 +155,12 @@ class Library(private val app: Application, private val directory: String = "arc
         ReadingPositions(prefs, app.getSharedPreferences("positions", 0)).clear()
     }
 
+    internal val editionChecks by lazy {
+        CatalogUpdates(this, "Weekly on unmetered networks") { scheduleEditions(app, it) }
+    }
+    override val updates: UpdateChecks
+        get() = editionChecks
+
     override val archives = MutableStateFlow(emptyList<Book>())
 
     override val notice = MutableStateFlow<String?>(null)
@@ -285,6 +291,7 @@ class Library(private val app: Application, private val directory: String = "arc
                 }
             changes.apply()
             archives.value = linked.books() + books
+            scope.launch { editionChecks.restore() }
             if (books.size != all.size)
                 notice.value = "Some collections could not be opened. Check the archive files."
         }

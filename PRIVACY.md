@@ -2,6 +2,10 @@
 
 This draft covers version 0.19. The publisher must supply a public contact, effective date and hosting location before release.
 
+## Edition checks
+
+When you check for updates, Folio downloads public catalog metadata in pages and compares filenames locally. It sends no list of your installed archives for these checks. The catalog service receives ordinary connection information including your IP address. Folio keeps the latest matching updates and check time on the device. Optional weekly checks run on unmetered networks when the battery is not low. Downloads still require a separate action.
+
 ## Maps and location
 
 The Android map viewer requests location only when you use the location control. The GPS provider requires precise access. Browsing and searching offline maps work without it. Folio stops requesting updates when you leave the foreground, close the map or stop GPS. Folio does not send your position to the catalog, expose it to archive scripts or save a location trail. Android manages the permission and the device’s location services.

@@ -73,7 +73,32 @@ data class StorageSnapshot(
         get() = copies.values.sum() + pending + indexes
 }
 
+data class UpdateReport(
+    val items: List<Listing> = emptyList(),
+    val checked: String = "",
+    val matched: Int = 0,
+    val total: Int = 0,
+    val busy: Boolean = false,
+    val progress: Float = 0f,
+    val failed: Boolean = false,
+)
+
+interface UpdateChecks {
+    val report: StateFlow<UpdateReport>
+    val scheduleLabel: String
+    val automatic: StateFlow<Boolean>
+
+    fun schedule(enabled: Boolean)
+
+    fun refresh()
+
+    fun cancel()
+}
+
 interface Platform {
+    val updates: UpdateChecks?
+        get() = null
+
     @Composable fun CollectionTools(book: Book) {}
 
     @Composable fun VoiceSearch(result: (String) -> Unit) {}

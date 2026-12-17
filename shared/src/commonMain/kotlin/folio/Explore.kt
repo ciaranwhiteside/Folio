@@ -121,6 +121,10 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     }
     val library by platform.archives.collectAsState()
     val installed = remember(library) { EditionIndex(library) }
+    var checking by rememberSaveable { mutableStateOf(false) }
+    val checker = platform.updates
+    if (checking && checker != null)
+        UpdatePanel(checker, installed, { checking = false }) { selected = listOf(it) }
     var updatesOnly by remember(term, lang, browse) { mutableStateOf(false) }
     val updates = remember(books, installed) { books.filter(installed::update) }
     val visible = if (updatesOnly) updates else books
@@ -213,6 +217,22 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 Spacer(Modifier.height(6.dp))
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
                 else Spacer(Modifier.height(3.dp))
+                if (checker != null && installed.seriesCount > 0) {
+                    val report by checker.report.collectAsState()
+                    val available =
+                        remember(report.items, installed) { report.items.count(installed::update) }
+                    TextButton({ checking = true }, Modifier.padding(horizontal = 10.dp)) {
+                        Icon(Icons.Outlined.SystemUpdateAlt, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            when {
+                                report.busy -> "Checking for updates…"
+                                available > 0 -> "Library updates · $available"
+                                else -> "Check library for updates"
+                            }
+                        )
+                    }
+                }
                 if (updates.isNotEmpty() || updatesOnly)
                     FilterChip(
                         updatesOnly,
