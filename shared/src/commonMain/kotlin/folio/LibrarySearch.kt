@@ -6,6 +6,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 
 const val DOCUMENT_PREVIEW = 30
 const val LIBRARY_LIMIT = 960
@@ -147,6 +149,7 @@ internal fun expandedArchiveSearch(
 }.flowOn(Dispatchers.Default).buffer(1)
 
 // A retry belongs to the same query, ordered library and result limit.
+@OptIn(ExperimentalCoroutinesApi::class)
 internal fun searchSources(
     books: List<Book>,
     query: String,
@@ -218,8 +221,22 @@ internal fun searchSources(
                         }
                     }
                 }
+                var unpublished = false
                 while (scanned < books.size) {
-                    val found = completed.receive()
+                    // A slow full-text stage can leave every worker busy after a
+                    // title arrives. Flush the batch even if no further hit arrives.
+                    val found = if (!unpublished) completed.receive()
+                    else completed.tryReceive().getOrNull() ?: select<Hits?> {
+                        completed.onReceive { it }
+                        onTimeout((100 - published.elapsedNow().inWholeMilliseconds).coerceAtLeast(0)) { null }
+                    }
+                    if (found == null) {
+                        published = TimeSource.Monotonic.markNow()
+                        unpublished = false
+                        emit(Batch(buckets.top(), scanned, count > limit, failures))
+                        continue
+                    }
+                    unpublished = true
                     val firstHit = count == 0 && found.pages.isNotEmpty()
                     matches[found.source] += found.pages.size
                     // Retain early results first to preserve each archive's order on retry.
@@ -253,6 +270,7 @@ internal fun searchSources(
                             done ||
                             published.elapsedNow().inWholeMilliseconds >= 100
                     ) {
+                        unpublished = false
                         published = TimeSource.Monotonic.markNow()
                         emit(
                             Batch(

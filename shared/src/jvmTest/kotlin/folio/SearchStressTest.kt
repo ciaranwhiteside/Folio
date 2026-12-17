@@ -6,6 +6,36 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class SearchStressTest {
+    @Test fun fullWindowPublishesWhenAllWorkersAreWaiting() = runBlocking {
+        val books = List(40) { Book("$it", "Volume $it", "") }
+        val resume = CompletableDeferred<Unit>()
+        val ready = CompletableDeferred<Unit>()
+        withTimeout(4000) {
+            searchProgressively(books, "River", 1) { book, query, early ->
+                when (book.id.toInt()) {
+                    in 0..4 -> listOf(Page(book.id, "bank", "River bank"))
+                    5 -> {
+                        ready.await()
+                        early(listOf(Page(book.id, "exact", query)))
+                        resume.await()
+                        emptyList()
+                    }
+                    else -> {
+                        resume.await()
+                        emptyList()
+                    }
+                }
+            }.collect { batch ->
+                if (batch.scanned >= 3) ready.complete(Unit)
+                if (batch.pages.singleOrNull()?.title == "River") {
+                    assertTrue(batch.more)
+                    resume.complete(Unit)
+                }
+            }
+        }
+        assertTrue(resume.isCompleted)
+    }
+
     @Test fun publishLateTitleWhileFinalFullTextStageIsWaiting() = runBlocking {
         val books = List(6) { Book("$it", "Volume $it", "") }
         val ready = CompletableDeferred<Unit>()
