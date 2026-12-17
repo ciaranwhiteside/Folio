@@ -267,7 +267,7 @@ private fun DocumentFinder(
 ) {
     var query by remember { mutableStateOf(initial) }
     val q = documentTerm(query)
-    val hits = remember(q) { mutableStateListOf<Pair<Int, String>>() }
+    val hits = remember(q) { mutableStateListOf<Pair<Int, DocumentHit>>() }
     var scanned by remember(q) { mutableIntStateOf(0) }
     var failed by remember(q) { mutableIntStateOf(0) }
     LaunchedEffect(q) {
@@ -280,10 +280,10 @@ private fun DocumentFinder(
                 ensureActive()
                 val excerpt =
                     try {
-                        if (epub == null) pdf?.excerpt(i, q)
+                        if (epub == null) pdf?.excerpt(i, q)?.let { DocumentHit(it, q) }
                         else {
                             val (path, title) = epub.chapters[i]
-                            epub.chapterExcerpt(path, q) ?: title.takeIf { it.contains(q, true) }
+                            epub.chapterHit(path, q) ?: title.takeIf { it.contains(q, true) }?.let { DocumentHit(it, "") }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -330,10 +330,11 @@ private fun DocumentFinder(
                     }
                     if (failed > 0) Text("Couldn’t read $failed of $scanned sections")
                     LazyColumn(Modifier.heightIn(max = 330.dp)) {
-                        items(hits) { (i, s) ->
+                        items(hits) { (i, hit) ->
+                            val s = hit.preview
                             Column(
                                 Modifier.fillMaxWidth()
-                                    .clickable { go(i, q) }
+                                    .clickable { go(i, hit.passage) }
                                     .padding(vertical = 12.dp)
                             ) {
                                 Text(

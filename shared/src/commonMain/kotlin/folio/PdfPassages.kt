@@ -20,9 +20,9 @@ import kotlinx.coroutines.flow.emptyFlow
 private val ligatures = listOf("ff", "fi", "fl", "ffi", "ffl", "st", "st")
 
 // Keep the rendered page intact. Only search keys expand presentation glyphs.
-fun pdfSearchText(text: String): String = foldPdf(text, false, null)
+fun documentSearchText(text: String): String = foldDocument(text, false, null)
 
-private fun foldPdf(text: String, spaces: Boolean, offsets: IntArray?): String {
+private fun foldDocument(text: String, spaces: Boolean, offsets: IntArray?): String {
     val first = text.indexOfFirst { it in '\uFB00'..'\uFB06' || it == '\u00ad' || spaces && it.isWhitespace() }
     if (first < 0) return text
     return buildString(text.length) {
@@ -46,22 +46,29 @@ private fun foldPdf(text: String, spaces: Boolean, offsets: IntArray?): String {
     }
 }
 
-fun pdfMatches(text: String, query: String): List<IntRange> {
-    val term = foldPdf(query, true, null).trim()
-    if (term.isEmpty()) return emptyList()
+fun pdfMatches(text: String, query: String) = documentRanges(text, query).toList()
+
+fun documentRanges(text: String, query: String): Sequence<IntRange> = sequence {
+    val term = foldDocument(query, true, null).trim()
+    if (term.isEmpty()) return@sequence
     val spaces = ' ' in term
     val extra = text.sumOf { if (it in '\uFB00'..'\uFB06') ligatures[it - '\uFB00'].length - 1 else 0 }
-    val offsets = if (spaces || extra > 0 || '\u00ad' in text) IntArray(text.length + extra) else null
-    val flat = if (offsets == null) text else foldPdf(text, spaces, offsets)
-    return buildList {
-        var start = 0
-        while (start < flat.length) {
-            val at = flat.indexOf(term, start, ignoreCase = true)
-            if (at < 0) break
-            start = at + term.length
-            val range = if (flat === text || offsets == null) at until start else offsets[at]..offsets[start - 1]
-            // Multiple letters can share one glyph. Never emit overlapping selections.
-            if (isEmpty() || last().last < range.first) add(range)
+    val irregular = spaces && text.indices.any { i ->
+        text[i].isWhitespace() && (text[i] != ' ' || (i > 0 && text[i - 1] == ' '))
+    }
+    val offsets = if (irregular || extra > 0 || '\u00ad' in text) IntArray(text.length + extra) else null
+    val flat = if (offsets == null) text else foldDocument(text, spaces, offsets)
+    var start = 0
+    var previousEnd = -1
+    while (start < flat.length) {
+        val at = flat.indexOf(term, start, ignoreCase = true)
+        if (at < 0) break
+        start = at + term.length
+        val range = if (flat === text || offsets == null) at until start else offsets[at]..offsets[start - 1]
+        // Multiple letters can share one glyph. Never emit overlapping selections.
+        if (previousEnd < range.first) {
+            yield(range)
+            previousEnd = range.last
         }
     }
 }

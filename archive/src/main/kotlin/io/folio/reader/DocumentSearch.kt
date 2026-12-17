@@ -10,8 +10,8 @@ private val documentSpaces = Regex("[\\s\\p{Z}]+")
 internal fun documentTerm(value: String) = value.trim().replace(documentSpaces, " ")
 
 internal fun pdfExcerpt(raw: String, query: String): String? {
-    val term = documentTerm(folio.pdfSearchText(query))
-    return if (term.isEmpty()) null else documentExcerpt(folio.pdfSearchText(raw), term)
+    val term = documentTerm(folio.documentSearchText(query))
+    return if (term.isEmpty()) null else documentExcerpt(folio.documentSearchText(raw), term)
 }
 
 internal fun documentExcerpt(raw: String, query: String): String? {
@@ -25,10 +25,20 @@ internal fun documentExcerpt(raw: String, query: String): String? {
         (if (end < text.length) "…" else "")
 }
 
-internal fun EpubSource.chapterExcerpt(path: String, query: String): String? {
+internal data class DocumentHit(val preview: String, val passage: String)
+
+internal fun EpubSource.chapterExcerpt(path: String, query: String) = chapterHit(path, query)?.preview
+
+internal fun EpubSource.chapterHit(path: String, query: String): DocumentHit? {
     val body = org.jsoup.Jsoup.parse(resource(path).second.decodeToString()).body()
     body.select("script,style,nav,[hidden]").remove()
-    return documentExcerpt(body.text(), query)
+    val text = body.text()
+    documentExcerpt(text, query)?.let { return DocumentHit(it, query) }
+    // WebView Find needs the source glyphs even when the user typed expanded letters.
+    if (folio.documentSearchText(query) == query && text.none { it in '\uFB00'..'\uFB06' || it == '\u00ad' }) return null
+    val range = folio.documentRanges(text, query).firstOrNull() ?: return null
+    val source = text.substring(range)
+    return documentExcerpt(text, source)?.let { DocumentHit(it, source) }
 }
 
 // Flush all usable hits before signalling a partial scan to the library's source picker.
@@ -44,7 +54,7 @@ internal suspend fun EpubSource.searchChapters(
     for ((path, title) in chapters) {
         currentCoroutineContext().ensureActive()
         val excerpt = try {
-            chapterExcerpt(path, term)
+            chapterHit(path, term)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -52,8 +62,8 @@ internal suspend fun EpubSource.searchChapters(
             continue
         }
         if (excerpt == null && !title.contains(term, true)) continue
-        pending.add(Page(bookId, path, title, matchText = excerpt.orEmpty(),
-            findPassage = if (excerpt == null) "" else term))
+        pending.add(Page(bookId, path, title, matchText = excerpt?.preview.orEmpty(),
+            findPassage = excerpt?.passage.orEmpty()))
         total++
         if (early != null && (total == 1 || pending.size == 8)) {
             early(pending.toList())

@@ -318,7 +318,7 @@ class DocumentsTest {
                         """<package><metadata><dc:title>Atlas</dc:title></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="b"/><itemref idref="a"/></spine></package>""",
                     )
                     entry("text/b.xhtml", "<p>Introduction</p>")
-                    entry("text/a.xhtml", "<p>Aurora</p>")
+                    entry("text/a.xhtml", "<p>Aurora o<em>ﬃ</em>ce co&shy;operate</p>")
                 }
                 val book = describeFile(file)
                 assertEquals("Atlas", book.title)
@@ -327,6 +327,11 @@ class DocumentsTest {
                 assertEquals("text/a.xhtml", hit.path)
                 assertEquals("aurora", hit.findPassage)
                 assertTrue(hit.matchText.contains("Aurora"))
+                val phrase = findDocument(file, book, "office cooperate").single()
+                assertEquals("oﬃce cooperate", phrase.findPassage)
+                assertEquals(phrase.path, findDocument(file, book, "co\u00adoperate").single().path)
+                val range = DesktopPhrase("office cooperate").ranges(phrase.matchText).single()
+                assertEquals(phrase.findPassage, phrase.matchText.substring(range))
                 assertFails { file.source { it.resource("../private") } }
             } finally {
                 file.delete()

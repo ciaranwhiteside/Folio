@@ -30,35 +30,8 @@ internal fun List<Int>.sectionAt(index: Int): Int {
 
 // Index snippets collapse whitespace, while links and preformatted blocks retain it.
 // Match the normalized phrase and translate highlights back to original UTF-16 offsets.
-internal class DesktopPhrase(query: String) {
-    private val term = query.trim().replace(spaces, " ")
-    private val flexible = ' ' in term
-    private companion object {
-        val spaces = Regex("""[\s\p{Z}]+""")
-    }
-
-    fun ranges(text: String): Sequence<IntRange> = sequence {
-        if (term.isEmpty()) return@sequence
-        val offsets = if (flexible && text.indices.any { i ->
-                text[i].isWhitespace() && (text[i] != ' ' || (i > 0 && text[i - 1] == ' '))
-            }) IntArray(text.length + 1) else null
-        val body = if (offsets == null) text else buildString {
-            for (i in text.indices) {
-                val c = text[i]
-                if (c.isWhitespace() && lastOrNull() == ' ') continue
-                offsets[length] = i
-                append(if (c.isWhitespace()) ' ' else c)
-            }
-            offsets[length] = text.length
-        }
-        var from = 0
-        while (from < body.length) {
-            val at = body.indexOf(term, from, ignoreCase = true)
-            if (at < 0) break
-            from = at + term.length
-            yield((offsets?.get(at) ?: at) until (offsets?.get(from) ?: from))
-        }
-    }
+internal class DesktopPhrase(private val query: String) {
+    fun ranges(text: String) = folio.documentRanges(text, query)
 
     fun marked(text: String) = androidx.compose.ui.text.buildAnnotatedString {
         append(text)
