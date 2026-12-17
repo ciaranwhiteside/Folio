@@ -210,9 +210,9 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         loading = false
     }
     val queue = platform.transfers
-    val queued = if (queue == null) emptySet() else {
+    val queued = if (queue == null) emptyMap() else {
         val tasks by queue.tasks.collectAsState()
-        val urls by remember(queue) { derivedStateOf { tasks.mapNotNullTo(hashSetOf()) { it.catalogUrl } } }
+        val urls by remember(queue) { derivedStateOf { tasks.editionStates() } }
         urls
     }
     val library by platform.archives.collectAsState()
@@ -471,7 +471,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         fadeOutSpec = null,
                     )
                 ) {
-                    CatalogRow(group, index == 0 && browse && !offline, topic.term, installed, group.any { it.url in queued }) {
+                    CatalogRow(group, index == 0 && browse && !offline, topic.term, installed, group.preferredEdition(queued).let { queued[it.url]?.badge }) {
                         selected = group
                     }
                 }
@@ -502,18 +502,40 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     }
 }
 
+internal enum class EditionState(val badge: String) {
+    RetryRemoval("Removal interrupted"),
+    Paused("In downloads · Paused"),
+    Active("In downloads"),
+    Removing("Removing…"),
+}
+
+private fun Transfer.editionState() = when {
+    removing && paused -> EditionState.RetryRemoval
+    removing -> EditionState.Removing
+    paused -> EditionState.Paused
+    else -> EditionState.Active
+}
+
+internal fun List<Transfer>.editionStates() = buildMap {
+    for (task in this@editionStates) task.catalogUrl?.let { put(it, task.editionState()) }
+}
+
+// Preserve the catalog order for ties and when no edition is queued.
+internal fun List<Listing>.preferredEdition(states: Map<String, EditionState>) =
+    minBy { states[it.url]?.ordinal ?: Int.MAX_VALUE }
+
 @Composable
 private fun CatalogRow(
     group: List<Listing>,
     hero: Boolean,
     cover: String,
     installed: EditionIndex,
-    queued: Boolean,
+    queued: String?,
     choose: () -> Unit,
 ) {
     val b = group.first()
     val c = palette
-    val badge = if (queued) "In downloads" else
+    val badge = queued ?:
         group.firstNotNullOfOrNull { if (installed.update(it)) installed.status(it) else null }
             ?: if (group.any { installed.installed(it) }) "In library" else installed.status(b)
     val size =
@@ -721,7 +743,7 @@ private fun EditionPicker(
     var refreshSpace by remember { mutableIntStateOf(0) }
     val budget = key(refreshSpace) { rememberDownloadSpace(queue) }
     val space = budget?.available ?: 0L
-    var b by remember(variants) { mutableStateOf(variants.first()) }
+    var b by remember(variants) { mutableStateOf(variants.preferredEdition(queue.tasks.value.editionStates())) }
     var requireUnmetered by remember(variants) { mutableStateOf(false) }
     var allowMetered by remember(b) { mutableStateOf(false) }
     val wifi = queue.supportsMeteredControl &&
@@ -836,7 +858,7 @@ private fun EditionPicker(
                                     else v.editionName() + " · " + v.amount(),
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                (if (v.url in pending) "In downloads" else installed.status(v))?.let {
+                                (pending[v.url]?.editionState()?.badge ?: installed.status(v))?.let {
                                     Text(
                                         it,
                                         style = MaterialTheme.typography.labelLarge,

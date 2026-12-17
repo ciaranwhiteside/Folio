@@ -3,6 +3,22 @@ package folio
 import kotlin.test.*
 
 class CatalogTest {
+    @Test fun opensTheQueuedEditionAndPrioritizesRecovery() {
+        val mini = Listing("Atlas", "mini.zim", 100, "")
+        val full = mini.copy(url = "full.zim")
+        val choices = listOf(mini, full)
+        val task = Transfer("full", "Atlas", "Waiting", catalogUrl = full.url)
+        val other = task.copy(id = "mini", catalogUrl = mini.url)
+        fun pick(vararg tasks: Transfer) = choices.preferredEdition(tasks.toList().editionStates())
+        assertEquals(mini, pick(task.copy(catalogUrl = null)))
+        assertEquals(full, pick(task))
+        assertEquals(mini, pick(task, other))
+        assertEquals(full, pick(other, task.copy(paused = true)))
+        assertEquals(mini, pick(other, task.copy(removing = true)))
+        assertEquals(full, pick(other.copy(paused = true), task.copy(paused = true, removing = true)))
+        assertEquals(full, pick(task.copy(removing = true)))
+    }
+
     @Test fun queuedEditionsOnlyNeedUnreservedBytes() {
         val item = Listing("Atlas", "atlas.zim", 100_000_000, "")
         val task = Transfer("ticket", "Atlas", "Downloading", retained = 60_000_000,
