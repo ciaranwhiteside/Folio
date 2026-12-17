@@ -2,8 +2,8 @@
 param(
     [Parameter(Mandatory)][string]$Serial,
     [Parameter(Mandatory)][ValidateSet('seed','verify')][string]$Phase,
-    [ValidateRange(1,2100000000)][int]$FromCode = 31,
-    [ValidateRange(1,2100000000)][int]$ToCode = 32
+    [ValidateRange(1,2100000000)][int]$FromCode = 32,
+    [ValidateRange(1,2100000000)][int]$ToCode = 33
 )
 $ErrorActionPreference = 'Stop'
 if ($Serial -notmatch '^emulator-\d+$' -or
