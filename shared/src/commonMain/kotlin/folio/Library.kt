@@ -113,6 +113,7 @@ enum class NotebookFormat(val label: String, val filename: String, val mime: Str
     Guide("Reading guide", "Folio-guide.html", "text/html"),
     Epub("EPUB", "Folio-guide.epub", "application/epub+zip"),
     BibTeX("BibTeX", "Folio-references.bib", "application/x-bibtex"),
+    Csl("CSL JSON", "Folio-references.json", "application/vnd.citationstyles.csl+json"),
 }
 
 data class GuideChapter(val title: String, val source: String, val paragraphs: List<String>)

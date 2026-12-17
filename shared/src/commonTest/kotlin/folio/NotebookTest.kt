@@ -108,6 +108,19 @@ class NotebookTest {
         assertEquals(3, checks)
     }
 
+    @Test fun cslEscapesTitlesAndSeparatesDuplicateCitations() {
+        val clip = Clip(Page("private", "/secret", "海 \"🌊\"\n\\path"), "Atlas\u0000\uD800", "#secret")
+        val rows = listOf(clip, clip)
+        val csl = buildString { rows.writeCsl(this) }
+        val ids = buildString { rows.writeBibTeX(this) }.lines().filter { it.startsWith("@misc") }
+            .map { it.substringAfter('{').substringBefore(',') }
+        assertEquals(2, ids.distinct().size)
+        assertEquals(ids.joinToString(",\n", "[\n", "\n]\n") {
+            """  {"id":"$it","type":"chapter","title":"海 \"🌊\" \\path","container-title":"Atlas �"}"""
+        }, csl)
+        assertEquals("[\n]\n", buildString { emptyList<Clip>().writeCsl(this) })
+    }
+
     @Test fun citationExportsKeepNotesAndStorageIdentifiersPrivate() {
         val clip = Clip(Page("private", "/secret", "海 & 50%"), "A_B", "#confidential")
         val rows = listOf(clip, clip.copy(note = "private"))

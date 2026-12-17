@@ -92,15 +92,51 @@ private fun Appendable.bibLiteral(text: String) {
 }
 
 // Keys depend only on exported fields, so filtering unrelated pages preserves citations.
-internal fun List<Clip>.writeBibTeX(out: Appendable) {
+private inline fun List<Clip>.forEachCitation(write: (Clip, String, String) -> Unit) {
     val occurrences = mutableMapOf<String, Int>()
     for (clip in this) {
         val title = clip.displayTitle.ifBlank { "Untitled" }
         val key = title.hashCode().toUInt().toString(16) + "-" + clip.source.hashCode().toUInt().toString(16)
         val ordinal = (occurrences[key] ?: 0) + 1
         occurrences[key] = ordinal
-        out.append("@misc{folio-").append(key)
-        if (ordinal > 1) out.append("-").append(ordinal.toString())
+        write(clip, title, if (ordinal > 1) "folio-$key-$ordinal" else "folio-$key")
+    }
+}
+
+private fun Appendable.jsonTitle(value: String) {
+    append('"')
+    value.forEachIndexed { i, ch ->
+        when {
+            ch == '"' || ch == '\\' -> append('\\').append(ch)
+            ch.isISOControl() || ch == '\u2028' || ch == '\u2029' -> append(' ')
+            ch.isHighSurrogate() && value.getOrNull(i + 1)?.isLowSurrogate() != true -> append('\uFFFD')
+            ch.isLowSurrogate() && value.getOrNull(i - 1)?.isHighSurrogate() != true -> append('\uFFFD')
+            else -> append(ch)
+        }
+    }
+    append('"')
+}
+
+internal fun List<Clip>.writeCsl(out: Appendable) {
+    out.append("[")
+    var first = true
+    forEachCitation { clip, title, id ->
+        if (!first) out.append(',')
+        first = false
+        out.append("\n  {\"id\":\"").append(id).append("\",\"type\":\"chapter\",\"title\":")
+        out.jsonTitle(title)
+        if (clip.source.isNotBlank()) {
+            out.append(",\"container-title\":")
+            out.jsonTitle(clip.source)
+        }
+        out.append('}')
+    }
+    out.append("\n]\n")
+}
+
+internal fun List<Clip>.writeBibTeX(out: Appendable) {
+    forEachCitation { clip, title, id ->
+        out.append("@misc{").append(id)
         out.append(",\n  title = {{")
         out.bibLiteral(title)
         out.append("}}")

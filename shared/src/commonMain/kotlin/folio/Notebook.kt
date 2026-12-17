@@ -281,6 +281,7 @@ internal fun Notebook(
     val epubSaver = if (history) null else platform.rememberEpubSaver()
     val guideSaver = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Guide)
     val quotesSaver = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Quotes)
+    val csl = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Csl)
     val bib = if (history) null else platform.rememberNotebookSaver(NotebookFormat.BibTeX)
     var quoteSource by remember(notebook, query, filter) { mutableStateOf<Clip?>(null) }
     quoteSource?.let { clip ->
@@ -375,6 +376,7 @@ internal fun Notebook(
                         if (option == NotebookFormat.Guide && guideSaver == null) continue
                         if (option == NotebookFormat.Quotes && (quotesSaver == null || totals == null || totals.second == 0)) continue
                         if (option == NotebookFormat.References && references == null) continue
+                        if (option == NotebookFormat.Csl && csl == null) continue
                         if (option == NotebookFormat.BibTeX && bib == null) continue
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 52.dp)
@@ -430,6 +432,7 @@ internal fun Notebook(
                         NotebookFormat.Quotes -> quotesSaver?.invoke { out -> snapshot.writeQuotes(out) }
                         NotebookFormat.Markdown -> save { out -> snapshot.writeMarkdown(out) }
                         NotebookFormat.References -> references?.invoke { out -> snapshot.writeReferences(out) }
+                        NotebookFormat.Csl -> csl?.invoke { out -> snapshot.writeCsl(out) }
                         NotebookFormat.BibTeX -> bib?.invoke { out -> snapshot.writeBibTeX(out) }
                     }
                 }) {

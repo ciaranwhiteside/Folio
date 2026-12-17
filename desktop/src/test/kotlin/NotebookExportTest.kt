@@ -97,6 +97,20 @@ class NotebookExportTest {
             assertEquals(200, output.lineSequence().count { it.startsWith("@misc") })
             assertContains(output, "{{Article 19900}}")
             assertFalse("private/" in output || "confidential" in output || "#sky" in output)
+            val bibKeys = output.lineSequence().filter { it.startsWith("@misc") }
+                .map { it.substringAfter('{').substringBefore(',') }.toList()
+            expected = NotebookFormat.Csl
+            with(ReaderControls(scene)) {
+                click("Export")
+                click("References (CSL JSON)")
+                click("Choose file")
+                scene.render().close()
+            }
+            val records = org.json.JSONArray(output)
+            assertEquals(200, records.length())
+            assertEquals(bibKeys, List(200) { records.getJSONObject(it).getString("id") })
+            assertEquals("Article 19900", records.getJSONObject(199).getString("title"))
+            assertFalse("private/" in output || "confidential" in output || "#sky" in output)
             expected = NotebookFormat.Guide
             with(ReaderControls(scene)) {
                 click("Export")
