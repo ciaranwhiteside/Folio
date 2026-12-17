@@ -19,6 +19,7 @@ data class Batch(
     val failures: Int = 0,
     val matchesByBook: Map<String, Int> = emptyMap(),
     val incomplete: Set<String> = emptySet(),
+    internal val retained: List<Page> = emptyList(),
 )
 
 // Pages are ranked within each collection. Keep bounded lanes for exact, prefix and other matches.
@@ -59,23 +60,62 @@ fun searchProgressively(
     query: String,
     limit: Int,
     search: suspend (Book, String, suspend (List<Page>) -> Unit) -> List<Page>,
+) = searchSources(books, query, limit, null, search)
+
+private fun Page.tier(q: String) = when {
+    title == q -> 0
+    title.equals(q, true) -> 1
+    title.startsWith(q, true) -> 2
+    else -> 3
+}
+
+// A retry belongs to the same query, ordered library and result limit.
+internal fun searchSources(
+    books: List<Book>,
+    query: String,
+    limit: Int,
+    previous: Batch?,
+    search: suspend (Book, String, suspend (List<Page>) -> Unit) -> List<Page>,
 ) =
     flow {
             require(limit > 0)
             val q = query.trim()
             if (q.isEmpty()) return@flow
             val buckets = List(4) { Lane(limit, books.size) }
+            // Partial hits can displace successful hits before their source fails.
+            // Keep a second bounded ranking for completed sources only.
+            val successful = List(4) { Lane(limit, books.size) }
+            val pending = mutableMapOf<Int, MutableList<List<Page>>>()
+            fun List<Lane>.top() = asSequence().flatMap { it.pages() }.take(limit).toList()
             val matches = IntArray(books.size)
             val incomplete = mutableSetOf<String>()
             var published = TimeSource.Monotonic.markNow()
             var count = 0
             var scanned = 0
             var failures = 0
+            if (previous != null) {
+                val indices = books.indices.associateBy { books[it].id }
+                for ((index, book) in books.withIndex()) {
+                    if (book.id in previous.incomplete) continue
+                    scanned++
+                    matches[index] = previous.matchesByBook[book.id] ?: 0
+                    count += matches[index]
+                }
+                for (page in previous.retained) {
+                    val source = indices.getValue(page.book)
+                    val tier = page.tier(q)
+                    buckets[tier].add(source, page)
+                    successful[tier].add(source, page)
+                }
+                emit(Batch(previous.retained, scanned, count > limit))
+            }
             coroutineScope {
                 val tasks = Channel<IndexedValue<Book>>(3)
                 val completed = Channel<Hits>(3)
                 launch {
-                    for (task in books.withIndex()) tasks.send(task)
+                    for (task in books.withIndex()) {
+                        if (previous == null || task.value.id in previous.incomplete) tasks.send(task)
+                    }
                     tasks.close()
                 }
                 repeat(minOf(books.size, 3)) {
@@ -106,15 +146,18 @@ fun searchProgressively(
                     val firstHit = count == 0 && found.pages.isNotEmpty()
                     matches[found.source] += found.pages.size
                     for (p in found.pages) {
-                        val i =
-                            when {
-                                p.title == q -> 0
-                                p.title.equals(q, true) -> 1
-                                p.title.startsWith(q, true) -> 2
-                                else -> 3
-                            }
-                        buckets[i].add(found.source, p)
+                        buckets[p.tier(q)].add(found.source, p)
                         count++
+                    }
+                    if (!found.complete) {
+                        pending.getOrPut(found.source) { mutableListOf() }.add(found.pages)
+                    } else {
+                        val early = pending.remove(found.source)
+                        if (!found.failed) {
+                            fun retain(p: Page) = successful[p.tier(q)].add(found.source, p)
+                            early?.forEach { it.forEach(::retain) }
+                            found.pages.forEach(::retain)
+                        }
                     }
                     if (found.failed) {
                         failures++
@@ -133,7 +176,7 @@ fun searchProgressively(
                         published = TimeSource.Monotonic.markNow()
                         emit(
                             Batch(
-                                buckets.asSequence().flatMap { it.pages() }.take(limit).toList(),
+                                buckets.top(),
                                 scanned,
                                 count > limit,
                                 failures,
@@ -144,6 +187,7 @@ fun searchProgressively(
                                     }
                                 else emptyMap(),
                                 if (done) incomplete.toSet() else emptySet(),
+                                if (done && failures > 0) successful.top() else emptyList(),
                             )
                         )
                     }

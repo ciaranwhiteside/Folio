@@ -1949,11 +1949,11 @@ private fun Results(
         }
     }
     val notebook = personal.orEmpty()
-    var retry by remember { mutableIntStateOf(0) }
+    var retry by remember(sources, query, browse) { mutableIntStateOf(0) }
     var personalLimit by remember(query, searchBook) { mutableIntStateOf(2) }
     val scope = rememberCoroutineScope()
     var limit by remember(query, searchBook) { mutableIntStateOf(120) }
-    var result by remember(sources, query) { mutableStateOf(Batch(emptyList(), 0, false)) }
+    var result by remember(sources, query, browse) { mutableStateOf(Batch(emptyList(), 0, false)) }
     val loading = personal == null || (query.isNotBlank() && result.scanned < sources.size)
     val documentPreviewFull = remember(result.matchesByBook) {
         result.matchesByBook.any { (id, count) ->
@@ -1963,8 +1963,9 @@ private fun Results(
     LaunchedEffect(sources, query, browse, retry) {
         if (query.isBlank() || browse) return@LaunchedEffect
         // Single-volume title lookups should respond at typing speed.
-        if (sources.size > 8 || query.trim().length < 3) delay(140)
-        searchProgressively(sources, query, LIBRARY_LIMIT) { book, term, early ->
+        val previous = result.takeIf { retry > 0 && it.incomplete.isNotEmpty() }
+        if (previous == null && (sources.size > 8 || query.trim().length < 3)) delay(140)
+        searchSources(sources, query, LIBRARY_LIMIT, previous) { book, term, early ->
             if (sources.size == 1 && isDocumentId(book.id))
                 platform.searchSingleDocument(book, term, early)
             else platform.searchInStages(book, term, early)
@@ -2209,7 +2210,6 @@ private fun Results(
                             Modifier.weight(1f),
                         )
                         TextButton({
-                            result = Batch(emptyList(), 0, false)
                             retry++
                         }) {
                             Text("Retry")

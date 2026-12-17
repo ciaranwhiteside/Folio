@@ -7,6 +7,41 @@ import kotlinx.coroutines.flow.*
 
 class SearchStressTest {
     @Test
+    fun retriesOnlyIncompleteSourcesAndRestoresDisplacedHits() = runBlocking {
+        val books = List(10_000) { Book("$it", "Book $it", "") }
+        val failed = setOf("41", "9832")
+        val first = searchProgressively(books, "Sea", 2) { b, q, publish ->
+            if (b.id in failed) {
+                publish(listOf(Page(b.id, "partial", q)))
+                error("unavailable")
+            }
+            publish(listOf(Page(b.id, "early", "Sea ice")))
+            listOf(Page(b.id, "last", "Sea levels"))
+        }.last()
+        assertEquals(failed, first.pages.map { it.book }.toSet())
+        val calls = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val next = searchSources(books, "Sea", 2, first) { b, _, _ ->
+            calls.add(b.id)
+            if (b.id == "41") error("still offline")
+            emptyList()
+        }.toList()
+        assertEquals(failed.sorted(), calls.sorted())
+        assertEquals(9998, next.first().scanned)
+        assertEquals(listOf("0", "1"), next.last().pages.map { it.book })
+        assertEquals(setOf("41"), next.last().incomplete)
+        assertEquals(9998, next.last().matchesByBook.size)
+        val recovered = searchSources(books, "Sea", 2, next.last()) { b, q, _ ->
+            assertEquals("41", b.id)
+            listOf(Page(b.id, "fixed", q))
+        }.last()
+        assertEquals(listOf("41", "0"), recovered.pages.map { it.book })
+        assertEquals(2, recovered.matchesByBook["9999"])
+        assertTrue(recovered.more)
+        assertEquals(0, recovered.failures)
+        assertTrue(recovered.retained.isEmpty())
+    }
+
+    @Test
     fun fairRankingKeepsCountsBeyondDisplayLimit() = runBlocking {
         val books = List(5) { Book("$it", "Book $it", "") }
         val first = CompletableDeferred<Unit>()

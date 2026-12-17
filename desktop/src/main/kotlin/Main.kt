@@ -76,10 +76,7 @@ internal object Desktop : Platform {
         if (!book.id.startsWith("zim-")) return titles
         if (titles.isNotEmpty()) early(titles)
         return withContext(Dispatchers.IO) {
-            val hits =
-                runCatching { index.search(File(paths.get(book.id, "")), book, query) }
-                    .getOrDefault(emptyList())
-            hits
+            index.search(File(paths.get(book.id, "")), book, query)
                 .map { it.first.copy(matchText = it.second) }
                 .filterNot { hit -> titles.any { it.path == hit.path } }
         }
