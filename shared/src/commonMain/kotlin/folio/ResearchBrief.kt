@@ -121,7 +121,7 @@ internal fun ResearchBrief(query: String, titles: Map<String, String>, session: 
                     IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to comparison") }
                     Text("Research brief", style = MaterialTheme.typography.titleLarge)
                 }
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                LazyColumn(Modifier.weight(1f), state = session.briefScroll, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     item {
                         Text(query, style = MaterialTheme.typography.headlineSmall)
                         Text("Offline selection of excerpts from " + selected.size +

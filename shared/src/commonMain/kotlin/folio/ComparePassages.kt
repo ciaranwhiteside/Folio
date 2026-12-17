@@ -79,6 +79,7 @@ internal fun saveComparison(
 // Keep excerpts in memory only, outside the reader's navigation trail.
 class ComparisonSession(val pages: List<Page>) {
     var selected by mutableStateOf(emptyList<Page>())
+    internal var briefScroll = androidx.compose.foundation.lazy.LazyListState()
     internal var summary by mutableStateOf<List<BriefQuote>?>(null)
     var focused by mutableStateOf(false)
     val allState = LazyGridState()
@@ -135,7 +136,10 @@ fun ComparePassages(
                     scope.launch {
                         try {
                             val quotes = researchBrief(query, selected)
-                            if (session.selected == selected) session.summary = quotes
+                            if (session.selected == selected) {
+                                session.briefScroll = androidx.compose.foundation.lazy.LazyListState()
+                                session.summary = quotes
+                            }
                         } finally { preparing = false }
                     }
                 }, enabled = !saving && !preparing, modifier = Modifier.fillMaxWidth()) {

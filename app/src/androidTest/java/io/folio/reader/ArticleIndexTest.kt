@@ -80,6 +80,47 @@ class ArticleIndexTest {
         find(By.textContains(result.pages.first().title))
         if (device.hasObject(By.pkg("com.google.android.inputmethod.latin"))) device.pressBack()
         device.waitForIdle()
+        if (InstrumentationRegistry.getArguments().getString("comparison") == "brief") {
+            check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+            val pair = result.pages.filter { it.matchText.isNotBlank() }.take(2)
+            assertEquals(2, pair.size)
+            find(By.text("Compare passages")).click()
+            for (page in pair) {
+                val select = By.desc("Select " + page.title)
+                for (i in 1..4) {
+                    if (device.wait(Until.hasObject(select), 1000)) break
+                    val x = device.displayWidth / 2
+                    device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 2, 30)
+                }
+                find(select).click()
+                device.waitForIdle()
+            }
+            find(By.text("Create research brief")).click()
+            find(By.text("[1] " + book.title))
+            find(By.text("Copy brief with sources")).click()
+            find(By.text("Copied"))
+            val clipboard = ctx.getSystemService(android.content.ClipboardManager::class.java)
+            val copied = requireNotNull(clipboard.primaryClip).getItemAt(0).text.toString()
+            for ((i, page) in pair.withIndex()) {
+                assertTrue(copied.contains(page.title + " — " + book.title))
+                assertTrue(copied.contains("[${i + 1}]"))
+            }
+            val quote = copied.substringAfter("“").substringBefore("” [1]")
+            assertTrue(pair.any { it.matchText.contains(quote) })
+            find(By.text("Open source")).click()
+            find(By.clazz("android.widget.EditText").text(quote))
+            if (device.wait(Until.hasObject(By.text("Find middle")), 3000)) {
+                find(By.text("Find middle")).click()
+            }
+            find(By.textStartsWith("1/"))
+            find(By.desc("Close find")).click()
+            find(By.text("Contents"))
+            device.pressBack()
+            find(By.text("Research brief"))
+            find(By.desc("Back to comparison")).click()
+            find(By.text("Selected (2)"))
+            return@runBlocking
+        }
         if (InstrumentationRegistry.getArguments().getString("comparison") == "yes") {
             check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
             check(library.read("saved").orEmpty().isEmpty() && library.read("notes").orEmpty().isEmpty())
