@@ -1,6 +1,6 @@
 # Folio for Android · privacy draft
 
-This draft covers version 0.19. The publisher must supply a public contact, effective date and hosting location before release.
+This draft covers version 0.20. The publisher must supply a public contact, effective date and hosting location before release.
 
 ## Edition checks
 
