@@ -95,6 +95,9 @@ internal fun excerptPassage(raw: String, term: String): String {
     val phrase = term.trim().replace(excerptSpaces, " ")
     if (phrase.isBlank()) return ""
     if (text.contains(phrase, ignoreCase = true)) return phrase
+    if (text.hasPresentationGlyphs() || phrase.hasPresentationGlyphs()) {
+        documentRanges(text, phrase).firstOrNull()?.let { return text.substring(it) }
+    }
     val words = excerptWords.findAll(phrase).map { it.value }.distinctBy { it.lowercase() }.take(13).toList()
     if (words.size !in 2..12) return ""
     val span = excerptCluster(text, words) ?: return ""
@@ -115,7 +118,10 @@ fun searchExcerpt(raw: String, query: String, before: Int = 16): AnnotatedString
     val text = raw.trim().replace(excerptSpaces, " ")
     val phrase = query.trim().replace(excerptSpaces, " ")
     if (phrase.isEmpty()) return AnnotatedString(text.previewSlice(0))
-    val exact = text.indexOf(phrase, ignoreCase = true)
+    val formatted = text.hasPresentationGlyphs() || phrase.hasPresentationGlyphs()
+    // Prefer the literal spelling that openSearchResult will send to Find.
+    val literal = text.indexOf(phrase, ignoreCase = true)
+    val exact = if (literal < 0 && formatted) documentRanges(text, phrase).firstOrNull()?.first ?: -1 else literal
     val words = if (exact >= 0) emptyList() else
         excerptWords.findAll(phrase.take(512)).take(12).map { it.value }.distinctBy { it.lowercase() }.toList()
     val ranges = mutableListOf<IntRange>()
@@ -130,7 +136,13 @@ fun searchExcerpt(raw: String, query: String, before: Int = 16): AnnotatedString
     }
     val prefix = if (start > 0) "… " else ""
     val visible = prefix + text.previewSlice(start)
-    if (exact >= 0) return highlight(visible, phrase)
+    if (exact >= 0) {
+        if (!formatted) return highlight(visible, phrase)
+        return buildAnnotatedString {
+            append(visible)
+            for (range in documentRanges(visible, phrase)) addStyle(searchMarker, range.first, range.last + 1)
+        }
+    }
     return buildAnnotatedString {
         append(visible)
         val offset = prefix.length - start

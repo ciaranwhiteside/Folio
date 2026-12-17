@@ -1,6 +1,7 @@
 package io.folio.reader
 
 import folio.Page
+import folio.hasPresentationGlyphs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -35,7 +36,7 @@ internal fun EpubSource.chapterHit(path: String, query: String): DocumentHit? {
     val text = body.text()
     documentExcerpt(text, query)?.let { return DocumentHit(it, query) }
     // WebView Find needs the source glyphs even when the user typed expanded letters.
-    if (folio.documentSearchText(query) == query && text.none { it in '\uFB00'..'\uFB06' || it == '\u00ad' }) return null
+    if (!query.hasPresentationGlyphs() && !text.hasPresentationGlyphs()) return null
     val range = folio.documentRanges(text, query).firstOrNull() ?: return null
     val source = text.substring(range)
     return documentExcerpt(text, source)?.let { DocumentHit(it, source) }

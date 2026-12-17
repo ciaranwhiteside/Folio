@@ -3,6 +3,25 @@ package folio
 import kotlin.test.*
 
 class SearchExcerptTest {
+    @Test fun formattedPhrasesOpenWithTheirOriginalSpelling() {
+        val source = "oﬃce co\u00adoperate"
+        val query = "office cooperate"
+        val raw = "office " + "🌊 offshore ".repeat(150) + "$source, then $source"
+        val preview = searchExcerpt(raw, query, before = 0)
+        assertEquals("… $source, then $source", preview.text)
+        assertEquals(listOf(source, source), preview.spanStyles.map { preview.text.substring(it.start, it.end) })
+        assertEquals(source, Page("zim-test", "p", "Article", matchText = raw).openSearchResult(query).findPassage)
+        assertEquals(query, excerptPassage(query, source))
+    }
+
+    @Test fun mixedSpellingsHighlightEachGlyphOnce() {
+        val preview = searchExcerpt("office oﬃce of\u00adfice", "office")
+        assertEquals(listOf("office", "oﬃce", "of\u00adfice"),
+            preview.spanStyles.map { preview.text.substring(it.start, it.end) })
+        assertEquals(1, searchExcerpt("ﬃ", "f").spanStyles.size)
+        assertEquals("… office", searchExcerpt("oﬃce " + "notes ".repeat(200) + "office", "office", 0).text)
+    }
+
     @Test fun latePhraseBeatsEarlierScatteredTerms() {
         val raw = "greenhouse " + "unrelated ".repeat(65) + "more GREENHOUSE\n gases remain"
         val preview = searchExcerpt(raw, "greenhouse gases")
