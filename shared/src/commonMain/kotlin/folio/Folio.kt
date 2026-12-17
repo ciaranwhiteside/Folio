@@ -673,7 +673,7 @@ fun Folio(
                                     active != null -> {
                                         Heading(active.title, Modifier.weight(1f), 20)
                                         platform.ShareCollection(active)
-                                        if (active.pages.isEmpty())
+                                        if (active.pages.isEmpty() || isDocumentId(active.id))
                                             Action(
                                                 Icons.Outlined.DeleteOutline,
                                                 "Remove archive",
@@ -718,7 +718,7 @@ fun Folio(
                                             ) {
                                                 Icon(
                                                     Icons.Rounded.Add,
-                                                    "Open ZIM, PDF or EPUB",
+                                                    platform.openFileLabel,
                                                     tint = colors.surface,
                                                 )
                                             }
@@ -910,7 +910,7 @@ fun Folio(
                                             }
                                         }
                                         if (active.pages.isNotEmpty()) {
-                                            item { ShelfHeading("In this guide") }
+                                            item { ShelfHeading(if (isDocumentId(active.id)) "Pages" else "In this guide") }
                                             items(active.pages) { p ->
                                                 Entry(
                                                     p.title,

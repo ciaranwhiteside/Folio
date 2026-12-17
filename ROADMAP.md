@@ -25,7 +25,7 @@ Extend the [feature matrix](COMPATIBILITY.md) against pinned Kiwix revisions. Re
 
 ## 4. Expand without risking local data
 
-Verify portable notebook and library round trips before adding optional sync. Test local sharing with disconnected peers, interrupted transfers and corrupt input. Require offline operation, source citations and explicit opt-in for local AI. For iOS, first isolate JVM dependencies from the shared reader, then build a native archive adapter and validate document access, search and rendering on Apple hardware. The shared module currently targets Android and JVM.
+Verify portable notebook and library round trips before adding optional sync. Test local sharing with disconnected peers, interrupted transfers and corrupt input. Require offline operation, source citations and explicit opt-in for local AI. The [experimental iOS host](ios/README.md) adds opt-in Kotlin targets and a Swift PDFKit text importer. Shared metadata and the portable reader tests pass on Windows. Verify native linking, persistence and rendering on Apple hardware, then add a native ZIM adapter.
 
 ## Recent engineering record
 

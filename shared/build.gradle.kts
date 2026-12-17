@@ -6,6 +6,14 @@ plugins {
 kotlin {
     android { namespace = "io.folio.shared"; compileSdk { version = release(37) { minorApiLevel = 1 } }; minSdk = 26 }
     jvm()
+    if (providers.gradleProperty("folioIos").orNull == "true") {
+        listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+            target.binaries.framework {
+                baseName = "FolioShared"
+                isStatic = true
+            }
+        }
+    }
     sourceSets {
         commonMain.dependencies {
             api("org.jetbrains.compose.material3:material3:1.13.0")

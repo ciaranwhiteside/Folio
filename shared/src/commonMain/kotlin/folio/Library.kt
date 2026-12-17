@@ -188,6 +188,7 @@ interface Platform {
     suspend fun storage(): StorageSnapshot? = null
     suspend fun removeSearchIndex(book: Book): Boolean = false
 
+    val openFileLabel: String get() = "Open ZIM, PDF or EPUB"
     val supportsPdfSearch: Boolean get() = true
     val supportsDownloads: Boolean
         get() = false

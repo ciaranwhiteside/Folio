@@ -114,7 +114,7 @@ internal fun Listing.byline() =
 internal fun Explore(platform: Platform, enabled: Boolean) {
     if (!enabled) {
         Text(
-            "Use + in Library to open a ZIM file. Catalog downloads are available on Android.",
+            "Use + in Library to import a file. Catalog downloads are unavailable on this device.",
             Modifier.padding(20.dp),
         )
         return

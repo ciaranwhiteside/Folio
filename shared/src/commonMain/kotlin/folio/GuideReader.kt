@@ -34,6 +34,7 @@ internal fun Reader(page: Page, zoom: Int, platform: Platform, open: (Page) -> U
         }
     }
     val guide = guides.find { it.id == page.book }
+        ?: platform.archives.value.find { it.id == page.book }
     val index = guide?.pages?.indexOfFirst { it.path == page.path } ?: -1
     val next = guide?.pages?.getOrNull(index + 1)
     val design = LocalReadingDesign.current
@@ -41,7 +42,8 @@ internal fun Reader(page: Page, zoom: Int, platform: Platform, open: (Page) -> U
     val c = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            Landscape(page.book, Modifier.fillMaxWidth().height(190.dp), true)
+            if (!isDocumentId(page.book)) Landscape(page.book, Modifier.fillMaxWidth().height(190.dp), true)
+            else Spacer(Modifier.height(22.dp))
             Column(
                 Modifier.fillMaxWidth()
                     .offset(y = (-22).dp)
