@@ -896,6 +896,49 @@ class DocumentReaderTest {
     }
 
     @Test
+    fun longPdfFinder() {
+        Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 35)
+        val file = File.createTempFile("finder", ".pdf", context.cacheDir)
+        val prefs = context.getSharedPreferences("linked-zim", 0)
+        val id = "link-doc-test-" + java.util.UUID.randomUUID()
+        try {
+            val pdf = PdfDocument()
+            try {
+                val paint = Paint().apply { textSize = 18f }
+                for (n in 1..125) {
+                    val page = pdf.startPage(PdfDocument.PageInfo.Builder(400, 560, n).create())
+                    page.canvas.drawText("Aurora station $n", 24f, 100f, paint)
+                    pdf.finishPage(page)
+                }
+                file.outputStream().use { pdf.writeTo(it) }
+            } finally { pdf.close() }
+            prefs.edit().putString(id, JSONObject().put("uri", android.net.Uri.fromFile(file).toString())
+                .put("format", "pdf").put("info", "Linked · PDF").put("title", "Stations").toString()).commit()
+            open(Page(id, "", "Stations"))
+            press("Search document")
+            fun enter(text: String) {
+                requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000)).text = text
+            }
+            enter("Aurora")
+            see("125 matches")
+            see("Last").click()
+            see("Aurora station 125")
+            shot("finder125")
+            see("First").click()
+            see("Aurora station 1")
+            enter("station 125")
+            see("1 match")
+            see("Aurora station 125").click()
+            documentPosition("Page 125 of 125", "Page 125 of 125. Go to page")
+            see("Aurora station 125")
+            shot("finder125selected")
+        } finally {
+            prefs.edit().remove(id).commit()
+            file.delete()
+        }
+    }
+
+    @Test
     fun pdfPaging() {
         val f = File(context.cacheDir, "pages.pdf")
         val pdf = PdfDocument()

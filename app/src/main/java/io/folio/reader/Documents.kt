@@ -309,12 +309,17 @@ private fun DocumentFinder(
     val hits = remember(q) { mutableStateListOf<Pair<Int, DocumentHit>>() }
     var scanned by remember(q) { mutableIntStateOf(0) }
     var failed by remember(q) { mutableIntStateOf(0) }
+    var truncated by remember(q) { mutableStateOf(false) }
+    val results = remember(q) { LazyListState() }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(q) {
         if (q.isBlank()) return@LaunchedEffect
         delay(230)
-        val ui = currentCoroutineContext()
         withContext(Dispatchers.IO) {
             var errors = 0
+            var found = 0
+            val pending = mutableListOf<Pair<Int, DocumentHit>>()
+            var last = System.nanoTime()
             for (i in 0 until count) {
                 ensureActive()
                 val excerpt =
@@ -330,15 +335,27 @@ private fun DocumentFinder(
                         errors++
                         null
                     }
-                if (excerpt != null || i % 8 == 0 || i == count - 1) {
-                    val full =
-                        withContext(ui) {
-                            if (excerpt != null) hits.add(i to excerpt)
+                if (excerpt != null) {
+                    if (++found > LIBRARY_LIMIT) {
+                        withContext(Dispatchers.Main.immediate) {
+                            hits.addAll(pending)
                             scanned = i + 1
                             failed = errors
-                            hits.size >= 100
+                            truncated = true
                         }
-                    if (full) break
+                        break
+                    }
+                    pending.add(i to excerpt)
+                }
+                if ((found == 1 && excerpt != null) || pending.size == 16 || i == count - 1 ||
+                    System.nanoTime() - last >= 100_000_000L) {
+                    withContext(Dispatchers.Main.immediate) {
+                        hits.addAll(pending)
+                        scanned = i + 1
+                        failed = errors
+                    }
+                    pending.clear()
+                    last = System.nanoTime()
                 }
             }
         }
@@ -357,18 +374,39 @@ private fun DocumentFinder(
                     },
                 )
                 if (q.isNotEmpty()) {
-                    when {
-                        hits.size >= 100 && scanned < count ->
-                            Text("First 100 results · Refine your search")
-                        scanned < count -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                        hits.isEmpty() ->
+                    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+                    val working = !truncated && scanned < count
+                    if (working) LinearProgressIndicator(
+                        progress = { scanned.toFloat() / count.coerceAtLeast(1) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (hits.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                if (epub == null) "No matches in selectable text"
-                                else "No matches in this book"
+                                when {
+                                    truncated -> "First $LIBRARY_LIMIT matches"
+                                    hits.size == 1 -> "1 match"
+                                    else -> "${hits.size} matches"
+                                },
+                                Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
                             )
+                            if (hits.size > 3) {
+                                TextButton({
+                                    focus.clearFocus()
+                                    scope.launch { results.scrollToItem(0) }
+                                }) { Text("First") }
+                                TextButton({
+                                    focus.clearFocus()
+                                    scope.launch { results.scrollToItem(hits.lastIndex) }
+                                }) { Text("Last") }
+                            }
+                        }
+                    } else if (!working && failed < count) {
+                        Text(if (epub == null) "No matches in selectable text"
+                            else if (failed > 0) "No matches in readable chapters" else "No matches in this book")
                     }
                     if (failed > 0) Text("Couldn’t read $failed of $scanned sections")
-                    LazyColumn(Modifier.heightIn(max = 330.dp)) {
+                    LazyColumn(Modifier.heightIn(max = 330.dp), state = results) {
                         items(hits) { (i, hit) ->
                             val s = hit.preview
                             Column(
