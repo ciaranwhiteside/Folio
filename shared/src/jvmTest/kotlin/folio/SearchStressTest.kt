@@ -7,6 +7,19 @@ import kotlinx.coroutines.flow.*
 
 class SearchStressTest {
     @Test
+    fun latePreviewProvidesNavigationOnlyWhenTapped() {
+        val title = Page("zim-1", "Greenhouse", "Greenhouse Gases")
+        val text = "Unlike other gases, greenhouse gases absorb radiation."
+        val opened = title.openSearchResult("gases greenhouse", text)
+        assertEquals("gases, greenhouse", opened.findPassage)
+        assertEquals("", opened.matchText)
+        assertEquals(title, title.openSearchResult("gases greenhouse"))
+        assertEquals(title, title.openSearchResult("gases greenhouse", ""))
+        assertEquals("", title.copy(anchor = "History").openSearchResult("gases", text).findPassage)
+        assertEquals("", title.copy(book = "doc-1").openSearchResult("gases", text).findPassage)
+    }
+
+    @Test
     fun passageRequestsStayWithTheOpenedResult() {
         val page = Page("zim-1", "Ice", "Ice")
         val hit = page.copy(matchText = "A layer of SEA ICE covers the coast.")

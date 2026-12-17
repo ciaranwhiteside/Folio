@@ -1904,7 +1904,7 @@ private fun SearchLead(
     query: String,
     marked: Boolean,
     toggle: () -> Unit,
-    open: () -> Unit,
+    open: (Page) -> Unit,
 ) {
     var snippet by remember(page) { mutableStateOf(page.matchText) }
     var photo by remember(page) { mutableStateOf<ImageBitmap?>(null) }
@@ -1919,7 +1919,7 @@ private fun SearchLead(
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(rounded)
             .background(colors.primary.copy(alpha = .09f))
-            .clickable(onClick = open)
+            .clickable(onClickLabel = "Open article") { open(page.openSearchResult(query)) }
             .padding(start = 18.dp, top = 8.dp, end = 12.dp, bottom = 18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1957,7 +1957,7 @@ private fun SearchLead(
         if (snippet.isNotBlank())
             Text(
                 rememberSearchExcerpt(snippet, query, before = 24),
-                Modifier.padding(top = 6.dp),
+                Modifier.fillMaxWidth().openPreview(page, query, snippet, open).padding(top = 6.dp),
                 fontSize = 15.sp,
                 lineHeight = 21.sp,
                 maxLines = 3,
@@ -2376,9 +2376,8 @@ private fun Results(
                             query,
                             (first.book to first.path) in savedKeys,
                             { toggle(first) },
-                        ) {
-                            open(first.openSearchResult(query))
-                        }
+                            open,
+                        )
                     }
                 items(result.pages.take(limit).drop(1)) { page ->
                     ResultRow(
@@ -2388,9 +2387,8 @@ private fun Results(
                         query,
                         (page.book to page.path) in savedKeys,
                         { toggle(page) },
-                    ) {
-                        open(page.openSearchResult(query))
-                    }
+                        open,
+                    )
                 }
             }
             if (!browse && (result.more || result.pages.size > limit) && !loading)

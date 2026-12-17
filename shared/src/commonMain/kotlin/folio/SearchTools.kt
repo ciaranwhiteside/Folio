@@ -141,6 +141,15 @@ internal fun SourcePicker(
     )
 }
 
+// The preview can arrive after the title. Only a tap on its text should
+// change where a title-only result opens.
+@Composable
+internal fun Modifier.openPreview(page: Page, query: String, text: String, open: (Page) -> Unit): Modifier {
+    val target = remember(page, query, text) { page.openSearchResult(query, text) }
+    val label = if (target.findPassage.isBlank()) "Open article" else "Find passage in article"
+    return clickable(onClickLabel = label) { open(target) }
+}
+
 @Composable
 internal fun ResultRow(
     platform: Platform,
@@ -149,15 +158,16 @@ internal fun ResultRow(
     query: String,
     marked: Boolean,
     toggle: () -> Unit,
-    open: () -> Unit,
+    open: (Page) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
+    val openResult = { open(page.openSearchResult(query)) }
     var expanded by remember(page, query) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(
                 Modifier.weight(1f)
-                    .clickable(onClickLabel = "Open article", onClick = open)
+                    .clickable(onClickLabel = "Open article", onClick = openResult)
                     .heightIn(min = 60.dp)
                     .padding(vertical = 14.dp)
             ) {
@@ -193,7 +203,7 @@ internal fun ResultRow(
         if (!expanded && page.matchText.isNotBlank()) {
             Text(
                 rememberSearchExcerpt(page.matchText, query),
-                Modifier.fillMaxWidth().clickable(onClick = open).padding(bottom = 14.dp),
+                Modifier.fillMaxWidth().clickable(onClick = openResult).padding(bottom = 14.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -211,7 +221,7 @@ internal fun ResultRow(
                 Text(
                     if (body.isBlank()) AnnotatedString("No text preview. Open the article to read it.")
                     else rememberSearchExcerpt(body, query, before = 52),
-                    Modifier.fillMaxWidth().clickable(onClick = open).padding(bottom = 16.dp),
+                    Modifier.fillMaxWidth().openPreview(page, query, body, open).padding(bottom = 16.dp),
                     maxLines = 6,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
