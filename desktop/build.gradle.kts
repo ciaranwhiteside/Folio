@@ -23,6 +23,14 @@ tasks.test {
         if (strict) check(fixtures.all { it.isFile }) { "Missing archive fixtures: " + fixtures.filterNot { it.isFile }.joinToString() }
     }
 }
+tasks.register<JavaExec>("liveResume") {
+    group = "verification"
+    description = "Interrupt and resume pinned Gutenberg and Wikipedia ZIMs twice over HTTPS"
+    dependsOn("testClasses")
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("LiveResume")
+    args(temporaryDir.absolutePath)
+}
 tasks.register<JavaExec>("renderCovers") {
     dependsOn("classes")
     classpath = sourceSets.main.get().runtimeClasspath
