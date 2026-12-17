@@ -4,6 +4,14 @@ import java.net.*
 import kotlin.test.*
 
 class CompatibilityTest {
+    private fun waitUntil(condition: () -> Boolean) {
+        repeat(500) {
+            if (condition()) return
+            Thread.sleep(10)
+        }
+        fail("Transfer state did not change")
+    }
+
     @Test
     fun safeDownloadNames() {
         val header = shareDisposition("../Éire\r\nX: \"Atlas\"")
@@ -25,13 +33,6 @@ class CompatibilityTest {
                     client.connect(InetSocketAddress(url.host, url.port))
                     client.getOutputStream().write("GET ${url.path} HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
                     assertTrue(client.getInputStream().read() >= 0)
-                    fun waitUntil(condition: () -> Boolean) {
-                        repeat(500) {
-                            if (condition()) return
-                            Thread.sleep(10)
-                        }
-                        fail("Transfer state did not change")
-                    }
                     waitUntil { server.activeTransfers == 1 && server.bytesSent > 0 }
                     server.close()
                     waitUntil { server.activeTransfers == 0 }
@@ -69,6 +70,7 @@ class CompatibilityTest {
                 val first = request("0.zim").apply { setRequestProperty("Range", "bytes=2-4") }
                 assertEquals("pha", first.inputStream.bufferedReader().use { it.readText() })
                 assertEquals("second", request("1.zim").inputStream.bufferedReader().use { it.readText() })
+                waitUntil { server.activeTransfers == 0 }
                 assertEquals(9L, server.bytesSent)
                 b.writeText("changed archive")
                 assertEquals(410, request("1.zim").responseCode)
@@ -113,6 +115,8 @@ class CompatibilityTest {
                 )
             }
             assertFalse(server.isRunning)
+            // A client can receive the last byte before the sender resumes from write().
+            waitUntil { server.activeTransfers == 0 }
             assertEquals(16L, server.bytesSent)
             assertFails { connect().inputStream }
         } finally {

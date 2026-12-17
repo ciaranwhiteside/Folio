@@ -12,6 +12,10 @@ import org.jsoup.Jsoup
 
 // Each WebView request owns a separate archive cursor. Share the XZ memory budget.
 private val xzSlot = Semaphore(1, true)
+// A slow receiver must not occupy the local reader's XZ slot. Limit shared
+// decoding to one stream across sessions, including Zstandard dictionaries.
+private val sharedMediaSlot = Semaphore(1, true)
+private typealias MediaWindow = (Long, (Long, Long) -> InputStream) -> Unit
 
 private val smallWords = setOf("a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to", "with")
 
@@ -205,6 +209,7 @@ class LocalZim(
         limit: Long = 8_000_000,
         indexing: Boolean = false,
         check: () -> Unit = {},
+        window: MediaWindow? = null,
     ): ByteArray {
         require(e.first in 0 until header.getInt(28) && e.second >= 0)
         // Directory order can be unrelated to cluster order. Only read ahead after
@@ -218,6 +223,16 @@ class LocalZim(
         seek(offset)
         val kind = input.readUnsignedByte()
         val width = if (kind and 16 == 0) 4 else 8
+        if (window != null) {
+            require((kind and 15) in 4..5)
+            while (!sharedMediaSlot.tryAcquire(50, TimeUnit.MILLISECONDS)) check()
+            try {
+                check()
+                return decodeBlob(e, kind, width, out, limit, check, false, window)
+            } finally {
+                sharedMediaSlot.release()
+            }
+        }
         if (kind and 15 != 4) return decodeBlob(e, kind, width, out, limit, check, repeated)
         while (!xzSlot.tryAcquire(50, TimeUnit.MILLISECONDS)) check()
         try {
@@ -230,6 +245,7 @@ class LocalZim(
 
     private fun decodeBlob(
         e: Entry, kind: Int, width: Int, out: OutputStream?, limit: Long, check: () -> Unit, indexing: Boolean,
+        window: MediaWindow? = null,
     ): ByteArray {
         val raw = Channels.newInputStream(channel)
         val stream =
@@ -283,6 +299,16 @@ class LocalZim(
             val size = readOffset() - begin
             if (size > limit) throw EOFException("limit")
             require(size >= 0 && begin in (skip + 2 * width)..128_000_000)
+            if (window != null) {
+                var opened = false
+                window(size) { start, length ->
+                    require(!opened && start >= 0 && length >= 0 && start <= size - length)
+                    opened = true
+                    advance(begin - skip - 2 * width + start)
+                    bounded(data, length)
+                }
+                return byteArrayOf()
+            }
             advance(begin - skip - 2 * width)
             if (out == null) return ByteArray(size.toInt()).also { data.readFully(it) }
             val buf = ByteArray(65536)
@@ -543,7 +569,19 @@ class LocalZim(
     fun mediaStream(skip: Long, length: Long): InputStream {
         require(skip >= 0 && length >= 0 && skip <= channel.size() - channel.position() - length)
         channel.position(channel.position() + skip)
-        return object : FilterInputStream(source) {
+        return bounded(source, length)
+    }
+
+    internal fun compressedMedia(
+        path: String, check: () -> Unit, serve: (Long, (Long, Long) -> InputStream) -> Unit,
+    ) {
+        val item = target(path)
+        require(types[item.mime].substringBefore(';').lowercase() in nearbyMediaTypes)
+        blob(item, limit = 512L * 1024 * 1024, check = check, window = serve)
+    }
+
+    private fun bounded(input: InputStream, length: Long): InputStream {
+        return object : FilterInputStream(input) {
             var remaining = length
 
             override fun read(): Int {

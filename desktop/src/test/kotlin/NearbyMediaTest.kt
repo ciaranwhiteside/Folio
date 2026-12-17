@@ -11,7 +11,7 @@ class NearbyMediaTest {
     private val clip = File("src/test/resources/fixture.webm").readBytes()
 
     // One article and one video in a single cluster, followed by unrelated bytes.
-    private fun fixture(compressed: Boolean, test: (String) -> Unit) {
+    private fun fixture(compressed: Boolean, clip: ByteArray = this.clip, xz: Boolean = false, test: (String) -> Unit) {
         val file = File.createTempFile("nearby", ".zim")
         try {
             val html = """<h1>Field recording</h1><video autoplay onplay="bad()">
@@ -19,7 +19,13 @@ class NearbyMediaTest {
             val raw = ByteBuffer.allocate(12 + html.size + clip.size).order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(12).putInt(12 + html.size).putInt(12 + html.size + clip.size)
                 .put(html).put(clip).array()
-            val data = if (compressed) com.github.luben.zstd.Zstd.compress(raw) else raw
+            val data = when {
+                xz -> java.io.ByteArrayOutputStream().apply {
+                    org.tukaani.xz.XZOutputStream(this, org.tukaani.xz.LZMA2Options(0)).use { it.write(raw) }
+                }.toByteArray()
+                compressed -> com.github.luben.zstd.Zstd.compress(raw)
+                else -> raw
+            }
             val header = ByteBuffer.allocate(400).order(ByteOrder.LITTLE_ENDIAN)
             header.putInt(0x044d495a).putShort(6).putShort(1)
             header.position(24)
@@ -35,7 +41,7 @@ class NearbyMediaTest {
             }
             file.outputStream().use {
                 it.write(header.array())
-                it.write(if (compressed) 5 else 1)
+                it.write(if (xz) 4 else if (compressed) 5 else 1)
                 it.write(data)
                 it.write(ByteArray(16) { 42 })
             }
@@ -59,6 +65,32 @@ class NearbyMediaTest {
             assertEquals(416, request("bytes=${clip.size}-").responseCode)
             assertEquals(416, request("bytes=3-9999999999999999999999").responseCode)
             assertEquals(415, request("bytes=0-", "Article").responseCode)
+        }
+    }
+
+    @Test fun largeCompressedMediaSeekAndResume() {
+        val large = ByteArray(12 * 1024 * 1024 + 97) { (it * 37 + it / 617).toByte() }
+        for (xz in listOf(false, true)) fixture(true, large, xz) { base ->
+            fun request() = URL("$base?media=clip.webm").openConnection(Proxy.NO_PROXY) as HttpURLConnection
+            val head = request().apply { requestMethod = "HEAD" }
+            assertEquals(large.size, head.contentLength)
+            for (start in listOf(11_000_000, 128, large.size - 3)) {
+                val end = minOf(start + 4095, large.lastIndex)
+                val part = request().apply { setRequestProperty("Range", "bytes=$start-$end") }
+                assertEquals(206, part.responseCode)
+                assertContentEquals(large.copyOfRange(start, end + 1), part.inputStream.use { it.readBytes() })
+            }
+            val expected = java.security.MessageDigest.getInstance("SHA-256").digest(large)
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            request().inputStream.use { stream ->
+                val buffer = ByteArray(32768)
+                while (true) {
+                    val n = stream.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                }
+            }
+            assertContentEquals(expected, digest.digest())
         }
     }
 

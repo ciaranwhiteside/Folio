@@ -41,9 +41,9 @@ internal class LocalShare(
         (root + if (catalog == null) "collection.zim" else "$index.zim") to archive
     }.toMap()
     private val sent = AtomicLong()
-    private val transfers = AtomicInteger()
+    private val transfers = ConcurrentHashMap<Socket, AtomicLong>()
     val bytesSent get() = sent.get()
-    val activeTransfers get() = transfers.get()
+    val activeTransfers get() = transfers.size
     val isRunning get() = running.get()
     private val running = AtomicBoolean(true)
     private val path = if (catalog == null) root + "collection.zim" else root
@@ -61,6 +61,14 @@ internal class LocalShare(
 
     init {
         timer.schedule({ close() }, minutes.toLong(), TimeUnit.MINUTES)
+        // Read timeouts cannot interrupt a stalled socket write. One timer per
+        // session also avoids accumulating scheduled jobs for short range requests.
+        timer.scheduleAtFixedRate({
+            for ((socket, activity) in transfers) {
+                if (System.nanoTime() - activity.get() > TimeUnit.SECONDS.toNanos(60))
+                    runCatching { socket.close() }
+            }
+        }, 15, 15, TimeUnit.SECONDS)
         thread(isDaemon = true, name = "Folio share") {
             try {
                 while (running.get()) {
@@ -134,7 +142,8 @@ internal class LocalShare(
                     "Accept-Ranges: bytes\r\nContent-Length: $left\r\n",
             )
             if (verb == "HEAD" || left == 0L) return
-            transfers.incrementAndGet()
+            val lastWrite = AtomicLong(System.nanoTime())
+            transfers[socket] = lastWrite
             try {
                 source(start, left).use { data ->
                     val buffer = ByteArray(128 * 1024)
@@ -142,12 +151,13 @@ internal class LocalShare(
                         val count = data.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
                         if (count < 0) break
                         output.write(buffer, 0, count)
+                        lastWrite.set(System.nanoTime())
                         sent.addAndGet(count.toLong())
                         left -= count
                     }
                 }
             } finally {
-                transfers.decrementAndGet()
+                transfers.remove(socket)
             }
         }
         fun respond(response: NearbyResponse, status: String = "200 OK") {
@@ -178,11 +188,11 @@ internal class LocalShare(
                                 started = true
                                 stream(raw.second, mime, "inline", zim::mediaStream)
                             } else {
-                                // Compressed entries use LocalZim's bounded resource decoder.
-                                val bytes = zim.resource(name).second
-                                started = true
-                                stream(bytes.size.toLong(), mime, "inline") { start, length ->
-                                    ByteArrayInputStream(bytes, start.toInt(), length.toInt())
+                                zim.compressedMedia(name, {
+                                    if (!running.get() || socket.isClosed) throw InterruptedIOException()
+                                }) { size, source ->
+                                    started = true
+                                    stream(size, mime, "inline", source)
                                 }
                             }
                         }
