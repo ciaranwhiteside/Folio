@@ -279,6 +279,14 @@ fun main(args: Array<String>) {
     launchFolio()
 }
 
+internal fun pdfOrArticleCommand(event: KeyEvent): String? =
+    when {
+        event.type != KeyEventType.KeyDown -> null
+        event.key == Key.F3 -> if (event.isShiftPressed) "previous" else "next"
+        (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> "find"
+        else -> null
+    }
+
 private fun launchFolio() = application {
     val articleKeys = remember { MutableSharedFlow<String>(extraBufferCapacity = 4) }
     val keys = remember { MutableSharedFlow<WorkspaceCommand>(extraBufferCapacity = 8) }
@@ -298,13 +306,7 @@ private fun launchFolio() = application {
                     }
                 else if (event.isAltPressed && event.key == Key.DirectionLeft) WorkspaceCommand.Back
                 else if (event.key == Key.F11) WorkspaceCommand.Focus else null
-            val article =
-                when {
-                    event.type != KeyEventType.KeyDown -> null
-                    event.key == Key.F3 -> if (event.isShiftPressed) "previous" else "next"
-                    (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> "find"
-                    else -> null
-                }
+            val article = pdfOrArticleCommand(event)
             if (article != null && articleKeys.subscriptionCount.value > 0)
                 articleKeys.tryEmit(article)
             else cmd != null && keys.tryEmit(cmd)

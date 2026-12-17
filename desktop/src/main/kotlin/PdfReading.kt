@@ -5,6 +5,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import folio.*
 import io.folio.reader.documentTerm
 import java.io.File
@@ -18,6 +23,7 @@ internal fun PdfTextPanel(
     query: String,
     error: String? = null,
     clear: () -> Unit = {},
+    steps: Flow<Int> = emptyFlow(),
     original: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -30,7 +36,7 @@ internal fun PdfTextPanel(
                 FilledTonalButton(original) { Text("Show original page") }
             }
         } else {
-            PdfPassages(text, index + 1, size, query, clear) { scroll ->
+            PdfPassages(text, index + 1, size, query, clear, steps) { scroll ->
                 VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
             }
         }
@@ -59,7 +65,18 @@ internal fun PdfSearch(file: File, initial: String, close: () -> Unit, select: (
         title = { Text("Find in PDF") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(),
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(focus) { focus.requestFocus() }
+                OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth()
+                    .focusRequester(focus)
+                    .onPreviewKeyEvent { event ->
+                        val first = hits?.firstOrNull()
+                        if (event.type == KeyEventType.KeyDown &&
+                            (event.key == Key.Enter || event.key == Key.NumPadEnter) && first != null) {
+                            select(first.path.toInt() - 1, query)
+                            true
+                        } else false
+                    },
                     label = { Text("Search all pages") }, singleLine = true)
                 val pages = hits
                 when {

@@ -12,6 +12,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 // Keep original offsets so a phrase split across PDF lines can be selected without reflowing it.
 fun pdfMatches(text: String, query: String): List<IntRange> {
@@ -44,11 +46,16 @@ fun PdfPassages(
     size: Int,
     query: String,
     clear: () -> Unit,
+    steps: Flow<Int> = emptyFlow(),
     scrollbar: @Composable BoxScope.(ScrollState) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val matches = remember(text, query) { pdfMatches(text, query) }
     var selected by remember(text, query) { mutableIntStateOf(0) }
+    fun step(delta: Int) {
+        if (matches.isNotEmpty()) selected = (selected + delta).mod(matches.size)
+    }
+    LaunchedEffect(steps, text, query) { steps.collect { step(it) } }
     val active = matches.getOrNull(selected)
     val scroll = rememberScrollState()
     var layout by remember(text, size) { mutableStateOf<TextLayoutResult?>(null) }
@@ -89,10 +96,10 @@ fun PdfPassages(
                     style = MaterialTheme.typography.labelLarge,
                 )
                 if (matches.size > 1) {
-                    IconButton({ selected = (selected + matches.size - 1) % matches.size }) {
+                    IconButton({ step(-1) }) {
                         Icon(Icons.Outlined.KeyboardArrowUp, "Previous match on page")
                     }
-                    IconButton({ selected = (selected + 1) % matches.size }) {
+                    IconButton({ step(1) }) {
                         Icon(Icons.Outlined.KeyboardArrowDown, "Next match on page")
                     }
                 }

@@ -159,7 +159,12 @@ private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> U
 }
 
 @Composable
-private fun PdfView(file: File, page: Page, textSize: Int) {
+internal fun PdfView(
+    file: File,
+    page: Page,
+    textSize: Int,
+    tracking: Boolean = remember { Desktop.read("track") != "false" },
+) {
     var textMode by remember { mutableStateOf(false) }
     var finding by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -168,7 +173,6 @@ private fun PdfView(file: File, page: Page, textSize: Int) {
             "offset-pdf-" +
                 java.util.UUID.nameUUIDFromBytes(listOf(page).encode().encodeToByteArray())
         }
-    val tracking = remember { Desktop.read("track") != "false" }
     var index by remember {
         mutableIntStateOf(
             (page.path.toIntOrNull()?.minus(1)
@@ -182,6 +186,16 @@ private fun PdfView(file: File, page: Page, textSize: Int) {
     var failed by remember(index) { mutableStateOf(false) }
     DisposableEffect(ref) {
         onDispose { if (tracking && count > 0) Desktop.write(ref, index.toString()) }
+    }
+    val keys = LocalArticleKeys.current
+    val steps = remember { kotlinx.coroutines.flow.MutableSharedFlow<Int>(extraBufferCapacity = 8) }
+    LaunchedEffect(keys) {
+        keys.collect { command ->
+            if (!finding && !jump) {
+                if (command == "find" || !textMode || query.isEmpty()) finding = true
+                else steps.tryEmit(if (command == "previous") -1 else 1)
+            }
+        }
     }
     if (finding) PdfSearch(file, query, { finding = false }) { i, term ->
         finding = false
@@ -222,7 +236,7 @@ private fun PdfView(file: File, page: Page, textSize: Int) {
                     is SecurityException -> "This PDF restricts text extraction."
                     else -> "Couldn’t read text on this page."
                 }
-                PdfTextPanel(loaded.getOrNull().orEmpty(), index, textSize, query, error, { query = "" }) {
+                PdfTextPanel(loaded.getOrNull().orEmpty(), index, textSize, query, error, { query = "" }, steps) {
                     textMode = false
                 }
             }

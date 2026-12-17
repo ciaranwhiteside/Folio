@@ -9,7 +9,7 @@ import org.apache.pdfbox.pdmodel.*
 import org.apache.pdfbox.pdmodel.font.*
 
 class DocumentsTest {
-    private fun pdf(file: File, labels: List<String> = listOf("Beginning", "Aurora on the coast")) {
+    internal fun pdf(file: File, labels: List<String> = listOf("Beginning", "Aurora on the coast")) {
         PDDocument().use { pdf ->
             for (text in labels) {
                 val p = PDPage()
