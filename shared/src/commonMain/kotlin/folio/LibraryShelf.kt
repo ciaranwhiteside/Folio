@@ -11,7 +11,7 @@ class LibraryShelf(
     val selected: ShelfKind,
 )
 
-internal fun Book.shelfKind() = when {
+fun Book.shelfKind() = when {
     pages.isNotEmpty() -> ShelfKind.Guide
     isDocumentId(id) && (info.startsWith("PDF ·") || info == "Linked · PDF") -> ShelfKind.Pdf
     isDocumentId(id) && (info.startsWith("EPUB ·") || info == "Linked · EPUB") -> ShelfKind.Epub

@@ -54,6 +54,22 @@ class MainActivity : ComponentActivity() {
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         var turn: (Int) -> Unit = {}
 
+        // Artwork must fill the text panel without imposing its native pixel height.
+        // This also prevents a late article photograph from moving the whole shelf.
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (childCount != 2) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                return
+            }
+            val panel = getChildAt(1)
+            measureChild(panel, widthMeasureSpec, heightMeasureSpec)
+            setMeasuredDimension(panel.measuredWidthAndState, panel.measuredHeightAndState)
+            getChildAt(0).measure(
+                MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
+            )
+        }
+
         override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -675,7 +691,7 @@ class MainActivity : ComponentActivity() {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
             feature.addView(image, -1, -1)
-            if (resume && current.body.isEmpty()) {
+            if (resume && current.body.isEmpty() && !current.book.startsWith("link-doc-")) {
                 coverJob =
                     scope.launch {
                         delay(160)
@@ -701,12 +717,10 @@ class MainActivity : ComponentActivity() {
                     add(
                         label(
                                 if (resume) {
-                                    val percent =
-                                        getSharedPreferences("positions", 0)
-                                            .getInt(
-                                                "progress:" + current.book + ":" + current.path,
-                                                0,
-                                            )
+                                    val percent = if (current.book.startsWith("link-doc-")) {
+                                        library.archives.value.firstOrNull { it.id == current.book }
+                                            ?.let(::documentProgress) ?: 0
+                                    } else positions.getInt("progress:${current.book}:${current.path}", 0)
                                     if (percent in 1..99) "CONTINUE  ·  $percent%"
                                     else "CONTINUE READING"
                                 } else "FEATURED READ",
@@ -799,38 +813,20 @@ class MainActivity : ComponentActivity() {
         show()
     }
 
-    private class VolumeCover(title: String, seed: Int) : Drawable() {
-        private val letter = title.removePrefix("Best of ").trim().firstOrNull()?.uppercase() ?: "F"
-        private val colors = listOf(0xff315D69, 0xff146a68, 0xff9D482E, 0xff48573D)
-        private val base = colors[seed and 3].toInt()
-        private val paint =
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textAlign = Paint.Align.CENTER
-                typeface = Typeface.create("serif", Typeface.BOLD)
-            }
+    private val positions by lazy { getSharedPreferences("positions", 0) }
 
-        override fun draw(canvas: Canvas) {
-            val w = bounds.width().toFloat()
-            val h = bounds.height().toFloat()
-            canvas.drawColor(base)
-            paint.color = 0x3fffffff
-            canvas.drawRect(w * .11f, 0f, w * .14f, h, paint)
-            canvas.drawRect(w * .3f, h * .82f, w * .81f, h * .84f, paint)
-            paint.color = Color.WHITE
-            paint.textSize = h * .5f
-            canvas.drawText(letter, w * .56f, h * .66f, paint)
+    private fun documentProgress(book: Book): Int {
+        if (!book.id.startsWith("link-doc-") || library.read("track") == "false") return 0
+        val format = when (book.shelfKind()) {
+            ShelfKind.Pdf -> "pdf"
+            ShelfKind.Epub -> "epub"
+            else -> return 0
         }
-
-        override fun setAlpha(alpha: Int) {
-            paint.alpha = alpha
-        }
-
-        override fun setColorFilter(filter: ColorFilter?) {
-            paint.colorFilter = filter
-        }
-
-        @Deprecated("Required by Drawable") override fun getOpacity() = PixelFormat.OPAQUE
+        return positions.getInt("progress:${book.id}:document.$format:document", 0).coerceIn(0, 100)
     }
+
+    private fun details(book: Book, progress: Int): String =
+        if (progress > 0) "${book.info} · $progress%" else book.info
 
     private inner class Shelf : BaseAdapter() {
         var items = listOf<Book>()
@@ -888,7 +884,8 @@ class MainActivity : ComponentActivity() {
                 if (book != null) {
                     val cover = tile.getChildAt(0) as FrameLayout
                     val art = cover.getChildAt(0) as ImageView
-                    if (book.pages.isEmpty()) bindArchive(art, book, true)
+                    val progress = documentProgress(book)
+                    if (book.pages.isEmpty()) bindArchive(art, book, progress, true)
                     else
                         art.setImageResource(
                             when (book.id) {
@@ -899,7 +896,7 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     (tile.getChildAt(1) as TextView).text = book.title
-                    (tile.getChildAt(2) as TextView).text = book.info
+                    (tile.getChildAt(2) as TextView).text = details(book, progress)
                     tile.action(0, 16) { open(book = book) }
                     bindPin(cover.getChildAt(1), book, true)
                 }
@@ -907,9 +904,10 @@ class MainActivity : ComponentActivity() {
             return line
         }
 
-        private fun bindArchive(art: ImageView, book: Book, tile: Boolean = false) {
+        private fun bindArchive(art: ImageView, book: Book, progress: Int, tile: Boolean = false) {
+            val kind = book.shelfKind()
             val cover =
-                when (topicCover(book.title)) {
+                when (if (kind == ShelfKind.Archive) topicCover(book.title) else null) {
                     "wikipedia" ->
                         if (tile) R.drawable.topic_wikipedia_card else R.drawable.topic_wikipedia
                     "gutenberg" ->
@@ -922,7 +920,7 @@ class MainActivity : ComponentActivity() {
                     else -> null
                 }
             if (cover != null) art.setImageResource(cover)
-            else art.setImageDrawable(VolumeCover(book.title, book.id.hashCode()))
+            else art.setImageDrawable(VolumeCover(kind, book.title.hashCode(), progress))
         }
 
         private fun bindPin(pin: View, book: Book, overlay: Boolean) {
@@ -972,7 +970,9 @@ class MainActivity : ComponentActivity() {
             val art = view.getChildAt(0) as ImageView
             art.isVisible = !dense
             view.minimumHeight = if (dense) 60.dp else 76.dp
-            if (book.pages.isEmpty()) bindArchive(art, book)
+            val progress = documentProgress(book)
+            if (dense) art.setImageDrawable(null)
+            else if (book.pages.isEmpty()) bindArchive(art, book, progress)
             else
                 art.setImageResource(
                     when (book.id) {
@@ -990,7 +990,7 @@ class MainActivity : ComponentActivity() {
             (lines.getChildAt(0) as TextView).text = book.title
             (lines.getChildAt(1) as TextView).text =
                 when {
-                    book.id.startsWith("link-") -> book.info
+                    book.id.startsWith("link-") -> details(book, progress)
                     book.pages.isNotEmpty() -> getString(R.string.guide_info, book.info)
                     else -> book.info
                 }
