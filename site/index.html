@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e2f1e9">
+  <title>Folio — Your library, anywhere</title>
+  <meta name="description" content="Read ZIM archives, PDFs and EPUBs offline with Folio. Search across collections and keep a field notebook on Android or Windows.">
+  <link rel="icon" href="../brand/mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="site.js"></script>
+</head>
+<body id="top">
+<svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="android" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M6.1 8.5 4.3 5.3a.65.65 0 0 1 1.13-.65l1.83 3.24a12 12 0 0 1 9.48 0l1.83-3.24a.65.65 0 0 1 1.13.65l-1.8 3.2A11.35 11.35 0 0 1 23.7 18H.3a11.35 11.35 0 0 1 5.8-9.5ZM6 13.7a1.1 1.1 0 1 0 2.2 0 1.1 1.1 0 0 0-2.2 0Zm9.8 0a1.1 1.1 0 1 0 2.2 0 1.1 1.1 0 0 0-2.2 0Z"/></symbol>
+  <symbol id="windows" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M2 2h9.2v9.2H2zm10.8 0H22v9.2h-9.2zM2 12.8h9.2V22H2zm10.8 0H22V22h-9.2z"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+  <section class="hero" aria-labelledby="headline">
+    <div class="scene" aria-hidden="true"></div>
+    <header>
+      <a href="#top" aria-label="Folio home"><img class="logo" src="../brand/signature.svg" alt="Folio"></a>
+      <button class="menu" aria-expanded="false" aria-controls="links" aria-label="Navigation menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <nav id="links" aria-label="Main"><a href="#features">Features</a><a href="#tour">App tour</a><a href="#faq">FAQ</a></nav>
+      <a class="button small" href="#get"><svg><use href="#download"/></svg>Get Folio</a>
+    </header>
+    <div class="intro">
+      <h1 id="headline">Your library, anywhere.</h1>
+      <p>Read ZIM archives, PDFs and EPUBs in one beautiful library.<br> Search, explore and take notes, even when you’re offline.</p>
+      <div class="actions">
+        <a href="#android-build" class="button" data-platform="android"><svg><use href="#android"/></svg>Download for Android</a>
+        <a href="#windows-build" class="button light" data-platform="windows"><svg><use href="#windows"/></svg>Download for Windows</a>
+      </div>
+    </div>
+    <div class="devices">
+      <a class="desktop" href="../brand/screenshots/windows-library.png" data-zoom><img fetchpriority="high" width="1680" height="1280" src="../brand/screenshots/windows-library.png" alt="Windows library with the four illustrated Folio field guides"></a>
+      <a class="phone" href="../brand/screenshots/android-reader.png" data-zoom><img fetchpriority="high" width="1080" height="2400" src="../brand/screenshots/android-reader.png" alt="Reading Whale song on Android"></a>
+    </div>
+  </section>
+
+  <section id="features" class="wrap">
+    <h2>From the stars to the sea.</h2>
+    <p class="lead">Four illustrated guides and twelve articles come with Folio. Try searching for <strong>night</strong> and follow the trail from the Milky Way to the creatures that rise through the ocean at sunset.</p>
+    <div class="guides">
+      <figure><img loading="lazy" src="../brand/screenshots/android-explore.png" alt="Explore filters with edition counts"><figcaption><h3>Pack for a trip</h3>Compare editions by size, pictures and search index. Save the catalog, then download what fits before you leave.</figcaption></figure>
+      <figure><img loading="lazy" src="../brand/screenshots/android-search.png" alt="Search results from The Night Sky and Ocean Life"><figcaption><h3>Search the whole shelf</h3>Find a passage across collections, compare sources or narrow your search to one book.</figcaption></figure>
+      <figure><img loading="lazy" src="../brand/screenshots/android-collection.png" alt="The three articles inside Ocean Life"><figcaption><h3>Follow your curiosity</h3>Browse a collection chapter by chapter, or tap shuffle to discover an article you might have missed.</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="tour">
+    <div class="wrap">
+      <h2>A closer look.</h2>
+      <div class="switch" role="group" aria-label="Choose screenshot">
+        <button aria-pressed="true" data-screen="windows-reader">Night reading</button>
+        <button aria-pressed="false" data-screen="windows-library">Library</button>
+        <button aria-pressed="false" data-screen="android-reader">Android</button>
+      </div>
+      <a class="preview" data-zoom href="../brand/screenshots/windows-reader.png"><img loading="lazy" src="../brand/screenshots/windows-reader.png" alt="Reading The Milky Way at night on Windows"></a>
+      <p id="caption" aria-live="polite">Switch to dark paper for late nights. Press F11 on Windows to hide the controls.</p>
+    </div>
+  </section>
+
+  <section id="get" class="wrap">
+    <img src="../brand/symbol.svg" width="82" height="82" alt="">
+    <h2>Get Folio 0.1 Preview</h2>
+    <p class="lead" id="access">This is a private preview. Sign in to GitHub with access to the Folio repository to download.</p>
+    <div class="builds">
+      <article id="android-build">
+        <h3><svg><use href="#android"/></svg>Android</h3>
+        <p>Android 8 or later. Choose ARM64 for most phones or Universal if you’re unsure. Open one APK to install.</p>
+        <a class="file" href="https://github.com/ciaranwhiteside/Folio/releases/download/v0.1.0-preview/Folio-0.1-preview-android-arm64.apk">ARM64 APK <span>26.6 MB</span><svg><use href="#download"/></svg></a>
+        <a class="file" href="https://github.com/ciaranwhiteside/Folio/releases/download/v0.1.0-preview/Folio-0.1-preview-android-universal.apk">Universal APK <span>93.7 MB</span><svg><use href="#download"/></svg></a>
+        <small>Signed with a development certificate.</small>
+      </article>
+      <article id="windows-build">
+        <h3><svg><use href="#windows"/></svg>Windows</h3>
+        <p>For Windows x64. Extract the entire ZIP and open <strong>Folio/Folio.exe</strong>. Keep the folder together. The runtime is included.</p>
+        <a class="file" href="https://github.com/ciaranwhiteside/Folio/releases/download/v0.1.0-preview/Folio-0.1-preview-windows-x64.zip">Portable ZIP <span>186.5 MB</span><svg><use href="#download"/></svg></a>
+        <small>The Windows preview is unsigned.</small>
+      </article>
+    </div>
+    <a class="textlink" href="https://github.com/ciaranwhiteside/Folio/releases/tag/v0.1.0-preview">Release notes &amp; checksums <svg><use href="#arrow"/></svg></a>
+  </section>
+  <section class="wrap" id="faq">
+    <h2>Questions, answered.</h2>
+    <details><summary>Can I take notes and export them?</summary><p>Bookmark a page, save a passage and add a note with a tag like #fieldwork. You can turn your selections into an EPUB reading guide or export references as RIS or BibTeX.</p></details>
+    <details><summary>What works without a connection?</summary><p>The built-in guides, local files, downloaded collections, notes and library search work offline. A saved catalog lets you browse available editions without a connection. New downloads and external links need internet access.</p></details>
+    <details><summary>Can I bring my own books?</summary><p>Yes. Tap + on Android or choose Open files on Windows to add ZIM, PDF and EPUB files. Search coverage depends on the archive’s index. Interactive and media-heavy collections can behave differently across devices.</p></details>
+    <details><summary>What is a ZIM archive?</summary><p>A ZIM packages web content into a single file. For example, you can download a collection of Wikipedia articles and follow links between them offline. Folio uses Kiwix libraries and catalog infrastructure.</p></details>
+    <details><summary>Why does GitHub show a 404 when I download?</summary><p>The preview is hosted in a private repository. Make sure you’re signed in to the GitHub account that has access and have accepted your invitation. Signing in alone doesn’t grant access.</p></details>
+  </section>
+</main>
+<footer><div class="wrap"><a href="#top"><img class="logo" src="../brand/reverse.svg" alt="Folio home"></a><a href="#get">Downloads</a><a href="https://github.com/ciaranwhiteside/Folio/blob/main/docs/guide.md">Reader guide</a><a href="https://github.com/ciaranwhiteside/Folio">GitHub ↗</a></div></footer>
+<dialog id="viewer" aria-label="Screenshot"><button class="close" aria-label="Close screenshot"><svg><use href="#close"/></svg></button><img alt=""></dialog>
+<dialog id="picker" aria-label="Download Folio"><button class="close" aria-label="Close downloads"><svg><use href="#close"/></svg></button><div></div></dialog>
+</body>
+</html>
