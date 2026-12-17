@@ -97,7 +97,12 @@ class MainActivity : ComponentActivity() {
                 else -> 2
             }
 
-    private var pinnedOnly = false
+    private var shelfKind = ShelfKind.All
+    private lateinit var shelfBar: HorizontalScrollView
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("shelf", shelfKind.name)
+        super.onSaveInstanceState(outState)
+    }
     private lateinit var filter: LinearLayout
     private var featured = 0
     private var job: Job? = null
@@ -277,6 +282,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        shelfKind = ShelfKind.entries.find { it.name == savedInstanceState?.getString("shelf") } ?: ShelfKind.All
         enableEdgeToEdge()
         pinned = library.read("pins").orEmpty().split('\n').filter(String::isNotEmpty).toSet()
         dense = library.read("dense") == "true"
@@ -384,8 +390,13 @@ class MainActivity : ComponentActivity() {
                                 clipToOutline = true
                             }
                         add(feature)
-                        filter = row().apply { setPadding(0, 12.dp, 0, 0) }
-                        add(filter)
+                        filter = row()
+                        shelfBar = HorizontalScrollView(this@MainActivity).apply {
+                            isHorizontalScrollBarEnabled = false
+                            setPadding(0, 12.dp, 0, 0)
+                            addView(filter)
+                        }
+                        add(shelfBar)
                         add(
                             row().apply {
                                 title =
@@ -563,18 +574,15 @@ class MainActivity : ComponentActivity() {
         val source = library.archives.value
         val pins = pinned
         val alpha = alphabetical
-        val only = pinnedOnly
-        fun compute(): Pair<List<Book>, Set<String>> {
+        val requested = shelfKind
+        fun compute(): LibraryShelf {
             val all = source + guides
-            val ids = all.mapTo(hashSetOf()) { it.id }
             val sorted =
                 if (alpha) all.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
                 else all
-            if (pins.isEmpty()) return sorted to ids
-            val (first, rest) = sorted.partition { it.id in pins }
-            return (if (only && first.isNotEmpty()) first else first + rest) to ids
+            return libraryShelf(sorted, pins, requested)
         }
-        fun present(result: Pair<List<Book>, Set<String>>) {
+        fun present(result: LibraryShelf) {
             displayLibrary(result)
             if (animateChange && android.animation.ValueAnimator.areAnimatorsEnabled()) {
                 list.animate().cancel()
@@ -593,8 +601,10 @@ class MainActivity : ComponentActivity() {
         else projection = scope.launch { present(withContext(Dispatchers.Default) { compute() }) }
     }
 
-    private fun displayLibrary(result: Pair<List<Book>, Set<String>>) {
-        val (books, ids) = result
+    private fun displayLibrary(result: LibraryShelf) {
+        val books = result.books
+        val ids = result.ids
+        shelfKind = result.selected
         adapter.items = books
         adapter.notifyDataSetChanged()
         list.isFastScrollEnabled = books.size > 40
@@ -604,27 +614,29 @@ class MainActivity : ComponentActivity() {
             library.write("pins", pinned.joinToString("\n"))
         }
         filter.removeAllViews()
-        filter.isVisible = pinned.isNotEmpty() && pinned.size < ids.size
-        if (!filter.isVisible) pinnedOnly = false
-        if (filter.isVisible) {
-            listOf("All", "Pinned").forEachIndexed { index, text ->
-                val chosen = pinnedOnly == (index == 1)
-                filter.add(
-                    label(text, 14, if (chosen) sheet else accent, true).apply {
-                        gravity = Gravity.CENTER
-                        isSelected = chosen
-                        action(if (chosen) accent else soft, 24) {
-                            if (!chosen) {
-                                pinnedOnly = index == 1
-                                refresh(animateChange = true)
-                            }
+        shelfBar.isVisible = result.counts.size > 1
+        if (shelfBar.isVisible) {
+            result.counts.entries.forEachIndexed { index, (kind, count) ->
+                val chosen = shelfKind == kind
+                val chip = label("${kind.label}  $count", 14, if (chosen) sheet else accent, true).apply {
+                    gravity = Gravity.CENTER
+                    isSelected = chosen
+                    setPadding(16.dp, 0, 16.dp, 0)
+                    action(if (chosen) accent else soft, 24) {
+                        if (shelfKind != kind) {
+                            shelfKind = kind
+                            refresh(animateChange = true)
                         }
-                    },
-                    0,
-                    48,
-                    1f,
-                    if (index == 1) 8 else 0,
-                )
+                    }
+                }
+                filter.add(chip, -2, 48, gap = if (index == 0) 0 else 8)
+                if (chosen) chip.post {
+                    if (chip.parent === filter) {
+                        val x = shelfBar.scrollX
+                        if (chip.left < x) shelfBar.scrollTo(chip.left, 0)
+                        else if (chip.right > x + shelfBar.width) shelfBar.scrollTo(chip.right - shelfBar.width, 0)
+                    }
+                }
             }
         }
         val recent =
@@ -640,7 +652,7 @@ class MainActivity : ComponentActivity() {
             val theme =
                 if (guides.any { it.id == current.book }) current.book
                 else
-                    topicCover(books.firstOrNull { it.id == current.book }?.title.orEmpty())
+                    topicCover(library.archives.value.firstOrNull { it.id == current.book }?.title.orEmpty())
                         ?: "library"
             val art =
                 when (theme) {
@@ -925,7 +937,7 @@ class MainActivity : ComponentActivity() {
                 pinned = if (selected) pinned - book.id else pinned + book.id
                 library.write("pins", pinned.joinToString("\n"))
                 refresh()
-                if (!selected && !pinnedOnly) list.setSelection(0)
+                if (!selected && shelfKind != ShelfKind.Pinned) list.setSelection(0)
             }
             if (overlay) pin.background = InsetDrawable(pin.background, 7.dp)
         }

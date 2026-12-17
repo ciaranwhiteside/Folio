@@ -96,6 +96,7 @@ fun Folio(
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val archives by platform.archives.collectAsState()
     val books = remember(archives) { archives + guides }
+    var shelfKind by rememberSaveable { mutableStateOf(ShelfKind.All) }
     val transfers = platform.transfers
     val scope = rememberCoroutineScope()
     val notice by platform.notice.collectAsState()
@@ -1004,7 +1005,14 @@ fun Folio(
                                         }
                                     }
                                 }
-                                tab == 0 ->
+                                tab == 0 -> {
+                                    val pins = remember(books) {
+                                        platform.read("pins").orEmpty().lineSequence().filter { it.isNotBlank() }.toSet()
+                                    }
+                                    val shelf = catalogWork(books.size, books, pins, shelfKind) { check ->
+                                        libraryShelf(books, pins, shelfKind, check)
+                                    }
+                                    val visible = shelf?.books.orEmpty()
                                     LazyColumn(
                                         state = libraryScroll,
                                         contentPadding =
@@ -1062,9 +1070,20 @@ fun Folio(
                                                 }
                                             }
                                         }
+                                        if (shelf == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                                        else if (shelf.counts.size > 1) item {
+                                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                shelf.counts.forEach { (kind, count) ->
+                                                    FilterChip(shelf.selected == kind, { shelfKind = kind },
+                                                        { Text("${kind.label}  $count") }, shape = CircleShape,
+                                                        modifier = Modifier.heightIn(min = 48.dp))
+                                                }
+                                            }
+                                        }
                                         if (rail && gallery) {
                                             val columns = 2
-                                            items((books.size + columns - 1) / columns) { index ->
+                                            items((visible.size + columns - 1) / columns) { index ->
                                                 Row(
                                                     Modifier.fillMaxWidth()
                                                         .padding(vertical = 7.dp),
@@ -1073,7 +1092,7 @@ fun Folio(
                                                 ) {
                                                     repeat(columns) { column ->
                                                         val b =
-                                                            books.getOrNull(
+                                                            visible.getOrNull(
                                                                 index * columns + column
                                                             )
                                                         if (b == null) Spacer(Modifier.weight(1f))
@@ -1085,10 +1104,11 @@ fun Folio(
                                                 }
                                             }
                                         } else
-                                            items(books, key = { it.id }) { b ->
+                                            items(visible, key = { it.id }) { b ->
                                                 Collection(b) { book = b }
                                             }
                                     }
+                                }
                                 tab == STORAGE_TAB ->
                                     screens.SaveableStateProvider("storage") {
                                         StorageScreen(
@@ -1703,7 +1723,7 @@ private fun Feature(p: Page, resume: Boolean, marked: Boolean, save: () -> Unit,
 private fun ShelfHeading(title: String) =
     Heading(title, Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp), 20)
 
-private val Book.isOfflineMap
+internal val Book.isOfflineMap
     get() = pages.isEmpty() && "Offline map" in info.split(" · ")
 
 @Composable

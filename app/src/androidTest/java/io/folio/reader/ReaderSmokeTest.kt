@@ -30,7 +30,7 @@ class ReaderSmokeTest {
         Assert.assertTrue(pin.visibleBounds.width() >= min && pin.visibleBounds.height() >= min)
         pin.click()
         try {
-            find(By.text("Pinned")).click()
+            find(By.text("Pinned  1")).click()
             find(By.desc("Unpin Wild Earth"))
             Assert.assertTrue(device.wait(Until.gone(By.desc("Pin The Night Sky")), 5000))
         } finally {
@@ -43,6 +43,37 @@ class ReaderSmokeTest {
         find(By.text("Back")).click()
         find(By.text("Done")).click()
         find(By.desc("Pin Wild Earth"))
+    }
+
+    @Test
+    fun formatShelves() {
+        val context = instrumentation.targetContext
+        val library = (context.applicationContext as FolioApp).store
+        kotlinx.coroutines.runBlocking { library.ready.await() }
+        Assume.assumeTrue(library.archives.value.isEmpty())
+        val sample = listOf(
+            folio.Book("link-doc-one", "First PDF", "Linked · PDF"),
+            folio.Book("link-doc-two", "Field guide", "Linked · EPUB"),
+            folio.Book("zim-one", "Reference", "ZIM"),
+        )
+        library.archives.value = sample
+        try {
+            context.startActivity(Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            find(By.text("PDF  1")).click()
+            find(By.desc("Pin First PDF")).click()
+            find(By.desc("Unpin First PDF"))
+            find(By.text("EPUB  1")).click()
+            find(By.desc("Pin Field guide"))
+            Assert.assertTrue(device.wait(Until.gone(By.desc("Unpin First PDF")), 3000))
+            find(By.text("Pinned  1")).click()
+            find(By.desc("Unpin First PDF"))
+            find(By.text("All  7")).click()
+            find(By.desc("Pin Field guide"))
+            find(By.desc("Unpin First PDF")).click()
+        } finally {
+            library.archives.value = emptyList()
+        }
     }
 
     private fun reveal(label: String, direction: Direction = Direction.DOWN): UiObject2 {
