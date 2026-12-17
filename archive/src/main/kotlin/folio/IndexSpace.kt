@@ -20,6 +20,32 @@ internal fun indexFootprint(db: File) =
     db.length() + File(db.path + "-journal").length() +
         File(db.path + "-wal").length() + File(db.path + "-shm").length()
 
+// One directory listing, including the temporary files belonging to each database.
+// Avoid a filesystem probe for every unindexed book on a large shelf.
+internal fun StorageSnapshot.withIndexSizes(
+    folder: File,
+    books: List<Book>,
+    database: (Book) -> File?,
+): StorageSnapshot {
+    val sizes = mutableMapOf<String, Long>()
+    var total = 0L
+    for (file in folder.listFiles().orEmpty()) {
+        val size = file.length()
+        total += size
+        val name = file.name.removeSuffix("-wal").removeSuffix("-shm").removeSuffix("-journal")
+        sizes[name] = (sizes[name] ?: 0L) + size
+    }
+    if (sizes.isEmpty()) return this
+    val byBook = buildMap {
+        for (book in books) {
+            val name = database(book)?.name ?: continue
+            val size = sizes[name] ?: continue
+            if (size > 0) put(book.id, size)
+        }
+    }
+    return copy(indexes = total, indexSizes = byBook)
+}
+
 @Composable
 internal fun IndexSpaceLabel(db: File, active: Boolean, done: Boolean, available: () -> Long) {
     val label by produceState("", db, active, done) {

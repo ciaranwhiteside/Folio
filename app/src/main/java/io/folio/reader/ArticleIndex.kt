@@ -40,6 +40,7 @@ internal class ArticleIndex(
     fun updates(book: Book) = states.map { it[book.id] }.distinctUntilChanged()
         .drop(1).filter { it != null && !it.active }.map { Unit }
     fun file(book: Book) = File(folder, "${UUID.nameUUIDFromBytes(book.id.toByteArray())}.db")
+    fun snapshot(base: StorageSnapshot, books: List<Book>) = base.withIndexSizes(folder, books, ::file)
     fun bytes() = folder.listFiles().orEmpty().sumOf { it.length() }
     fun exists(book: Book) = file(book).isFile
     private fun read(book: Book) = SQLiteDatabase.openDatabase(
@@ -107,14 +108,16 @@ internal class ArticleIndex(
     fun pause(book: Book) { jobs[book.id]?.cancel() }
 
     @Synchronized
-    fun remove(book: Book) {
+    fun remove(book: Book): Job {
         val old = jobs[book.id]
         old?.cancel()
-        jobs[book.id] = scope.launch {
+        val removal = scope.launch {
             old?.join()
             SQLiteDatabase.deleteDatabase(file(book))
             update(book, if (exists(book)) IndexProgress(problem = "Could not remove index.") else IndexProgress())
         }
+        jobs[book.id] = removal
+        return removal
     }
 
     private suspend fun build(book: Book) {

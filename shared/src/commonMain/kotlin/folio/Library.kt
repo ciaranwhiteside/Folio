@@ -75,6 +75,7 @@ data class StorageSnapshot(
     val copies: Map<String, Long>,
     val pending: Long,
     val indexes: Long = 0,
+    val indexSizes: Map<String, Long> = emptyMap(),
 ) {
     val used
         get() = copies.values.sum() + pending + indexes
@@ -161,6 +162,7 @@ interface Platform {
     ) {}
 
     suspend fun storage(): StorageSnapshot? = null
+    suspend fun removeSearchIndex(book: Book): Boolean = false
 
     val supportsPdfSearch: Boolean get() = true
     val supportsDownloads: Boolean

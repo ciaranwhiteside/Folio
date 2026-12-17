@@ -1,5 +1,9 @@
 package io.folio.reader
 
+import android.content.Intent
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import androidx.test.platform.app.InstrumentationRegistry
 import folio.*
 import kotlinx.coroutines.*
@@ -156,8 +160,24 @@ class ArticleIndexTest {
                 "remove" -> {
                     assertTrue(index.inspect(book).done)
                     assertTrue(bodyHits() > 0)
-                    index.remove(book)
-                    index.states.first { it[book.id] == IndexProgress() }
+                    val storage = library.storage()
+                    assertEquals(storage.indexes, storage.indexSizes[book.id])
+                    val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                    ctx.startActivity(Intent(ctx, WorkspaceActivity::class.java)
+                        .putExtra("tab", STORAGE_TAB)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                    fun click(label: String, description: Boolean = false) {
+                        val selector = if (description) By.desc(label) else By.text(label)
+                        requireNotNull(device.wait(Until.findObject(selector), 8000)) { "Missing $label" }.click()
+                    }
+                    click("Indexed")
+                    val action = "Remove search index for ${book.title}"
+                    click(action, true)
+                    click("Cancel")
+                    assertTrue(bodyHits() > 0)
+                    click(action, true)
+                    click("Remove index")
+                    assertTrue(device.wait(Until.hasObject(By.text("No local search indexes.")), 8000))
                     assertFalse(index.exists(book))
                     assertEquals(0L, library.storage().indexes)
                     assertEquals(0, bodyHits())

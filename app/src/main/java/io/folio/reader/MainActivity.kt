@@ -457,8 +457,13 @@ class Library(private val app: Application, private val directory: String = "arc
                     .associate { it.nameWithoutExtension to it.length() }
             val copies = files.bytesByExtension("zim")
             val pending = File(app.filesDir, "transfers").bytesByExtension("part").values.sum()
-            StorageSnapshot(transfers.available(), copies, pending, articleIndex.bytes())
+            articleIndex.snapshot(StorageSnapshot(transfers.available(), copies, pending), archives.value)
         }
+
+    override suspend fun removeSearchIndex(book: Book) = withContext(Dispatchers.IO) {
+        articleIndex.remove(book).join()
+        indexFootprint(articleIndex.file(book)) == 0L
+    }
 
     private fun file(id: String) = File(files, "$id.zim")
 

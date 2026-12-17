@@ -17,6 +17,13 @@ class LibraryResultsTest {
             books
                 .filter { it.id.startsWith("copy") }
                 .associate { it.id to it.title.substringAfter(" ").toLong() * 1000000 }
+        val sizes = mapOf("link-2" to 4000000000L, "copy-5" to 12000000L)
+        val indexed = libraryResults(books, copies, "", 4, 0, emptySet(), sizes)
+        assertEquals(listOf("link-2", "copy-5"), indexed.books.map { it.id })
+        assertEquals(4012000000L, indexed.indexBytes)
+        assertEquals(5000000L, indexed.bytes)
+        val desktop = Book("zim-abc", "Atlas", "ZIM")
+        assertEquals(listOf(desktop), libraryResults(listOf(desktop), copies, "", 2, 0, emptySet()).books)
         val pins = setOf("guide")
         val all = libraryResults(books, copies, "", 0, 0, pins)
         assertEquals("copy-49999", all.books.first().id)

@@ -62,6 +62,9 @@ internal fun StorageScreen(
         )
     }
     var menu by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<Book?>(null) }
+    var working by remember { mutableStateOf(false) }
+    var removalFailed by remember { mutableStateOf(false) }
     var pendingPins by remember { mutableStateOf<LibraryResults?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     val result by
@@ -73,7 +76,7 @@ internal fun StorageScreen(
             val pinned = pins
             value =
                 withContext(Dispatchers.Default) {
-                    libraryResults(archives, data.copies, q, mode, sort, pinned)
+                    libraryResults(archives, data.copies, q, mode, sort, pinned, data.indexSizes)
                 }
             refreshing = false
         }
@@ -170,7 +173,7 @@ internal fun StorageScreen(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        listOf("All", "Copies", "Linked", "Pinned").forEachIndexed { i, label ->
+                        listOf("All", "Copies", "Linked", "Pinned", "Indexed").forEachIndexed { i, label ->
                             FilterChip(
                                 filter == i,
                                 { filter = i },
@@ -207,7 +210,7 @@ internal fun StorageScreen(
                     }
                     if (rows != null)
                         Text(
-                            "${rows.books.size} ${if(rows.books.size==1)"collection" else "collections"}  ·  ${rows.bytes.amount()} in copies",
+                            "${rows.books.size} ${if(rows.books.size==1)"collection" else "collections"}  ·  ${if (filter == 4) "${rows.indexBytes.amount()} in indexes" else "${rows.bytes.amount()} in copies"}",
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.onSurfaceVariant,
                         )
@@ -218,7 +221,12 @@ internal fun StorageScreen(
                 items(rows.books, key = { it.id }) { book ->
                     StorageRow(
                         book,
-                        data.copies[book.id]?.amount() ?: "Linked",
+                        if (filter == 4) "" else data.copies[book.id]?.amount() ?: "Linked",
+                        data.indexSizes[book.id],
+                        if (filter == 4) ({
+                            removalFailed = false
+                            removing = book
+                        }) else null,
                         open,
                         book.id in pins,
                     ) {
@@ -230,6 +238,7 @@ internal fun StorageScreen(
                     item {
                         Text(
                             if (archives.isEmpty()) "Add an archive to manage it here."
+                            else if (filter == 4 && data.indexSizes.isEmpty()) "No local search indexes."
                             else "No matches. Try another filter.",
                             Modifier.padding(20.dp),
                         )
@@ -276,6 +285,41 @@ internal fun StorageScreen(
             }
         }
     }
+    removing?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!working) removing = null },
+            title = { Text("Remove search index?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(target.title, fontWeight = FontWeight.SemiBold)
+                    Text("This stops any indexing in progress. Your archive, notes and bookmarks stay here. You can rebuild the index later.")
+                    data.indexSizes[target.id]?.let { Text("Index size · ${it.amount()}") }
+                    if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (removalFailed) Text("Could not remove the whole index. Try again.", color = colors.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !working, onClick = {
+                    working = true
+                    removalFailed = false
+                    scope.launch {
+                        try {
+                            if (platform.removeSearchIndex(target)) removing = null
+                            else removalFailed = true
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            removalFailed = true
+                        } finally {
+                            working = false
+                            refresh++
+                        }
+                    }
+                }) { Text("Remove index", color = colors.error) }
+            },
+            dismissButton = { TextButton({ removing = null }, enabled = !working) { Text("Cancel") } },
+        )
+    }
     pendingPins?.let { selection ->
         AlertDialog(
             { pendingPins = null },
@@ -310,6 +354,8 @@ internal fun StorageScreen(
 private fun StorageRow(
     book: Book,
     amount: String,
+    indexBytes: Long?,
+    removeIndex: (() -> Unit)?,
     open: (Book) -> Unit,
     pinned: Boolean,
     toggle: () -> Unit,
@@ -338,6 +384,14 @@ private fun StorageRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
+            if (indexBytes != null)
+                Text("Index · ${indexBytes.amount()}", color = colors.tertiary,
+                    style = MaterialTheme.typography.labelLarge)
+        }
+        if (removeIndex != null && indexBytes != null) {
+            IconButton(removeIndex) {
+                Icon(Icons.Outlined.DeleteOutline, "Remove search index for ${book.title}")
+            }
         }
         if (amount.isNotEmpty())
             Text(amount, color = colors.primary, fontWeight = FontWeight.SemiBold)

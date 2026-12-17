@@ -95,11 +95,12 @@ internal class SearchIndex(
         jobs[book.id]?.cancel()
     }
 
-    fun remove(book: Book) {
-        if (!book.id.startsWith("zim-")) return
+    @Synchronized
+    fun remove(book: Book): Job? {
+        if (!book.id.startsWith("zim-")) return null
         val old = jobs[book.id]
         old?.cancel()
-        jobs[book.id] =
+        val removal =
             scope.launch {
                 old?.join()
                 val target = db(book)
@@ -108,6 +109,8 @@ internal class SearchIndex(
                     it + (book.id to Scan(problem = if (failed) "Could not remove index." else ""))
                 }
             }
+        jobs[book.id] = removal
+        return removal
     }
 
     suspend fun build(file: File, book: Book, report: (Scan) -> Unit = {}) {

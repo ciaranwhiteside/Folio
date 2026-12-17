@@ -15,7 +15,7 @@ if ($LASTEXITCODE) { throw 'ARM64 build failed' }
 
 ## Android local article indexing
 
-On a fresh disposable emulator with both debug APKs installed, run `node tools/make-index-fixture.cjs` against the pinned climate archive in build/climate.zim. The generated test copy hides the embedded full-text key and recomputes the trailer. It shares the original archive UUID. Keep it out of personal libraries.
+On a fresh disposable emulator with both debug APKs installed, run `node tools/make-index-fixture.cjs` against the pinned climate archive in build/climate.zim. The remove phase checks the Indexed filter, cancels removal, verifies full-text search, then confirms removal and verifies title search. The generated test copy hides the embedded full-text key and recomputes the trailer. It shares the original archive UUID. Keep it out of personal libraries.
 
 ```powershell
 adb -s $Serial push build/noindex91.zim /data/local/tmp/noindex91.zim

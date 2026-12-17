@@ -268,9 +268,15 @@ internal object Desktop : Platform {
                 state.usableSpace,
                 copies,
                 dir.listFiles().orEmpty().filter { it.extension == "part" }.sumOf { it.length() },
-                File(state, "indexes").listFiles().orEmpty().sumOf { it.length() },
-            )
+            ).withIndexSizes(File(state, "indexes"), archives.value) { book ->
+                if (book.id.startsWith("zim-")) index.db(book) else null
+            }
         }
+
+    override suspend fun removeSearchIndex(book: Book) = withContext(Dispatchers.IO) {
+        index.remove(book)?.join() ?: return@withContext false
+        indexFootprint(index.db(book)) == 0L
+    }
 
     override val supportsDownloads = true
     override val transfers = DesktopTransfers(File(state, "downloads"))
