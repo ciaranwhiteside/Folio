@@ -2,6 +2,23 @@
 
 Use a separate disposable AVD. FolioScale used the Pixel 5 hardware profile, Android API 36 Google APIs x86_64, 2 GB RAM and an 8500 MB data partition. Do not use the test runner on a personal phone. The driver clicks within installed apps and records screen contents. Keep production credentials out of this environment.
 
+## Search while indexing on Android
+
+Use the pinned Top mini archive in build/top.zim and a disposable API 36 emulator with both debug APKs installed. The generated copy hides the embedded full-text key but keeps the original UUID. Do not install the original alongside it.
+
+```powershell
+node tools/make-index-fixture.cjs top
+adb -s $Serial push build/noindex92.zim /data/local/tmp/noindex92.zim
+adb -s $Serial shell run-as io.folio.reader mkdir -p files/archives
+adb -s $Serial shell run-as io.folio.reader cp /data/local/tmp/noindex92.zim files/archives/noindex92.zim
+adb -s $Serial shell am instrument -w -e indexScale yes -e indexAfter 5000 -e class io.folio.reader.ArticleIndexTest#concurrentSearch io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+adb -s $Serial logcat -d -s IndexScale:I
+```
+
+The test runs 40 FTS4 queries for “the” with a 20-row limit and a 75 ms interval after each read. It checks that the scan advances, pauses at a durable checkpoint, and removes the index. Timings include database opening and excerpt retrieval. They exclude title lookup and rendering.
+
+On the API 36 x86-64 emulator, starting after 512 indexed articles, the original implementation failed 39 of 40 queries with database locks. With HTML parsing outside transactions and write-ahead logging enabled, all 40 succeeded (median 2 ms, p95 4 ms). Repeating from 5,001 through 5,724 indexed articles also passed (median 2 ms, p95 3 ms, maximum 26 ms). The latter scan reached entry 80,896 of 705,601. This is a concurrent-read test on a partial index. Full build throughput and physical-device performance remain unmeasured.
+
 ## Transfer recovery beyond 2 GiB
 
 Install the debug APK and its Android test APK on a disposable API 36 emulator named FolioQA followed by digits with at least 3 GiB free. Run `./tools/test-large-transfer.ps1 -Serial emulator-5586` with its actual serial. The script force-stops Folio between two instrumentation runs. A deterministic synthetic HTTP response ends at 2,149,580,923 bytes. The script checks the saved length after force-stop. The second run verifies a 64 KiB overlap request, appends the remaining bytes, verifies the ZIM trailer and independent SHA-256, and removes the staged file.

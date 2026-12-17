@@ -9,6 +9,51 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ArticleIndexTest {
+    @Test fun concurrentSearch() = runBlocking<Unit> {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("indexScale") == "yes")
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val library = (ctx.applicationContext as FolioApp).store
+        library.ready.await()
+        val book = library.archives.value.single { it.id == "noindex92" }
+        val index = library.articleIndex
+        assertFalse(index.exists(book))
+        val clock = android.os.SystemClock::elapsedRealtime
+        val threshold = InstrumentationRegistry.getArguments().getString("indexAfter")?.toInt() ?: 512
+        require(threshold in 512..50000)
+        val start = clock()
+        val times = mutableListOf<Long>()
+        var failures = 0
+        var empty = 0
+        withTimeout(180000) {
+            index.start(book)
+            index.states.first { (it[book.id]?.articles ?: 0) >= threshold || it[book.id]?.active == false }
+            val first = index.states.value.getValue(book.id)
+            repeat(40) {
+                assertTrue(index.states.value.getValue(book.id).active)
+                val t = clock()
+                try {
+                    val hits = withContext(Dispatchers.IO) { index.search(book, "the", 20) }
+                    if (hits.isEmpty()) empty++
+                } catch (_: android.database.sqlite.SQLiteException) {
+                    failures++
+                }
+                times.add(clock() - t)
+                delay(75)
+            }
+            index.pause(book)
+            val end = index.states.first { it[book.id]?.active == false }.getValue(book.id)
+            times.sort()
+            android.util.Log.i("IndexScale", "start=${first.articles} $end elapsed=${clock()-start}ms reads=${times.size} " +
+                "median=${times[19]}ms p95=${times[37]}ms max=${times.last()}ms failures=$failures empty=$empty")
+            assertEquals(end, index.inspect(book))
+            index.remove(book)
+            index.states.first { it[book.id] == IndexProgress() }
+            assertFalse(index.exists(book))
+            assertEquals(0, failures + empty)
+            assertTrue("Index stalled during searches", end.cursor > first.cursor)
+        }
+    }
+
     @Test fun restart() = runBlocking<Unit> {
         val phase = InstrumentationRegistry.getArguments().getString("indexPhase")
         assumeTrue(phase in listOf("pause", "resume", "remove"))

@@ -23,7 +23,7 @@ adb -s $Serial shell run-as io.folio.reader mkdir -p files/archives
 adb -s $Serial shell run-as io.folio.reader cp /data/local/tmp/noindex91.zim files/archives/noindex91.zim
 foreach ($phase in 'pause','resume','remove') {
     adb -s $Serial shell am force-stop io.folio.reader
-    $result = adb -s $Serial shell am instrument -w -e indexPhase $phase -e class io.folio.reader.ArticleIndexTest io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+    $result = adb -s $Serial shell am instrument -w -e indexPhase $phase -e class io.folio.reader.ArticleIndexTest#restart io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
     $result
     if ($result -notcontains 'OK (1 test)') { throw "Failed $phase" }
 }

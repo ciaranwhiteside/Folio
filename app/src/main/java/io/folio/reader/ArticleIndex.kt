@@ -114,6 +114,7 @@ internal class ArticleIndex(
         folder.mkdirs()
         open(book).use { zim ->
             SQLiteDatabase.openOrCreateDatabase(file(book), null).use { db ->
+                db.enableWriteAheadLogging()
                 db.execSQL("CREATE TABLE IF NOT EXISTS progress(pos INTEGER,total INTEGER,articles INTEGER,skipped INTEGER)")
                 db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS pages USING fts4(path,title,body,notindexed=path,tokenize=unicode61)")
                 var scan = progress(db).copy(total = zim.entryCount)
@@ -121,27 +122,36 @@ internal class ArticleIndex(
                     while (!scan.done) {
                         currentCoroutineContext().ensureActive()
                         check(android.os.StatFs(folder.path).availableBytes > 256_000_000)
-                        val end = scan.cursor + minOf(64, scan.total - scan.cursor)
-                        var articles = scan.articles
+                        // Parse without holding SQLite's writer lock. Cap both the number of
+                        // entries and the retained text, even on archives with very large pages.
+                        val rows = ArrayList<Triple<String, String, String>>(64)
+                        var end = scan.cursor
+                        var characters = 0
                         var skipped = scan.skipped
-                        db.transaction {
-                            for (i in scan.cursor until end) {
-                                currentCoroutineContext().ensureActive()
-                                val row = try {
-                                    val (path, title, bytes) = zim.indexEntry(i) ?: continue
-                                    val doc = Jsoup.parse(bytes.decodeToString())
-                                    doc.select("script,style,nav,footer,noscript,.mw-editsection,.navbox").remove()
-                                    Triple(path, title.ifBlank { path }, doc.body().text().take(524288))
-                                } catch (_: Exception) {
-                                    skipped++
-                                    continue
-                                }
-                                if (row.third.isBlank()) continue
+                        while (end < scan.total && end - scan.cursor < 64 && characters < 524288) {
+                            val i = end++
+                            currentCoroutineContext().ensureActive()
+                            val row = try {
+                                val (path, title, bytes) = zim.indexEntry(i) ?: continue
+                                val doc = Jsoup.parse(bytes.decodeToString())
+                                doc.select("script,style,nav,footer,noscript,.mw-editsection,.navbox").remove()
+                                Triple(path, title.ifBlank { path }, doc.body().text().take(524288))
+                            } catch (_: Exception) {
+                                skipped++
+                                continue
+                            }
+                            if (row.third.isBlank()) continue
+                            rows.add(row)
+                            characters += row.first.length + row.second.length + row.third.length
+                        }
+                        val articles = scan.articles + rows.size
+                        currentCoroutineContext().ensureActive()
+                        db.transaction(exclusive = false) {
+                            for (row in rows) {
                                 insert.bindString(1, row.first)
                                 insert.bindString(2, row.second)
                                 insert.bindString(3, row.third)
                                 insert.executeInsert()
-                                articles++
                             }
                             db.execSQL("INSERT OR REPLACE INTO progress(rowid,pos,total,articles,skipped) VALUES(1,?,?,?,?)",
                                 arrayOf(end, scan.total, articles, skipped))
