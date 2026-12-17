@@ -16,6 +16,39 @@ import org.junit.Test
 
 // Force-stop between phases on an offline disposable emulator.
 class TransferRestartTest {
+    // Run on a fresh emulator with tools/test-live-reconnect.ps1.
+    @Test
+    fun liveReconnect() = runBlocking<Unit> {
+        val phase = InstrumentationRegistry.getArguments().getString("liveReconnect")
+        assumeTrue(phase == "seed" || phase == "verify")
+        check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assertNull(context.getSystemService(ConnectivityManager::class.java).activeNetwork)
+        val library = (context.applicationContext as FolioApp).store
+        library.ready.await()
+        val queue = library.transfers
+        check(queue.tasks.value.isEmpty())
+        val edition = "wikipedia_en_climate-change_mini_2026-10.zim"
+        val size = 12_143_778L
+        if (phase == "seed") {
+            check(library.archives.value.isEmpty())
+            val prefix = context.cacheDir.resolve("climate-prefix")
+            assertEquals(2_000_000L, prefix.length())
+            queue.enqueue(Listing("Climate", "https://lb.download.kiwix.org/zim/wikipedia/$edition", size, ""), false)
+            val id = queue.tasks.value.single().id
+            prefix.copyTo(queue.stage(id).part)
+            check(prefix.delete())
+        } else {
+            val book = library.archives.value.single()
+            assertEquals(edition, book.editionFile)
+            val installed = context.filesDir.resolve("archives/${book.id}.zim")
+            assertEquals(size, installed.length())
+            val hash = java.security.MessageDigest.getInstance("SHA-256").digest(installed.readBytes())
+            assertEquals("dbcc313b4dd30cf7abbb1e6481c493d82937262158ea97624ca879a0bcf98b67",
+                hash.joinToString("") { "%02x".format(it) })
+        }
+    }
+
     @Test
     fun changedEdition() = runBlocking<Unit> {
         assumeTrue(InstrumentationRegistry.getArguments().getString("changedEdition") == "yes")

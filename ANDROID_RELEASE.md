@@ -92,6 +92,12 @@ Use a fresh offline English API 36 x86_64 emulator named FolioQA followed by dig
 
 The final build restores AndroidJUnitRunner. The probe seeds synthetic data in the old app and checks it across the upgrade. With `-IncludeReader`, the script saves a tagged article note and an Explore preference before seeding the transfer. After the upgrade it checks the paused data before and after exercising note search, export review, the reader and Explore. Omit the switch for the transfer-only check. Also test a live download on physical hardware through reconnection and completion.
 
+## Live download after reconnect
+
+Use a fresh API 36 x86_64 FolioQA emulator with airplane mode enabled, Wi-Fi and cellular data disabled, and the debug and standard Android test APKs installed. Put the pinned October 2026 Wikipedia climate archive at `build/climate.zim`. Run `./tools/test-live-reconnect.ps1 -Serial $Serial`. This opt-in check enables Wi-Fi temporarily and can download the full 12.1 MB archive.
+
+The API 36 emulator passed with the debug build on 17 December 2026. After a cold restart offline, Downloads showed the seeded 2,000,000 bytes. Wi-Fi reconnection triggered automatic completion. With Wi-Fi disabled again, the installed 12,143,778-byte archive matched the pinned SHA-256, search returned 43 matches for greenhouse and the Greenhouse effect article rendered. This checks recovery from a seeded prefix without a validator. It does not measure network bytes saved or simulate an interruption during a live write. Physical hardware and signed release testing remain open.
+
 ## Changed download recovery
 
 On a fresh offline FolioQA emulator with an empty queue, run `adb shell am instrument -w -e changedEdition yes -e class io.folio.reader.TransferRestartTest#changedEdition io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner`. The test seeds the prior version’s mismatch reason, cancels the first confirmation, then confirms a restart while another transfer holds the disk gate. It checks removal of the partial file and validator, retention of the URL, queue identifier and unmetered restriction, then cancels the offline job. This test uses a simulated failed ticket. The staging and desktop recovery tests separately exercise changed prefixes and replacement with a real climate archive.
