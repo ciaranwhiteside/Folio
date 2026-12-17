@@ -1,7 +1,7 @@
 # Run only with the disposable offline test emulator and debug APKs.
 param([Parameter(Mandatory)][ValidatePattern('^emulator-\d+$')][string]$Serial, [switch]$TestNotifications)
 $ErrorActionPreference = 'Stop'
-$phases = @('seed')
+$phases = @('backoff','restoreBackoff','empty','seed')
 if ($TestNotifications) { $phases += 'alerts' }
 $phases += 'explore','resume','cancel','empty','seed','explore','resume','blocked','retry','empty'
 foreach ($phase in $phases) {

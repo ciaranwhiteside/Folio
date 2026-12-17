@@ -19,7 +19,7 @@ class TransferRestartTest {
     @Test
     fun controlsSurviveRestart() {
         val phase = InstrumentationRegistry.getArguments().getString("restartPhase")
-        assumeTrue(phase in listOf("seed", "alerts", "explore", "failure", "policy", "resume", "network", "cancel", "blocked", "retry", "empty"))
+        assumeTrue(phase in listOf("backoff", "restoreBackoff", "seed", "alerts", "explore", "failure", "policy", "resume", "network", "cancel", "blocked", "retry", "empty"))
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertNull(context.getSystemService(ConnectivityManager::class.java).activeNetwork)
         val library = (context.applicationContext as FolioApp).store
@@ -28,6 +28,41 @@ class TransferRestartTest {
         val prefs = context.getSharedPreferences("queue", 0)
         runBlocking {
             withTimeout(30000) {
+                if (phase == "backoff" || phase == "restoreBackoff") {
+                    check(android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+                    val manager = androidx.work.WorkManager.getInstance(context)
+                    val next = "https://example.invalid/next.zim"
+                    suspend fun scheduled(id: String) =
+                        manager.getWorkInfosForUniqueWorkFlow(id).first { jobs ->
+                            jobs.any { !it.state.isFinished }
+                        }.single { !it.state.isFinished }
+                    if (phase == "backoff") {
+                        check(queue.tasks.value.isEmpty() && prefs.all.isEmpty())
+                        queue.enqueue(Listing("First", url, 50000000, ""), false)
+                        queue.enqueue(Listing("Next", next, 50000000, ""), false)
+                        val id = queue.tasks.value.first { it.catalogUrl == url }.id
+                        scheduled(id)
+                        val ticket = Ticket.decode(id, prefs.getString(id, null)!!)
+                        queue.stage(id).part.writeText("saved prefix")
+                        queue.retry(ticket, "Server busy", 12, 300)
+                        scheduled(queue.tasks.value.single { it.catalogUrl == next }.id)
+                        // Simulate missing scheduler state while the queue record survives.
+                        manager.cancelUniqueWork(id).result.get(5, java.util.concurrent.TimeUnit.SECONDS)
+                    } else {
+                        val rows = queue.tasks.first { it.size == 2 }
+                        val id = rows.single { it.catalogUrl == url }.id
+                        val other = rows.single { it.catalogUrl == next }.id
+                        val retry = scheduled(id)
+                        check(retry.nextScheduleTimeMillis > System.currentTimeMillis() + 60000)
+                        check(scheduled(other).nextScheduleTimeMillis <= System.currentTimeMillis())
+                        check(queue.stage(id).part.readText() == "saved prefix")
+                        queue.cancel(id)
+                        queue.tasks.first { it.size == 1 }
+                        queue.cancel(other)
+                        queue.tasks.first { it.isEmpty() }
+                    }
+                    return@withTimeout
+                }
                 if (phase == "empty" || phase == "seed") {
                     assertTrue(queue.tasks.value.isEmpty())
                     assertTrue(prefs.all.isEmpty())
