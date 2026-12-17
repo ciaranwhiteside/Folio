@@ -1981,18 +1981,22 @@ private fun Results(
     val notebook = personal.orEmpty()
     val archive = sources.singleOrNull()?.takeIf { it.pages.isEmpty() && !isDocumentId(it.id) }
     var deeper by remember(sources, query, browse) { mutableStateOf(false) }
-    var retry by remember(sources, query, browse, deeper) { mutableIntStateOf(0) }
+    var revision by remember(archive) { mutableIntStateOf(0) }
+    LaunchedEffect(archive) {
+        if (archive != null) platform.searchUpdates(archive).collect { revision++ }
+    }
+    var retry by remember(sources, query, browse, deeper, revision) { mutableIntStateOf(0) }
     var personalLimit by remember(query, searchBook) { mutableIntStateOf(2) }
     val scope = rememberCoroutineScope()
     var limit by remember(query, searchBook) { mutableIntStateOf(120) }
-    var result by remember(sources, query, browse, deeper) { mutableStateOf(Batch(emptyList(), 0, false)) }
+    var result by remember(sources, query, browse, deeper, revision) { mutableStateOf(Batch(emptyList(), 0, false)) }
     val loading = personal == null || (query.isNotBlank() && result.scanned < sources.size)
     val documentPreviewFull = remember(result.matchesByBook) {
         result.matchesByBook.any { (id, count) ->
             count >= DOCUMENT_PREVIEW && isDocumentId(id)
         }
     }
-    LaunchedEffect(sources, query, browse, retry, deeper) {
+    LaunchedEffect(sources, query, browse, retry, deeper, revision) {
         if (query.isBlank() || browse) return@LaunchedEffect
         // Single-volume title lookups should respond at typing speed.
         val previous = result.takeIf { retry > 0 && it.incomplete.isNotEmpty() }
@@ -2220,6 +2224,7 @@ private fun Results(
                                 )
                         }
                     }
+                    if (archive != null) platform.SearchCoverage(archive)
                     if (archive != null && !loading && result.failures == 0) {
                         if (deeper) Text(
                             "Expanded search · Up to $LIBRARY_LIMIT matches",

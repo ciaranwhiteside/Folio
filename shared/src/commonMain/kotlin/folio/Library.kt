@@ -142,6 +142,8 @@ interface Platform {
         get() = null
 
     @Composable fun CollectionTools(book: Book) {}
+    @Composable fun SearchCoverage(book: Book) {}
+    fun searchUpdates(book: Book): kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
 
     @Composable fun VoiceSearch(result: (String) -> Unit) {}
 

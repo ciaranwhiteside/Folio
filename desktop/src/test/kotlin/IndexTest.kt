@@ -1,9 +1,59 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.unit.Density
+import kotlinx.coroutines.flow.*
 import folio.*
 import java.io.File
 import kotlin.test.*
 import kotlinx.coroutines.*
 
 class IndexTest {
+    @Test
+    fun coverageControlsAndSearchRefresh() = runBlocking<Unit> {
+        val file = File("../build/climate.zim")
+        org.junit.Assume.assumeTrue(file.isFile)
+        val book = describeFile(file)
+        val folder = java.nio.file.Files.createTempDirectory("folio-coverage").toFile()
+        val db = SearchIndex(folder)
+        val scene = ImageComposeScene(width = 500, height = 270, density = Density(1f)) {
+            MaterialTheme { IndexPanel(db, file, book, search = true) }
+        }
+        val updates = mutableListOf<Int>()
+        val observer = launch(start = CoroutineStart.UNDISPATCHED) {
+            db.updates(book).collect { updates.add(db.states.value.getValue(book.id).position) }
+        }
+        try {
+            with(ReaderControls(scene)) {
+                await("Titles only")
+                assertTrue(db.search(file, book, "climate").isEmpty())
+                click("Build index")
+                withTimeout(20000) {
+                    db.states.first { (it[book.id]?.position ?: 0) >= 128 }
+                }
+                click("Pause")
+                withTimeout(10000) { while (updates.isEmpty()) delay(20) }
+                assertTrue(updates.single() in 128 until db.inspect(file, book).total)
+                await("Resume")
+                click("Resume")
+                withTimeout(30000) { while (updates.size < 2) delay(20) }
+                val final = db.inspect(file, book)
+                assertTrue(final.done)
+                assertEquals(2, updates.size)
+                assertEquals(final.total, updates.last())
+                await("Text index · ${final.articles} articles")
+                assertTrue(db.search(file, book, "greenhouse gases").isNotEmpty())
+            }
+        } finally {
+            observer.cancelAndJoin()
+            scene.close()
+            db.pause(book)
+            folder.listFiles()?.forEach { it.delete() }
+            folder.delete()
+        }
+    }
+
     @Test
     fun climateSearch() =
         runBlocking<Unit> {

@@ -30,6 +30,10 @@ internal class SearchIndex(private val folder: File) {
     private val jobs = ConcurrentHashMap<String, Job>()
     val states = MutableStateFlow<Map<String, Scan>>(emptyMap())
 
+    // Refresh the selected archive once when a job settles, never for each batch of entries.
+    fun updates(book: Book) = states.map { it[book.id] }
+        .distinctUntilChanged().drop(1).filter { it != null && !it.active }.map { Unit }
+
     private fun db(book: Book): File {
         require(book.id.matches(Regex("zim-[0-9a-f]{32}")))
         return File(folder, book.id + ".sqlite")
@@ -65,7 +69,7 @@ internal class SearchIndex(private val folder: File) {
                 fun update(s: Scan) {
                     states.update { it + (book.id to s) }
                 }
-                update(inspect(file, book).copy(active = true))
+                update(inspect(file, book).copy(active = true, problem = ""))
                 try {
                     slot.withPermit { build(file, book) { update(it.copy(active = true)) } }
                 } catch (e: CancellationException) {
@@ -208,13 +212,23 @@ internal class SearchIndex(private val folder: File) {
 }
 
 @Composable
-internal fun IndexPanel(index: SearchIndex, file: File, book: Book) {
+internal fun IndexPanel(index: SearchIndex, file: File, book: Book, search: Boolean = false) {
     val states by index.states.collectAsState()
-    val initial by
-        produceState<Scan?>(null, file) {
-            value = withContext(Dispatchers.IO) { index.inspect(file, book) }
-        }
-    val s = states[book.id] ?: initial ?: return
+    val live = states[book.id]
+    // A backgrounded window can miss every active frame between two settled scans.
+    val disk by produceState<Scan?>(null, file, book.id, live?.takeUnless { it.active }) {
+        if (live?.active != true) value = withContext(Dispatchers.IO) { index.inspect(file, book) }
+    }
+    val s = live?.takeIf { it.active || it.problem.isNotEmpty() } ?: disk ?: return
+    if (search && s.done && !s.active && s.problem.isEmpty()) {
+        Text(
+            "Text index · ${s.articles} articles" + if (s.skipped > 0) " · ${s.skipped} skipped" else "",
+            Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
     var confirm by remember { mutableStateOf(false) }
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -224,10 +238,20 @@ internal fun IndexPanel(index: SearchIndex, file: File, book: Book) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Full-text search", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        when {
+                            !search -> "Full-text search"
+                            s.articles == 0 -> "Titles only"
+                            else -> "Partial text index"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                     Text(
                         when {
                             s.problem.isNotEmpty() -> s.problem
+                            search && s.active -> "${s.articles} articles indexed · Results refresh when indexing stops"
+                            search && s.position > 0 -> "Paused · ${s.articles} articles indexed"
+                            search -> "Build a local index to search inside articles. Uses extra disk space."
                             s.active || s.done || s.position > 0 ->
                                 "${s.articles} articles · ${if(s.done)"Ready" else if(s.active)"Indexing" else "Paused"}" +
                                     if (s.skipped > 0) " · ${s.skipped} skipped" else ""
@@ -255,7 +279,7 @@ internal fun IndexPanel(index: SearchIndex, file: File, book: Book) {
             }
             if (!s.done && s.total > 0) {
                 LinearProgressIndicator({ s.position.toFloat() / s.total }, Modifier.fillMaxWidth())
-                if (!s.active) TextButton({ confirm = true }) { Text("Discard partial index") }
+                if (!search && !s.active) TextButton({ confirm = true }) { Text("Discard partial index") }
             }
         }
     }

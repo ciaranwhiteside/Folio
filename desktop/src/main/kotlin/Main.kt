@@ -68,6 +68,13 @@ internal object Desktop : Platform {
         if (book.id.startsWith("zim-")) IndexPanel(index, File(paths.get(book.id, "")), book)
     }
 
+    @Composable
+    override fun SearchCoverage(book: Book) {
+        if (book.id.startsWith("zim-")) IndexPanel(index, File(paths.get(book.id, "")), book, search = true)
+    }
+
+    override fun searchUpdates(book: Book) = index.updates(book)
+
     override suspend fun searchSingleDocument(
         book: Book,
         query: String,
