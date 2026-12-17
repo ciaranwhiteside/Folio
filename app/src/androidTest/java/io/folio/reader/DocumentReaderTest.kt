@@ -40,6 +40,51 @@ class DocumentReaderTest {
     }
 
     @Test
+    fun findSavedQuote() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("savedQuote") == "yes")
+        val library = (context.applicationContext as FolioApp).store
+        runBlocking { library.ready.await() }
+        val keys = listOf("saved", "notes", "saved-sources", "history")
+        Assume.assumeTrue(keys.all { library.read(it).isNullOrEmpty() })
+        val (page, excerpt) = LocalZim(File(context.filesDir, "archives/paper61.zim")).use { zim ->
+            val article = zim.search("Climate change").first()
+            val blocks = readingBlocks(article.path, zim.resource(article.path).second)
+            article.copy(book = "paper61") to runBlocking { matchingPassages(blocks, "carbon dioxide").rows[1].text }
+        }
+        val quote = excerpt.removePrefix("…").removeSuffix("…")
+        val note = page.copy(title = "Private observation #fieldwork\n\n“warming”\n\n“$excerpt”")
+        try {
+            library.write("saved", listOf(page).encode())
+            library.write("notes", listOf(note).encode())
+            context.startActivity(Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            see("Search your library")
+            see("Saved").click()
+            see("Find a quote · 2").click()
+            requireNotNull(device.wait(Until.findObject(By.text(quote)), 5000)).click()
+            Assert.assertTrue("The quoted passage did not open Find", device.wait(
+                Until.hasObject(By.desc("Close find")), 10000))
+            Assert.assertTrue("The selected excerpt was not located uniquely", device.wait(
+                Until.hasObject(By.text("1/1")), 10000))
+            val query = device.findObject(By.clazz("android.widget.EditText")).text
+            Assert.assertTrue(query.length >= 30 && quote.contains(query))
+            device.findObject(By.clazz("android.widget.EditText")).text = "$query altered ending"
+            see("Find beginning").click()
+            Assert.assertTrue(device.wait(Until.hasObject(By.text("1/1")), 10000))
+            val shorter = device.findObject(By.clazz("android.widget.EditText")).text
+            Assert.assertTrue(shorter.length in 24..48 && query.startsWith(shorter))
+            Assert.assertEquals(listOf(note).encode(), library.read("notes"))
+            Assert.assertEquals(listOf(page).encode(), library.read("history"))
+        } finally {
+            keys.forEach { key ->
+                val rows = library.read(key).orEmpty().decode(emptyList())
+                if (rows.any { it.book == page.book })
+                    library.write(key, rows.filterNot { it.book == page.book }.encode())
+            }
+        }
+    }
+
+    @Test
     fun passageNoteRotation() {
         Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("passageNotes") == "yes")
         val library = (context.applicationContext as FolioApp).store

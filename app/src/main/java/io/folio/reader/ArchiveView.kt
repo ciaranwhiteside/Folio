@@ -347,6 +347,13 @@ internal fun ArchiveView(
                     }
                     IconButton({ find = false }) { Icon(Icons.Outlined.Close, "Close find") }
                 }
+            if (find && matches == "0") {
+                folio.ShorterPassageSearch(term) {
+                    matches = ""
+                    fallback = null
+                    term = it
+                }
+            }
             if (!loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
 
             AndroidView(

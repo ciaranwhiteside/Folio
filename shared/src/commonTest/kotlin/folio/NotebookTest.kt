@@ -3,6 +3,17 @@ package folio
 import kotlin.test.*
 
 class NotebookTest {
+    @Test fun shorterPassagesKeepUnicodeAndNeverExpandTheQuery() {
+        assertNull(passageEnds("short query"))
+        val text = "A" + "🌊".repeat(60) + "Z"
+        val (head, tail) = requireNotNull(passageEnds(text))
+        assertTrue(text.startsWith(head) && text.endsWith(tail))
+        for (part in listOf(head, tail)) {
+            assertEquals(part, part.encodeToByteArray().decodeToString())
+            assertNull(passageEnds(part)?.takeIf { it.first == part })
+        }
+    }
+
     @Test fun quoteSearchRequiresAnAvailableReaderWithTextSupport() {
         val page = Page("link-doc-one", "2", "Page 2")
         val book = Book(page.book, "Atlas", "Linked · PDF")

@@ -151,7 +151,8 @@ class OutlineTest {
     @Test fun savedQuoteChooserAndRevisedSource() {
         val book = Book("fixture", "Frozen seas", "")
         val page = Page(book.id, "climate", "Arctic")
-        val note = page.copy(title = "Private #fieldwork\n\n“Old wording”\n\n“…Ice at sea…”")
+        val missing = "Old wording that no longer exists in this revised edition of the article"
+        val note = page.copy(title = "Private #fieldwork\n\n“$missing”\n\n“…Ice at sea…”")
         val prefs = mutableMapOf("saved" to listOf(page).encode(), "notes" to listOf(note).encode())
         val platform = object : Platform by Desktop {
             override fun read(key: String) = prefs[key]
@@ -172,10 +173,13 @@ class OutlineTest {
         try {
             with(ReaderControls(scene)) {
                 click("Find a quote · 2")
-                click("Old wording")
+                click(missing)
                 await("No matches")
-                assertEquals("Old wording", await("input").config[
+                assertEquals(missing, await("input").config[
                     androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+                click("Find ending")
+                assertEquals("this revised edition of the article",
+                    await("input").config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
                 click("Done")
                 click("Back")
                 click("Find a quote · 2")

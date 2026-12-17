@@ -32,7 +32,7 @@ Large downloads and Android imports check the archive size against available sto
 
 If library search reports incomplete collections, Retry searches just those collections. Successful results stay available while Folio replaces partial matches and updates the ranking. Changing the query or scope starts a fresh search.
 
-In Saved, choose Find quote under a note to locate its words in the original page or chapter. If you have several quotes, choose one from the list. Folio recognises standalone lines in curly double quotes, including excerpts saved in older versions. Edited wording and extraction differences can prevent a match. The ordinary page title still opens the page without searching.
+In Saved, choose Find quote under a note to locate its words in the original page or chapter. If you have several quotes, choose one from the list. Folio recognises standalone lines in curly double quotes, including excerpts saved in older versions. Edited wording and extraction differences can prevent a match. For long unsuccessful article searches, try Find beginning or Find ending to search a shorter fragment without editing the note. The ordinary page title still opens the page without searching.
 
 In a PDF with searchable text, select a match in text view and choose Quote this match. Review the excerpt, turn off Include surrounding text for just the matched words, then choose Add to note. Save the draft to keep it with the current page. PDF line breaks are collapsed into spaces.
 
