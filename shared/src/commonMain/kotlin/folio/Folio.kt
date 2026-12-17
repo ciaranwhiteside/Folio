@@ -256,6 +256,9 @@ fun Folio(
         focus = false
     }
     val active = book
+    var comparison by remember(query, searchBook, onlyCollections, active?.id, books) {
+        mutableStateOf<ComparisonSession?>(null)
+    }
     var picks by remember(active) { mutableStateOf(emptyList<Page>()) }
     var shuffle by remember(active) { mutableIntStateOf(0) }
     LaunchedEffect(active, shuffle) {
@@ -790,6 +793,8 @@ fun Folio(
                                         active?.let { listOf(it) } ?: books,
                                         query!!,
                                         resultsScroll,
+                                        comparison,
+                                        { comparison = it },
                                         if (active == null) searchBook else null,
                                         { searchBook = it },
                                         onlyCollections,
@@ -1973,6 +1978,8 @@ private fun Results(
     books: List<Book>,
     query: String,
     scroll: LazyListState,
+    comparison: ComparisonSession?,
+    setComparison: (ComparisonSession?) -> Unit,
     searchBook: String?,
     choose: (String?) -> Unit,
     onlyCollections: Boolean,
@@ -2027,12 +2034,8 @@ private fun Results(
     var limit by remember(query, searchBook) { mutableIntStateOf(120) }
     var result by remember(sources, query, browse, deeper, revision) { mutableStateOf(Batch(emptyList(), 0, false)) }
     val loading = personal == null || (query.isNotBlank() && result.scanned < sources.size)
-    var comparison by remember(query, searchBook, browse) { mutableStateOf<List<Page>?>(null) }
-    comparison?.let { snapshot ->
-        ComparePassages(snapshot, query, titles, { comparison = null }) {
-            comparison = null
-            open(it)
-        }
+    comparison?.let { session ->
+        ComparePassages(session.pages, query, titles, { setComparison(null) }, open, session)
     }
     val documentPreviewFull = remember(result.matchesByBook) {
         result.matchesByBook.any { (id, count) ->
@@ -2268,7 +2271,7 @@ private fun Results(
                         }
                     }
                     if (result.pages.asSequence().filter { it.matchText.isNotBlank() }.take(2).count() == 2) {
-                        TextButton({ comparison = comparisonPages(result.pages) }, Modifier.padding(horizontal = 12.dp)) {
+                        TextButton({ setComparison(ComparisonSession(comparisonPages(result.pages))) }, Modifier.padding(horizontal = 12.dp)) {
                             Icon(Icons.Outlined.CompareArrows, null)
                             Spacer(Modifier.width(8.dp))
                             Text("Compare passages")

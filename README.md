@@ -178,6 +178,12 @@ On Android, use **Explore** to compare sizes, editions, dates and languages. Lar
 
 Windows opens local files in place. Leave them at the selected path. Windows supports version 5.0 and 6 single-file archives with uncompressed, XZ or Zstandard content, page path prefix lookup, headings, internal article links, compatible images, in-page search, Explore and verified downloads. Partial downloads reopen paused. If a verified archive was moved into place but registration was interrupted, Downloads shows Downloaded · Ready to add. Retry checks the stored file against its recorded SHA-256 and adds it without another download. Cancelling removes the queue entry and partial files, leaving completed archives intact. Completed files remain under .folio/downloads when removed from the library. Desktop does not run archive scripts.
 
+### Compare offline sources
+
+Search for a topic and choose **Compare passages** once two results include text. Folio takes a snapshot of the current results and alternates collections. Wait for search to finish before opening the comparison if you want all returned passages.
+
+Select excerpts, choose **Selected** to narrow the view, then use **Copy with sources** to copy them in selection order with their article and collection titles. **Open source** opens the reader. Back returns to the comparison with your selections and scroll position intact. Closing the comparison or changing the query clears the temporary selection. It is kept in memory and does not survive an app restart.
+
 ## Build
 
 Use a full JDK 21 with jpackage, Android SDK platform 37.1 and an Android SDK path in ANDROID_HOME or local.properties. From PowerShell run

@@ -15,17 +15,18 @@ if ($LASTEXITCODE) { throw 'Fixture installation failed' }
 $hash = (Get-FileHash build/noindex91.zim).Hash
 $installed = adb -s $Serial shell run-as io.folio.reader sha256sum $fixture
 if ($LASTEXITCODE -or $installed -notmatch "^$hash ") { throw 'Unexpected archive on emulator' }
-foreach ($phase in 'lead','expanded','title','indexed') {
+foreach ($phase in 'lead','expanded','title','indexed','comparison') {
     $key = 'previewTap'
     $value = $phase
     $method = 'openLoadedPreview'
-    if ($phase -eq 'indexed') {
+    if ($phase -in 'indexed','comparison') {
         $key = 'indexPassage'
         $value = 'yes'
         $method = 'openIndexedPassage'
     }
     $test = "io.folio.reader.ArticleIndexTest#$method"
-    $result = adb -s $Serial shell am instrument -w -e $key $value -e class $test io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+    $comparison = if ($phase -eq 'comparison') { 'yes' } else { 'no' }
+    $result = adb -s $Serial shell am instrument -w -e comparison $comparison -e $key $value -e class $test io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
     if ($LASTEXITCODE -or !($result -match '^OK \(1 test\)')) {
         Write-Output $result
         throw "Search passage check failed for $phase"

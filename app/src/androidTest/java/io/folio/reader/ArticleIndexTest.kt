@@ -80,6 +80,22 @@ class ArticleIndexTest {
         find(By.textContains(result.pages.first().title))
         if (device.hasObject(By.pkg("com.google.android.inputmethod.latin"))) device.pressBack()
         device.waitForIdle()
+        if (InstrumentationRegistry.getArguments().getString("comparison") == "yes") {
+            val first = result.pages.first { it.matchText.isNotBlank() }
+            find(By.text("Compare passages")).click()
+            find(By.desc("Select " + first.title)).click()
+            find(By.text("Selected (1)")).click()
+            device.waitForIdle()
+            find(By.text("Open source")).click()
+            find(By.desc("Close find")).click()
+            find(By.text("Contents"))
+            device.pressBack()
+            find(By.desc("Remove " + first.title + " from comparison"))
+            find(By.text("Selected (1)"))
+            find(By.desc("Close comparison")).click()
+            find(By.text("Compare passages"))
+            return@runBlocking
+        }
         for (attempt in 1..12) {
             if (device.hasObject(By.text(hit.title))) break
             val x = device.displayWidth / 2

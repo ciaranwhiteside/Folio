@@ -42,19 +42,26 @@ internal fun comparisonText(query: String, pages: List<Page>, titles: Map<String
     }
 }.trimEnd()
 
+// Keep excerpts in memory only, outside the reader's navigation trail.
+class ComparisonSession(val pages: List<Page>) {
+    var selected by mutableStateOf(emptyList<Page>())
+    var focused by mutableStateOf(false)
+    val allState = LazyGridState()
+    val selectedState = LazyGridState()
+}
+
 @Suppress("DEPRECATION")
 @Composable
 fun ComparePassages(
     pages: List<Page>, query: String, titles: Map<String, String>,
     dismiss: () -> Unit, open: (Page) -> Unit,
+    session: ComparisonSession = remember(pages) { ComparisonSession(pages) },
 ) {
     val clipboard = LocalClipboardManager.current
-    var selected by remember { mutableStateOf(emptyList<Page>()) }
-    var focused by remember { mutableStateOf(false) }
+    val selected = session.selected
+    val focused = session.focused
     var copied by remember(selected) { mutableStateOf(false) }
     val count = remember(pages) { pages.map { it.book }.distinct().size }
-    val allState = rememberLazyGridState()
-    val selectedState = rememberLazyGridState()
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             Modifier.widthIn(max = 1120.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
@@ -70,7 +77,7 @@ fun ComparePassages(
                 Text("${pages.size} passages · $count " + if (count == 1) "collection" else "collections",
                     style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(focused, { focused = !focused }, enabled = selected.isNotEmpty(),
+                    FilterChip(focused, { session.focused = !focused }, enabled = selected.isNotEmpty(),
                         label = { Text("Selected (${selected.size})") })
                     TextButton({
                         clipboard.setText(AnnotatedString(comparisonText(query, selected, titles)))
@@ -81,7 +88,7 @@ fun ComparePassages(
                 }
                 LazyVerticalGrid(
                     GridCells.Adaptive(320.dp), Modifier.weight(1f),
-                    state = if (focused) selectedState else allState,
+                    state = if (focused) session.selectedState else session.allState,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(vertical = 8.dp),
@@ -100,8 +107,8 @@ fun ComparePassages(
                                             style = MaterialTheme.typography.titleMedium)
                                     }
                                     IconToggleButton(chosen, {
-                                        selected = if (it) selected + page else selected - page
-                                        if (selected.isEmpty()) focused = false
+                                        session.selected = if (it) selected + page else selected - page
+                                        if (session.selected.isEmpty()) session.focused = false
                                     }) {
                                         Icon(if (chosen) Icons.Outlined.CheckCircle else Icons.Outlined.AddCircleOutline,
                                             if (chosen) "Remove ${page.title} from comparison" else "Select ${page.title}")
