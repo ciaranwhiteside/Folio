@@ -1,0 +1,237 @@
+package folio
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+
+internal fun tagsIn(text: String): Set<String> = buildSet {
+    text.forEachIndexed { i, ch ->
+        if (ch == '#' && (i == 0 || text[i - 1].isWhitespace())) {
+            var end = i + 1
+            while (
+                end < text.length &&
+                    (text[end].isLetterOrDigit() || text[end] == '_' || text[end] == '-')
+            ) end++
+            if (end - i in 2..41 && text[i + 1].isLetterOrDigit())
+                add(text.substring(i, end).lowercase())
+        }
+    }
+}
+
+internal data class Clip(val page: Page, val source: String, val note: String) {
+    val tags = tagsIn(note)
+
+    fun matches(query: String, filter: String): Boolean {
+        if (filter == "notes" && note.isBlank() || filter.startsWith("#") && filter !in tags)
+            return false
+        return query.isEmpty() ||
+            page.title.contains(query, true) ||
+            source.contains(query, true) ||
+            note.contains(query, true)
+    }
+}
+
+@Composable
+internal fun Notebook(
+    entries: List<Clip>,
+    history: Boolean,
+    tracking: Boolean,
+    query: String,
+    filter: String,
+    change: (String) -> Unit,
+    choose: (String) -> Unit,
+    scroll: LazyListState,
+    open: (Page) -> Unit,
+    edit: (Page) -> Unit,
+    savedKeys: Set<Pair<String, String>>,
+    toggle: (Page) -> Unit,
+    browse: () -> Unit,
+    preferences: () -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    val labels =
+        remember(entries) {
+            val notes = entries.count { it.note.isNotBlank() }
+            buildMap {
+                put("", "All · " + entries.size)
+                if (notes > 0) put("notes", "Notes · " + notes)
+                entries.flatMap { it.tags }.distinct().sorted().forEach { put(it, it) }
+            }
+        }
+    val selected = filter.takeIf { it in labels }.orEmpty()
+    LaunchedEffect(selected) { if (selected != filter) choose(selected) }
+    val rows =
+        remember(entries, query, selected) { entries.filter { it.matches(query.trim(), selected) } }
+    LazyColumn(state = scroll, contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (history && !tracking)
+            item {
+                TextButton(preferences, Modifier.padding(horizontal = 14.dp)) {
+                    Text("History paused · Change settings")
+                }
+            }
+        if (entries.isEmpty())
+            item {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    Landscape(
+                        if (history) "sky" else "earth",
+                        Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(22.dp)),
+                        true,
+                    )
+                    Text(
+                        if (history) "Your reading history" else "Keep a field notebook",
+                        Modifier.padding(top = 24.dp),
+                        style = MaterialTheme.typography.headlineMedium,
+                    )
+                    Text(
+                        if (history)
+                            "When history is on, the last 150 articles you visit appear here."
+                        else
+                            "Bookmark an article or add a private note. Use #tags in notes to group ideas across collections.",
+                        Modifier.padding(vertical = 14.dp),
+                        color = c.onSurfaceVariant,
+                    )
+                    Button(browse, Modifier.heightIn(min = 48.dp)) { Text("Browse library") }
+                }
+            }
+        else {
+            item(key = "search") {
+                SearchBox(
+                    query,
+                    change,
+                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    hint = if (history) "Search history" else "Search articles and notes",
+                )
+            }
+            if (labels.size > 1)
+                item(key = "filters") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                    ) {
+                        items(labels.keys.toList(), key = { it }) { id ->
+                            FilterChip(
+                                id == selected,
+                                { choose(if (id == selected) "" else id) },
+                                { Text(labels.getValue(id)) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                shape = CircleShape,
+                            )
+                        }
+                    }
+                }
+            if (rows.isEmpty())
+                item {
+                    Text(
+                        if (selected.isEmpty()) "No matches. Try a shorter search."
+                        else "No matches with this filter.",
+                        Modifier.padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        color = c.onSurfaceVariant,
+                    )
+                }
+            if (rows.isEmpty() && selected.isNotEmpty())
+                item {
+                    TextButton({ choose("") }, Modifier.padding(horizontal = 14.dp)) {
+                        Text("Clear filter")
+                    }
+                }
+            itemsIndexed(rows, key = { _, entry -> listOf(entry.page).encode() }) { index, entry ->
+                val p = entry.page
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                    if (index > 0) HorizontalDivider(color = c.outlineVariant)
+                    Row(
+                        Modifier.padding(top = 14.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            Modifier.weight(1f)
+                                .clickable(onClickLabel = "Open article") { open(p) }
+                                .heightIn(min = 56.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Landscape(
+                                coverFor(p.book, entry.source),
+                                Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)),
+                                false,
+                            )
+                            Column(Modifier.padding(start = 14.dp)) {
+                                Text(
+                                    entry.source,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = c.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    p.title,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    lineHeight = 26.sp,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        val marked = (p.book to p.path) in savedKeys
+                        IconButton({ toggle(p) }) {
+                            Icon(
+                                if (marked) Icons.Rounded.Bookmark
+                                else Icons.Outlined.BookmarkBorder,
+                                if (entry.note.isNotBlank()) "Manage bookmark for " + p.title
+                                else (if (marked) "Unsave " else "Save ") + p.title,
+                                tint = if (marked) c.primary else c.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (entry.note.isNotBlank()) {
+                        Row(
+                            Modifier.padding(top = 5.dp, bottom = 16.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(c.surfaceVariant)
+                                .clickable(onClickLabel = "Edit note") { edit(p) }
+                                .padding(15.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Text(
+                                entry.note,
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                Icons.Outlined.EditNote,
+                                null,
+                                Modifier.padding(start = 8.dp),
+                                tint = c.primary,
+                            )
+                        }
+                    } else if (!history) {
+                        TextButton({ edit(p) }, Modifier.padding(start = 56.dp)) {
+                            Text("Add note")
+                        }
+                    } else Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+}
+
+internal fun coverFor(id: String, title: String = "") =
+    when (id) {
+        "sky",
+        "earth",
+        "past",
+        "sea" -> id
+        else -> topicCover(title) ?: "library"
+    }

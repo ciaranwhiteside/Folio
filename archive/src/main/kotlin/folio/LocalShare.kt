@@ -1,0 +1,125 @@
+package folio
+
+import java.io.*
+import java.net.*
+import java.util.UUID
+import java.util.concurrent.*
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
+
+internal fun lanAddress(): InetAddress =
+    NetworkInterface.getNetworkInterfaces()
+        .toList()
+        .filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
+        .sortedByDescending { it.name.startsWith("wlan") }
+        .flatMap { it.inetAddresses.toList() }
+        .first { it is Inet4Address && it.isSiteLocalAddress }
+
+internal class LocalShare(private val file: File, address: InetAddress) : Closeable {
+    private val running = AtomicBoolean(true)
+    private val path = "/" + UUID.randomUUID() + "/collection.zim"
+    private val clients = ConcurrentHashMap.newKeySet<Socket>()
+    private val listener =
+        ServerSocket().apply {
+            require(file.isFile && (address.isSiteLocalAddress || address.isLoopbackAddress))
+            bind(InetSocketAddress(address, 0), 4)
+        }
+    val url = "http://${address.hostAddress}:${listener.localPort}$path"
+    private val timer =
+        Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "Folio timeout").apply { isDaemon = true }
+        }
+
+    init {
+        timer.schedule({ close() }, 15, TimeUnit.MINUTES)
+        thread(isDaemon = true, name = "Folio share") {
+            try {
+                while (running.get()) {
+                    val socket = listener.accept()
+                    clients.add(socket)
+                    if (
+                        !running.get() ||
+                            clients.size > 3 ||
+                            !(socket.inetAddress.isSiteLocalAddress ||
+                                socket.inetAddress.isLoopbackAddress)
+                    ) {
+                        clients.remove(socket)
+                        socket.close()
+                        continue
+                    }
+                    thread(isDaemon = true, name = "Folio transfer") {
+                        try {
+                            socket.use { serve(it) }
+                        } catch (_: IOException) {} finally {
+                            clients.remove(socket)
+                        }
+                    }
+                }
+            } catch (_: IOException) {} finally {
+                close()
+            }
+        }
+    }
+
+    override fun close() {
+        if (!running.compareAndSet(true, false)) return
+        timer.shutdown()
+        runCatching { listener.close() }
+        clients.forEach { runCatching { it.close() } }
+    }
+
+    private fun serve(socket: Socket) {
+        socket.soTimeout = 5000
+        val input = socket.getInputStream().buffered()
+        val output = socket.getOutputStream()
+        fun headers(status: String, extra: String = "") {
+            output.write(
+                "HTTP/1.1 $status\r\nCache-Control: no-store\r\nConnection: close\r\n$extra\r\n"
+                    .encodeToByteArray()
+            )
+        }
+        val request = StringBuilder()
+        while (!request.endsWith("\r\n\r\n")) {
+            if (request.length >= 8192) return
+            val b = input.read()
+            if (b < 0) return
+            request.append(b.toChar())
+        }
+        val lines = request.toString().lines()
+        val verb = lines.first().substringBefore(' ')
+        if (
+            verb !in listOf("GET", "HEAD") ||
+                lines.first().substringAfter(' ').substringBefore(' ') != path
+        )
+            return headers("404 Not Found")
+        RandomAccessFile(file, "r").use { archive ->
+            val size = archive.length()
+            val range =
+                lines.firstOrNull { it.startsWith("Range:", true) }?.substringAfter(':')?.trim()
+            val bounds =
+                range?.let { Regex("bytes=([0-9]+)-([0-9]*)").matchEntire(it)?.groupValues }
+            val start = bounds?.get(1)?.toLongOrNull() ?: 0L
+            val end = minOf(size - 1, bounds?.get(2)?.toLongOrNull() ?: Long.MAX_VALUE)
+            if (
+                range != null && (bounds == null || bounds[1].toLongOrNull() == null || start > end)
+            )
+                return headers("416 Range Not Satisfiable", "Content-Range: bytes */$size\r\n")
+            var left = end - start + 1
+            val partial = if (range == null) "" else "Content-Range: bytes $start-$end/$size\r\n"
+            headers(
+                if (range == null) "200 OK" else "206 Partial Content",
+                partial +
+                    "Content-Type: application/x-zim\r\nContent-Disposition: attachment; filename=collection.zim\r\nAccept-Ranges: bytes\r\nContent-Length: $left\r\n",
+            )
+            if (verb == "HEAD") return
+            archive.seek(start)
+            val buffer = ByteArray(128 * 1024)
+            while (left > 0 && running.get()) {
+                val count = archive.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
+                if (count < 0) break
+                output.write(buffer, 0, count)
+                left -= count
+            }
+        }
+    }
+}

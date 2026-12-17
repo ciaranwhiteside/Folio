@@ -1,0 +1,211 @@
+package io.folio.reader
+
+import android.content.Intent
+import android.graphics.*
+import android.graphics.pdf.PdfDocument
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.*
+import folio.*
+import java.io.File
+import org.json.JSONObject
+import org.junit.*
+
+class DocumentReaderTest {
+    private val run = InstrumentationRegistry.getInstrumentation()
+    private val context = run.targetContext
+    private val device = UiDevice.getInstance(run)
+
+    private fun see(label: String) =
+        requireNotNull(device.wait(Until.findObject(By.textContains(label)), 10000)) {
+            "Missing $label"
+        }
+
+    private fun press(label: String) =
+        requireNotNull(device.wait(Until.findObject(By.desc(label)), 5000)) { "Missing $label" }
+            .click()
+
+    private fun shot(label: String) {
+        device.waitForIdle()
+        device.takeScreenshot(File(context.cacheDir, "$label.png"))
+    }
+
+    private fun open(page: Page) {
+        context.startActivity(
+            Intent(context, WorkspaceActivity::class.java)
+                .putExtra("page", listOf(page).encode())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        )
+    }
+
+    @Test
+    fun mapTools() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("maps") == "yes")
+        open(Page("map18", "", "Bhutan"))
+        see("Find a place")
+        val x = device.displayWidth / 2
+        val y = device.displayHeight / 2
+        device.swipe(x, y, x, y, 150)
+        see("Dropped pin")
+        press("Save pin")
+        val input =
+            requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000))
+        input.text = "Folio test pin"
+        see("Save place").click()
+        see("Folio test pin")
+        press("Clear pin")
+        see("Find a place").click()
+        see("Saved (").click()
+        see("Folio test pin").click()
+        press("Measure distance")
+        device.click(x + 80, y + 32)
+        see("2 points")
+        press("Undo last point")
+        see("Tap another point")
+        press("Finish measuring")
+        press("Edit saved place")
+        see("Remove place").click()
+        requireNotNull(device.wait(Until.findObject(By.text("Remove")), 5000)).click()
+        see("Find a place")
+    }
+
+    @Test
+    fun offlineMap() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("maps") == "yes")
+        Assert.assertTrue(
+            (context.applicationContext as FolioApp)
+                .store
+                .describe(File(context.filesDir, "archives/map18.zim"))
+                .info
+                .startsWith("Offline map")
+        )
+        open(Page("map18", "", "Bhutan"))
+        see("Find a place")
+        Thread.sleep(1600)
+        shot("bhutan")
+        press("Zoom in on map")
+        press("Fit map to region")
+        see("Find a place").click()
+        val input =
+            requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000))
+        input.text = "thim"
+        see("Thimphu Dzongkhag").click()
+        press("Zoom in on map")
+        Thread.sleep(1800)
+        shot("thimphu")
+        see("Thimphu Dzongkhag").click()
+        requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000))
+            .text = "27.472, 89.638"
+        see("Show coordinates").click()
+        Thread.sleep(2300)
+        shot("street")
+        press("Fit map to region")
+        see("Find a place")
+        open(Page("map18", "search/Baksa", "Baksa"))
+        see("Baksa")
+        press("Zoom in on map")
+    }
+
+    @Test
+    fun pdfPaging() {
+        val f = File(context.cacheDir, "pages.pdf")
+        val pdf = PdfDocument()
+        try {
+            for (i in 1..3) {
+                val sheet = pdf.startPage(PdfDocument.PageInfo.Builder(400, 560, i).create())
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                sheet.canvas.drawColor(Color.rgb(246, 241, 226))
+                paint.color = Color.rgb(11, 69, 57)
+                paint.textSize = 13f
+                sheet.canvas.drawText(
+                    "F O L I O    /    F I E L D   N O T E S                                      0$i",
+                    30f,
+                    50f,
+                    paint,
+                )
+                paint.typeface = Typeface.create("serif", Typeface.BOLD)
+                paint.textSize = 36f
+                sheet.canvas.drawText(
+                    listOf("The coast", "The highlands", "The forest")[i - 1],
+                    30f,
+                    144f,
+                    paint,
+                )
+                for (j in 0..7) {
+                    paint.color = Color.rgb(10 + j * 8, 78 + j * 12, 64 + j * 10)
+                    sheet.canvas.drawCircle(
+                        90f + 34f * j,
+                        345f + 28f * kotlin.math.sin(j.toFloat()),
+                        59f,
+                        paint,
+                    )
+                }
+                pdf.finishPage(sheet)
+            }
+            f.outputStream().use { pdf.writeTo(it) }
+        } finally {
+            pdf.close()
+        }
+        val prefs = context.getSharedPreferences("linked-zim", 0)
+        val id = "link-doc-test-" + java.util.UUID.randomUUID()
+        prefs
+            .edit()
+            .putString(
+                id,
+                JSONObject()
+                    .put("uri", android.net.Uri.fromFile(f).toString())
+                    .put("format", "pdf")
+                    .put("info", "Linked · PDF")
+                    .put("title", "Field notes")
+                    .toString(),
+            )
+            .commit()
+        try {
+            open(Page(id, "", "Field notes"))
+            see("Page 1 of 3")
+            press("Next page")
+            see("Page 2 of 3")
+            shot("pdf14")
+            press("Zoom in")
+            see("150%")
+            see("Page 2 of 3").click()
+            requireNotNull(device.wait(Until.findObject(By.desc("Preview page 2")), 5000))
+            shot("pages14")
+            requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000))
+                .text = "3"
+            device.findObject(By.text("Go")).click()
+            see("Page 3 of 3")
+        } finally {
+            prefs.edit().remove(id).commit()
+        }
+    }
+
+    @Test
+    fun insideGutenberg() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("sources") == "yes")
+        open(Page("book13", "Libahunt: Draama wiies vaatuses.44217", "Libahunt"))
+        see("Read EPUB").click()
+        try {
+            if (device.wait(Until.hasObject(By.textContains("2/")), 1200)) press("Previous chapter")
+            see("1/")
+            press("Next chapter")
+            see("2/")
+        } finally {
+            shot("epub14")
+        }
+    }
+
+    @Test
+    fun interactive() {
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("sources") == "yes")
+        open(Page("book13", "", "Gutenberg"))
+        see("Open interactive view").click()
+        see("Open once").click()
+        try {
+            see("Libahunt")
+        } finally {
+            shot("js14")
+        }
+        device.findObject(By.text("Close")).click()
+        see("Open interactive view")
+    }
+}

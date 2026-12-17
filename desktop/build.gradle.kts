@@ -1,0 +1,67 @@
+plugins {
+    kotlin("jvm")
+    id("org.jetbrains.compose")
+    kotlin("plugin.compose")
+}
+kotlin.sourceSets.getByName("main").kotlin.srcDir("../archive/src/main/kotlin")
+tasks.processResources {
+    from("../app/src/main/assets/notices") {
+        into("notices")
+        include("Apache-2.0.txt","jsoup.txt","zstd-jni.txt")
+    }
+}
+tasks.test {
+    val fixtures = listOf("climate.zim","nopic15.zim","top.zim","catalog15.xml","gutenberg17.zim","map18.zim").map { rootProject.file("build/$it") }
+    inputs.files(fixtures.filter { it.isFile })
+    val strict = providers.gradleProperty("requireArchives").orNull == "true"
+    inputs.property("requireArchives", strict)
+    doFirst {
+        if (strict) check(fixtures.all { it.isFile }) { "Missing archive fixtures: " + fixtures.filterNot { it.isFile }.joinToString() }
+    }
+}
+tasks.register<JavaExec>("renderCovers") {
+    dependsOn("classes")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("RenderCoversKt")
+    args(rootProject.file("app/src/main/res/drawable-nodpi").absolutePath)
+}
+val arch=if(System.getProperty("os.arch") in listOf("aarch64","arm64")) "arm64" else "x86_64"
+val os=System.getProperty("os.name").lowercase()
+val host=(if(os.startsWith("windows"))"windows" else if(os.startsWith("mac"))"macosx" else "linux")+"-"+arch
+// Ship only the driver for this distribution's OS. All driver Java classes live in the separate driver dependency.
+val browserDrivers=configurations.create("browserDrivers"){ isTransitive=false }
+val driverDirectory=when(os.substringBefore(" ")){
+ "windows"->"win32_x64"
+ "mac"->if(arch=="arm64") "mac-arm64" else "mac"
+ else->if(arch=="arm64") "linux-arm64" else "linux"
+}
+val localBrowserDriver=tasks.register<Jar>("localBrowserDriver"){
+    archiveBaseName.set("folio-driver-$driverDirectory")
+    from({zipTree(browserDrivers.singleFile)}) {
+        include("driver/$driverDirectory/**","META-INF/maven/**","META-INF/LICENSE*","META-INF/NOTICE*")
+    }
+}
+dependencies {
+    implementation("org.xerial:sqlite-jdbc:3.55.0.0")
+    implementation("com.microsoft.playwright:playwright:1.66.0"){exclude(group="com.microsoft.playwright",module="driver-bundle")}
+    add(browserDrivers.name,"com.microsoft.playwright:driver-bundle:1.66.0")
+    runtimeOnly(files(localBrowserDriver))
+    implementation("org.bytedeco:javacv:1.5.14"){isTransitive=false}
+    implementation("org.bytedeco:javacpp:1.5.14")
+    runtimeOnly("org.bytedeco:javacpp:1.5.14:$host")
+    implementation("org.bytedeco:ffmpeg:8.1.2-1.5.14")
+    runtimeOnly("org.bytedeco:ffmpeg:8.1.2-1.5.14:$host")
+    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.github.luben:zstd-jni:1.6.0-2")
+    implementation("org.apache.pdfbox:pdfbox:3.0.8")
+    implementation("org.json:json:20250517")
+    implementation("org.jsoup:jsoup:1.24.1")
+    testImplementation(kotlin("test"))
+    implementation(project(":shared"))
+    implementation("org.jetbrains.compose.ui:ui:1.13.0")
+    implementation("org.jetbrains.compose.foundation:foundation:1.13.0")
+    implementation("org.jetbrains.compose.material:material:1.13.0")
+}
+compose.desktop { application { mainClass = "MainKt"; nativeDistributions { packageName = "Folio"; packageVersion = "1.0.19"; modules("java.prefs","jdk.unsupported","jdk.crypto.ec","java.logging","java.xml","java.management","java.sql","java.net.http","jdk.zipfs","java.naming","java.instrument") } } }
+
+

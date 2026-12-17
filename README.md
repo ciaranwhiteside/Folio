@@ -1,0 +1,115 @@
+# Folio
+
+**0.19 preview** adds GPS on Android and saved pins, map label selection, straight-line measurements and animated zoom on both Android and desktop.
+
+- On Android, tap the location target and allow precise location. Folio uses the GPS provider only while this map is active. Drag to pause following and tap the target to recenter. The status chip opens coordinates and estimated accuracy. Use its × to stop. The movement arrow shows course when the fix includes bearing and speed exceeds 1 m/s. Positions expire after 20 seconds without a fresh fix. GPS may take longer outdoors after a cold start. A position outside the archive bounds does not move the map.
+- Tap a label, hold a point or search by place name or decimal coordinates. Use the bookmark icon to name and save a pin, then look under Saved in map search. The edit button lets you rename or remove saved pins. Up to 500 places are kept locally, independently of reading history and downloads.
+- Choose the ruler to start measuring from a selected pin or tap points on the map. Add up to 100 points, undo or finish. Distance is an estimate along direct segments. It excludes roads, obstacles and elevation.
+
+**0.18 preview** adds a native offline map viewer to Android and desktop. Choose Explore → Maps, download a region, then open it in Library. Existing compatible downloads work without downloading again. Drag to pan, pinch or scroll to zoom, double-tap to zoom in, and use the frame button to fit the region. Find a place accepts a name prefix or decimal latitude, longitude. Tap the map credit for attribution.
+
+The viewer targets Maps2ZIM packages with content/config.json, planet TileJSON, and uncompressed OpenMapTiles vector data at tiles/{z}/{x}/{y}.pbf inside the ZIM. It uses Folio’s own renderer and never executes publisher scripts. A dashed rectangle marks the region bounds. Detailed coverage can be irregular and downloaded maps can be outdated. Place search uses the archive’s search/ entries, which may omit streets and points of interest. This is a viewer without turn-by-turn navigation or route calculation. Standalone MBTiles, PMTiles, raster-only maps and antimeridian-crossing bounds are outside this version’s coverage.
+
+The optional MapTest desktop fixture is maps_en_bhutan_2026-06.zim. Use tools/test-archives.ps1 -Fetch to reproduce the full archive suite. Android DocumentReaderTest#offlineMap expects the same fixture under files/archives/map18.zim in a disposable test install and the instrumentation argument maps=yes.
+
+**0.17 preview** brings integrated desktop audio and video, optional full-text indexes for desktop ZIMs, body matches in Android linked archives with compatible indexes, and an interactive desktop session for trusted local scripts. See [the 0.17 verification report](FOLIO_017.md) for limits and test coverage.
+
+**0.16 preview** brings a desktop workspace with a collapsible-by-width navigation sidebar, illustrated gallery, list view, multi-file selection, PDF and EPUB support, title browsing and offline catalog snapshots. Android adds multi-file linking. Both apps support QR sharing and Kiwix bookmark XML import. See [the 0.16 release report](FOLIO_016.md) for shortcuts, coverage and remaining blockers.
+
+**0.15 preview** adds reading tabs on Android and desktop. Use the tab counter to switch pages, start a new search, or compare two tabs at widths of 840 dp and above. Open a collection and select the Wi-Fi icon to share a single local ZIM. In Preferences, Navigation switches key labels between English, French and Spanish. The rest of the interface is still largely English.
+
+On Android, use Reading preferences on an article for read-aloud or Share text. Library preferences can import and export a Folio notebook. Search by voice hands off to your chosen Android speech provider. Long-press the launcher icon for Search, Saved and Tabs. The home screen widget opens search.
+
+See [the previous capability and verification report](FOLIO_015.md) for platform differences, test limits and release blockers.
+
+**Android 0.14** opens standalone PDFs and EPUBs from the Library + button and can read them inside ZIMs. Tap the page number in a PDF for previews and direct navigation. Use the chapter selector in EPUBs. The reader remembers document position when history is enabled. The media player supports playback rates, position restoration and temporary decoding of compressed entries. Android decoder support varies.
+
+For script-driven archives you trust, use **Browse collection → Open interactive view → Open once**. The choice expires on leaving the interactive view. Scripts run in a separate WebView with a new origin, no native interface and network loads disabled. Forms, frames, external navigation, web workers and persistent DOM storage are restricted. Some web apps still require unavailable features.
+
+**Android 0.13** adds a collection browser inside the ZIM reader. Use the books icon to open the title index and search larger collections. Folio can replace empty script-driven TED and Project Gutenberg lists with native shelves. Seekable uncompressed audio and video entries can play from the archive on supported Android decoders. Where a local WebVTT caption track is available, look for Transcript in Contents. Archive scripts and network loads are disabled by default. Interactive web applications, external embeds and unsupported codecs may still be unavailable.
+
+**Android 0.12** adds directional navigation, feedback for filter and bookmark changes, and smoother library and download updates. Motion follows the Android animator duration scale.
+
+Explore keeps both filters visible together. Select **Under 1 GB** and **With images** independently or combine them. The count covers loaded editions. **Clear filters** keeps your language and sort order. Search for a language by its local name, English name or three-letter code. On compact screens and at larger text sizes, use the topic menu to switch categories.
+
+Each Explore topic has a dedicated illustration. The artwork identifies the category. **With images** relies on the archive publisher’s metadata. Use the sort menu to order loaded collections by relevance, smallest edition, newest date or name. **Show more** extends that set. Gutenberg subjects appear as individual collections. Open a collection to compare its editions, see estimated remaining storage and choose a network preference.
+
+**Android 0.9** puts a live typography preview in the reader. Open **Reading preferences** in an article. Choose Auto, Day, Sepia or Night, then adjust typeface, size, spacing and margins. Done applies the changes to guides and Android ZIM articles. Cancel leaves the previous design intact. Auto follows the app’s dark mode. Android article text also follows the device font scale.
+
+For illustrated archives, the first search result and the home resume card can show a photograph from the article. The home card uses your local reading history and can show a percentage for an article you left partway through. Turn off **Remember history** to stop recording positions and hide the resume card.
+
+**Android 0.8** adds an offline image viewer. In Wikipedia 100, search for London and tap the photograph or the gallery icon. Swipe, use the arrows, pinch or double-tap. Close the viewer to resume reading. The gallery indexes up to 96 distinct local raster images in HTML up to 1.5 MB, skips small icons and preserves existing page links. It shows the resolution stored in the archive. Some editions only contain thumbnails. Unsupported images can be skipped.
+
+Open **Downloads** from Explore, a running transfer or Storage. Live speed and approximate remaining time refer to the current phase, including verification. A paused download keeps its partial file. Resume depends on server support for byte ranges. Cancelling a transfer asks for confirmation before discarding staged data.
+
+Open **Storage** beside Collections to filter by title and details, distinguish linked files from private copies, sort or pin every matching result. Linked files stay in their original locations and are excluded from the private copy total. More than 40 results reveals a position slider and shortcuts to the filters and last collection.
+
+**Android 0.7** adds a topic browser in Explore. Pick Wikipedia, Travel, Books, Talks or Dictionaries, or type a Kiwix catalog search. Set language, size and image filters. Tap a collection to compare editions, image availability, full-text indexing and estimated free space before downloading. Capabilities reflect the catalog metadata when supplied. Explore keeps the first page of each browsed topic and language for later offline viewing. Downloads and new searches still need a connection.
+
+In library search, **Source** limits an existing query to a collection. The arrow beside a result expands a preview, and the bookmark saves it directly. Matching text is highlighted. Full-text matches may occur deeper in an article than its introductory preview.
+
+In an Android ZIM article, long-press a local text link for a preview. For small HTML redirects like Wikipedia’s “Glacier flow”, Folio follows a relative link to the destination section in the same archive. A single hop keeps Back pointed at the search results. **Contents** filters long section lists, **Find** searches the page, and the percentage opens a position slider. Folio collapses recognized placeholder figures in no-picture Wikipedia editions under **Image captions**. Article transformations and previews are limited to HTML up to 1.5 MB. Larger pages retain the original HTML with reader styling. The section list considers up to 250 headings in HTML up to 6 MB.
+
+Android 0.6 opens with a cover gallery. Swipe the featured article left or right, or use its arrow. Use **Library layout and order** beside Collections to switch between the gallery, a list and compact rows. The gallery adapts to two or three columns and uses a single list on narrow screens or at large font sizes. A previously selected compact layout stays compact.
+
+Open **Saved** to search your bookmarks by article, collection or private note. Write a tag such as **#night_sky** in a note to create a filter. Tags start at a word boundary after whitespace or at the beginning of a note. They support letters, digits, hyphens and underscores up to 40 characters, beginning with a letter or digit. Filter by **Notes** to see all annotated articles. Tap a note to edit it, or delete it and use **Undo** to recover it. Unsave an article after deleting its note to remove the bookmark as well. History has its own search and filters.
+
+An empty library search now suggests illustrated articles from the included guides. Refresh to see more. The guide reader includes a progress line and a link to the next article. Focus mode hides the extra controls.
+
+Android 0.5 introduces the [Field Atlas identity](Brand/Folio.html), a Pinned filter that appears after your first pin, and offline **Privacy & licenses** in Preferences. With history paused, Folio skips saving and restoring scroll positions. History → Clear removes visits and reading positions while leaving bookmarks and notes intact.
+
+Android 0.4 added a Storage view, article previews, a reading focus mode, new picks per collection, and resumable local imports. Tap the drive beside Collections to inspect space, or use the sort control to switch ordering and row density. Search can filter by collection name without opening archives. Choose a serif or sans serif typeface in Reading preferences. The reader collapses standalone Wikipedia infoboxes on pages up to 1.5 MB, keeping the introduction visible. The toolbar’s focus mode hides reader controls until you exit it. Search presents early title matches while full-text indexes are still being searched.
+
+See [Android release checks](ANDROID_RELEASE.md) for the release pipeline and performance methodology.
+
+A Kotlin and Compose Multiplatform offline reader. Android is the primary target. The Windows build uses the same library, bookmarks, history, settings and built-in field guides.
+
+## Try it
+
+Open **Forests in the clouds** immediately, or tap **+** and pick a single .zim file. Select a collection to search within it or open its main page. Library search spans all collections. Save a page with the bookmark icon. The last opened article appears on the library cover.
+
+On Android, use **Explore** to compare sizes, editions, dates and languages. Large downloads default to unmetered networks. **Manage** opens a persistent transfer queue with pause, resume, retry and cancel actions. Android schedules background work, which may wait for a suitable network or device resources. Reopen Folio after an explicit force-stop. If a server does not support byte ranges, Folio restarts that file.
+
+**Open in place** links a modern, local, seekable single-file archive via Android's document picker. Leave it in place and keep the storage mounted. **Copy into Folio** makes a separate, checksum-verified copy. After cancellation by the system or pausing, local copies can resume when the provider exposes a seekable stream with the same length, ZIM header and overlap. Non-seekable sources or mismatched partial copies restart. Explicitly removing a transfer discards partial data. Compatible linked files and copies support native title search and full-text matches when the archive includes a usable index. Linked files retain page-path prefix search as a fallback. Removing an archive removes its bookmarks and notes too. Originals stay untouched.
+
+**Find** searches within an archive article. **Contents** lists section headings with link targets. The pencil adds a private note and saves the article. Search these notes under **Saved**. Reading preferences let you pause new history entries. This does not erase existing history, reading positions, notes or saved articles.
+
+Windows opens local files in place. Leave them at the selected path. Windows supports modern version 6 single-file archives with uncompressed or Zstandard content, page path prefix lookup, headings, internal article links, compatible images, in-page search, Explore and verified downloads. Partial downloads reopen paused. Completed files remain under .folio/downloads when removed from the library. Desktop does not run archive scripts.
+
+## Build
+
+Use a full JDK 21 with jpackage, Android SDK platform 37.1 and an Android SDK path in ANDROID_HOME or local.properties. From PowerShell run
+
+```powershell
+.\gradlew.bat :shared:jvmTest :desktop:test :app:testDebugUnitTest :app:lintRelease
+.\gradlew.bat :app:assemblePreview :app:bundleRelease
+.\gradlew.bat :desktop:run
+.\gradlew.bat :desktop:createDistributable
+```
+
+The optimized preview is debug-signed for local testing. It supports Android 8 or newer. The Android build output is app/build/outputs/apk/preview/app-preview.apk. The desktop app image under desktop/build/compose/binaries/main/app/Folio includes its runtime. Keep the whole directory together.
+
+## Implementation
+
+- **desktop:renderCovers** regenerates the checked-in Android PNG covers from shared drawing code. Run it after editing Landscape.kt. Android reads the precomputed covers on the library screen, while the full reader can still draw the responsive artwork.
+- **shared** owns the Compose UI, generated vector landscapes, original guide text, navigation and persistence format.
+- **app** provides a native recycled Android library shelf and integrates Android document selection, private storage, Kiwix OPDS catalog queries, title suggestions and indexed full-text search via libkiwix and libzim. A restricted WebView resolves local resources inside the archive. External navigation and direct file access are disabled. The optional interactive view runs archive scripts. Large resources and interactive archives may still have limitations.
+- **archive** reads version 6 ZIMs from a seekable stream on both platforms. This path supports uncompressed and Zstandard data with bounded reads and individual resources up to 8 MB.
+- **benchmark** is an independent test driver. It is excluded from the reader APK. See [reader comparison and scale tests](ANDROID_SCALE.md).
+- **desktop** uses this read-only parser and a Compose reader with Jsoup article extraction. It keeps file references in Java Preferences and reading state in the user's .folio folder.
+
+Use trusted archives. Folio verifies the embedded ZIM checksum of downloaded or copied archives and uses SHA-256 for copy deduplication. Linked files skip the full checksum pass and are identified separately. Neither proves publisher identity. Reading activity stays local. Catalog queries and downloads contact Kiwix and its mirrors.
+
+## Verification
+
+Run `./tools/check-android.ps1 -Serial emulator-5582` on a dedicated test emulator, replacing the serial as needed. This installs debug and optimized test builds, runs an Android UI test, checks preview signing and ZIP alignment, then collects five startup timings and a memory snapshot. The script assumes Android build tools 37.0.0. It changes app history on the selected emulator. No physical device is targeted.
+
+For the optional desktop archive integration test, place the English Wikipedia climate-change mini ZIM at build/climate.zim before running :desktop:test --rerun-tasks. The test checks metadata, path search and decompression. The sample archive is excluded from version control.
+
+On an Android emulator, import that same archive, search for climate, save Climate Action, follow the climate change link, restart the app and check Saved. Search Explore for Markdown Docs, download it and open the main page. Try a duplicate file and verify the original library entry remains usable.
+
+## Release boundaries
+
+Release builds are unsigned by default. To sign, provide FOLIO_KEYSTORE (absolute path), FOLIO_STORE_PASSWORD, FOLIO_KEY_ALIAS and FOLIO_KEY_PASSWORD in the build environment. Keep credentials out of version control. The preview uses a development key and is unsuitable for store upload. The release bundle is generated under app/build/outputs/bundle/release.
+
+For a production candidate use the [verified signing workflow](ANDROID_RELEASE.md). Before public distribution, verify signing and update compatibility, Android vitals and accessibility on physical devices, long transfers under background quotas, native ABI support, and third-party license and source distribution requirements. No Kiwix app source or publisher archives are bundled. The Android build depends on [libkiwix](https://github.com/kiwix/java-libkiwix), which includes native libraries. Content downloaded separately retains the terms of its respective publishers.

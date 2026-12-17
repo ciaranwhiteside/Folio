@@ -1,0 +1,160 @@
+import folio.*
+import io.folio.reader.*
+import java.io.File
+import java.nio.*
+import java.util.zip.*
+import kotlin.test.*
+import kotlinx.coroutines.*
+import org.apache.pdfbox.pdmodel.*
+import org.apache.pdfbox.pdmodel.font.*
+
+class DocumentsTest {
+    private fun pdf(file: File) {
+        PDDocument().use { pdf ->
+            for (text in listOf("Beginning", "Aurora on the coast")) {
+                val p = PDPage()
+                pdf.addPage(p)
+                PDPageContentStream(pdf, p).use { out ->
+                    out.beginText()
+                    out.setFont(PDType1Font(Standard14Fonts.FontName.HELVETICA), 18f)
+                    out.newLineAtOffset(30f, 500f)
+                    out.showText(text)
+                    out.endText()
+                }
+            }
+            pdf.save(file)
+        }
+    }
+
+    private fun zim(
+        file: File,
+        bytes: ByteArray,
+        mime: String = "application/pdf",
+        path: String = "Book.pdf",
+    ) {
+        val header = ByteBuffer.allocate(256).order(ByteOrder.LITTLE_ENDIAN)
+        header.putInt(0x044d495a).putShort(6).putShort(1)
+        header.position(24)
+        header.putInt(1).putInt(1).putLong(104).putLong(112).putLong(120).putLong(80)
+        header.putLong(72, 256L + 9 + bytes.size)
+        header.position(80)
+        header.put(mime.encodeToByteArray())
+        header.putLong(104, 128).putLong(120, 256)
+        header.put(131, 'C'.code.toByte())
+        header.position(144)
+        header.put(path.encodeToByteArray())
+        file.outputStream().use { out ->
+            out.write(header.array())
+            out.write(
+                ByteBuffer.allocate(9)
+                    .order(ByteOrder.LITTLE_ENDIAN)
+                    .put(1)
+                    .putInt(8)
+                    .putInt(8 + bytes.size)
+                    .array()
+            )
+            out.write(bytes)
+            out.write(ByteArray(16))
+        }
+    }
+
+    @Test
+    fun embeddedMedia() =
+        runBlocking<Unit> {
+            val archive = File.createTempFile("folio-media", ".zim")
+            try {
+                val clip = File("src/test/resources/fixture.webm")
+                zim(archive, clip.readBytes(), "video/webm", "video.webm")
+                val mime = LocalZim(archive).use { it.mime("video.webm") }
+                val copy = extractDocument(archive, "video.webm", mediaExtensions.getValue(mime))
+                try {
+                    decoder(copy).use { g ->
+                        g.start()
+                        assertTrue(g.hasAudio() && g.hasVideo())
+                        assertNotNull(g.grabImage())
+                    }
+                } finally {
+                    copy.delete()
+                }
+            } finally {
+                archive.delete()
+            }
+        }
+
+    @Test
+    fun pdfAndEmbedded() = runBlocking {
+        val file = File.createTempFile("folio", ".pdf")
+        val archive = File.createTempFile("folio", ".zim")
+        try {
+            pdf(file)
+            assertEquals("2", findDocument(file, describeFile(file), "aurora").single().path)
+            assertEquals(2, renderPdf(file, 0, 768).first)
+            zim(archive, file.readBytes())
+            val copy = extractDocument(archive, "Book.pdf", "pdf")
+            try {
+                assertContentEquals(file.readBytes(), copy.readBytes())
+                assertTrue(renderPdf(copy, 1, 800).second.width in 795..805)
+            } finally {
+                copy.delete()
+            }
+        } finally {
+            file.delete()
+            archive.delete()
+        }
+    }
+
+    @Test
+    fun chaptersAndText() =
+        runBlocking<Unit> {
+            val file = File.createTempFile("folio", ".epub")
+            try {
+                ZipOutputStream(file.outputStream()).use { z ->
+                    fun entry(name: String, text: String) {
+                        z.putNextEntry(ZipEntry(name))
+                        z.write(text.encodeToByteArray())
+                        z.closeEntry()
+                    }
+                    entry(
+                        "META-INF/container.xml",
+                        """<container><rootfile full-path="text/book.opf"/></container>""",
+                    )
+                    entry(
+                        "text/book.opf",
+                        """<package><metadata><dc:title>Atlas</dc:title></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="b"/><itemref idref="a"/></spine></package>""",
+                    )
+                    entry("text/b.xhtml", "<p>Introduction</p>")
+                    entry("text/a.xhtml", "<p>Aurora</p>")
+                }
+                val book = describeFile(file)
+                assertEquals("Atlas", book.title)
+                assertEquals("text/b.xhtml", file.source { it.canonical("") })
+                assertEquals("text/a.xhtml", findDocument(file, book, "aurora").single().path)
+                assertFails { file.source { it.resource("../private") } }
+            } finally {
+                file.delete()
+            }
+        }
+
+    private val id = "zim-123456789abcdef0123456789abcdef0"
+
+    @Test
+    fun migration() {
+        val codec = NotebookExchange(mapOf("local" to id))
+        val xml =
+            """<bookmarks><bookmark><book><id>12345678-9abc-def0-1234-56789abcdef0</id><title>Atlas</title></book><title>Snow</title><url>https://kiwix.app/A/Snow%20and%20ice</url></bookmark></bookmarks>"""
+        val imported = codec.decode(xml.encodeToByteArray())
+        assertEquals(Page("local", "Snow and ice", "Snow"), imported.saved.single())
+        assertEquals(
+            1,
+            codec.decode(xml.replace("kiwix.app", "elsewhere.net").encodeToByteArray()).skipped,
+        )
+        assertEquals(1, NotebookExchange(emptyMap()).decode(xml.encodeToByteArray()).skipped)
+        assertFails { codec.decode(("<!DOCTYPE bookmarks>" + xml).encodeToByteArray()) }
+        val encoded =
+            codec.encode(imported.saved, listOf(imported.saved.first().copy(title = "A note")))
+        val back = NotebookExchange(mapOf(id to id)).decode(encoded)
+        assertEquals(id, back.saved.single().book)
+        assertEquals("A note", back.notes.single().title)
+        assertFails { codec.decode(ByteArray(4000001)) }
+    }
+}

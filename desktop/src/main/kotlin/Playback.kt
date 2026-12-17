@@ -1,0 +1,268 @@
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import folio.*
+import java.io.File
+import java.nio.ShortBuffer
+import javax.sound.sampled.*
+import kotlinx.coroutines.*
+import org.bytedeco.javacv.*
+
+internal fun decoder(file: File) =
+    FFmpegFrameGrabber(file).apply {
+        setOption("protocol_whitelist", "file")
+        setOption("format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,ogg,wav,mp3,flac")
+        sampleFormat = 1
+        sampleRate = 44100
+        audioChannels = 2
+    }
+
+internal class Playback(start: Long = 0) {
+    var running by mutableStateOf(false)
+    var position by mutableLongStateOf(start)
+    var duration by mutableLongStateOf(0L)
+    var image by mutableStateOf<ImageBitmap?>(null)
+    var silent by mutableStateOf(false)
+    var muted by mutableStateOf(false)
+    var ended by mutableStateOf(false)
+    private val requested = java.util.concurrent.atomic.AtomicLong(start)
+
+    fun seek(ms: Long) {
+        requested.set(ms.coerceIn(0, duration))
+        ended = false
+    }
+
+    fun toggle() {
+        if (ended) seek(0)
+        running = !running
+    }
+
+    suspend fun play(file: File) {
+        decoder(file).use { g ->
+            g.start()
+            duration = (g.lengthInTime / 1000).coerceAtLeast(0)
+            require(g.hasAudio() || g.hasVideo())
+            if (g.hasVideo()) {
+                require(g.imageWidth.toLong() * g.imageHeight in 1..33000000)
+                if (g.imageWidth > 1440) {
+                    g.imageHeight =
+                        (g.imageHeight.toDouble() * 1440 / g.imageWidth).toInt().coerceAtLeast(1)
+                    g.imageWidth = 1440
+                }
+            }
+            val audio =
+                if (!g.hasAudio()) null
+                else
+                    runCatching {
+                            val fmt = AudioFormat(44100f, 16, 2, true, false)
+                            AudioSystem.getSourceDataLine(fmt).apply { open(fmt, 17640) }
+                        }
+                        .getOrNull()
+            silent = g.hasAudio() && audio == null
+            val convert = Java2DFrameConverter()
+            try {
+                var base = 0L
+                var preview = true
+                var wasPlaying = false
+                var received = false
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val goal = requested.getAndSet(-1)
+                    if (goal >= 0) {
+                        audio?.flush()
+                        val target = goal.coerceAtMost((duration - 100).coerceAtLeast(0))
+                        if (target > 0 || received) g.timestamp = target * 1000
+                        position = target
+                        base = System.nanoTime() / 1000 - target * 1000
+                        preview = true
+                    }
+                    if (!running && !preview) {
+                        if (wasPlaying) audio?.stop()
+                        wasPlaying = false
+                        delay(32)
+                        continue
+                    }
+                    if (running && !wasPlaying) {
+                        base = System.nanoTime() / 1000 - position * 1000
+                        audio?.start()
+                        wasPlaying = true
+                    }
+                    val frame = g.grab()
+                    if (frame == null) {
+                        check(received)
+                        if (running) audio?.drain()
+                        running = false
+                        ended = true
+                        preview = false
+                        continue
+                    }
+                    received = true
+                    val stamp = frame.timestamp.coerceAtLeast(0)
+                    if (!running) {
+                        if (frame.image != null) {
+                            image = convert.convert(frame).toComposeImageBitmap()
+                            preview = false
+                        } else if (!g.hasVideo()) preview = false
+
+                        continue
+                    }
+                    preview = false
+                    val delta = stamp + base - System.nanoTime() / 1000
+                    if (delta > 2_000_000 || delta < -2_000_000)
+                        base = System.nanoTime() / 1000 - stamp
+                    else if (delta > 1000) {
+                        while (
+                            stamp + base - System.nanoTime() / 1000 > 1000 &&
+                                running &&
+                                requested.get() < 0
+                        ) delay(
+                            minOf(
+                                12L,
+                                ((stamp + base - System.nanoTime() / 1000) / 1000).coerceAtLeast(1),
+                            )
+                        )
+                    }
+                    if (!running || requested.get() >= 0) continue
+                    if (frame.image != null && delta > -180000)
+                        image = convert.convert(frame).toComposeImageBitmap()
+                    val pcm = frame.samples?.firstOrNull() as? ShortBuffer
+                    if (audio != null && pcm != null) {
+                        val bytes = ByteArray(pcm.remaining() * 2)
+                        if (!muted)
+                            for (i in bytes.indices step 2) {
+                                val x = pcm.get().toInt()
+                                bytes[i] = x.toByte()
+                                bytes[i + 1] = (x shr 8).toByte()
+                            }
+                        audio.write(bytes, 0, bytes.size)
+                    }
+                    position = stamp / 1000
+                }
+            } finally {
+                audio?.stop()
+                audio?.flush()
+                audio?.close()
+                convert.close()
+            }
+        }
+    }
+}
+
+private fun clock(ms: Long) = "${ms/60000}:" + ((ms / 1000) % 60).toString().padStart(2, '0')
+
+@Composable
+internal fun IntegratedMedia(file: File, page: Page, mime: String) {
+    val ref =
+        remember(page) {
+            "offset-av-" +
+                java.util.UUID.nameUUIDFromBytes((page.book + "\n" + page.path).encodeToByteArray())
+        }
+    val tracking = remember { Desktop.read("track") != "false" }
+    val player = remember { Playback(if (tracking) Desktop.read(ref)?.toLongOrNull() ?: 0 else 0) }
+    var failed by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(false) }
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(page, file) {
+        withContext(Dispatchers.IO) {
+            var temp: File? = null
+            try {
+                temp = extractDocument(file, page.path, mediaExtensions.getValue(mime))
+                ready = true
+                player.play(temp)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed = true
+            } catch (_: LinkageError) {
+                failed = true
+            } finally {
+                temp?.delete()
+            }
+        }
+    }
+    DisposableEffect(player) {
+        onDispose {
+            if (tracking && !failed && player.duration > 0)
+                Desktop.write(ref, if (player.ended) "0" else player.position.toString())
+        }
+    }
+    if (failed || player.silent && mime.startsWith("audio")) {
+        MediaHandoff(file, page, mime)
+        return
+    }
+    val c = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            page.title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(
+            Modifier.fillMaxWidth()
+                .weight(1f)
+                .background(Color(0xff071c1a), MaterialTheme.shapes.extraLarge),
+            contentAlignment = Alignment.Center,
+        ) {
+            val img = player.image
+            if (img != null) Image(img, page.title, Modifier.fillMaxSize().padding(4.dp))
+            else if (!ready) LinearProgressIndicator()
+            else
+                Icon(Icons.Outlined.GraphicEq, null, Modifier.size(96.dp), tint = Color(0xff88deb8))
+        }
+        if (player.silent) Text("No audio output available", color = c.error)
+        Column {
+            val fraction =
+                scrub
+                    ?: if (player.duration == 0L) 0f
+                    else (player.position.toFloat() / player.duration).coerceIn(0f, 1f)
+            Slider(
+                fraction,
+                { scrub = it },
+                onValueChangeFinished = {
+                    player.seek(((scrub ?: fraction) * player.duration).toLong())
+                    scrub = null
+                },
+                enabled = player.duration > 0,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(clock((fraction * player.duration).toLong()))
+                Text(clock(player.duration))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton({ player.seek(player.position - 10000) }) {
+                Icon(Icons.Outlined.Replay10, "Back ten seconds")
+            }
+            FilledIconButton({ player.toggle() }, Modifier.size(58.dp), enabled = ready) {
+                Icon(
+                    if (player.running) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    if (player.running) "Pause" else "Play",
+                )
+            }
+            IconButton({ player.seek(player.position + 10000) }) {
+                Icon(Icons.Outlined.Forward10, "Forward ten seconds")
+            }
+            IconButton({ player.muted = !player.muted }) {
+                Icon(
+                    if (player.muted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
+                    if (player.muted) "Unmute" else "Mute",
+                )
+            }
+        }
+    }
+}

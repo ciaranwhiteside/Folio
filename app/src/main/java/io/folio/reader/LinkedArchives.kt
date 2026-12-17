@@ -1,0 +1,136 @@
+package io.folio.reader
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import folio.Book
+import folio.LocalZim
+import org.json.JSONObject
+
+/** A document grant is read-only. Neither unlink nor removal ever deletes a provider's file. */
+internal class LinkedArchives(private val context: Context) {
+    private val links = context.getSharedPreferences("linked-zim", 0)
+    private val resolver = context.contentResolver
+    private val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+
+    private fun entries() =
+        links.all.mapNotNull { (id, raw) ->
+            runCatching { id to JSONObject(raw.toString()) }.getOrNull()
+        }
+
+    fun books() =
+        entries().map { (id, data) -> Book(id, data.getString("title"), data.getString("info")) }
+
+    fun contains(uri: Uri) = entries().any { it.second.getString("uri") == uri.toString() }
+
+    fun document(id: String): ArticleSource {
+        val data = JSONObject(requireNotNull(links.getString(id, null)))
+        return object : ArticleSource {
+            override fun canonical(path: String) = "document." + data.getString("format")
+
+            override fun resource(path: String): Pair<String, ByteArray> =
+                error("Use the document stream")
+
+            override fun documentStream(path: String) =
+                requireNotNull(resolver.openInputStream(data.getString("uri").toUri()))
+        }
+    }
+
+    @Synchronized
+    fun addDocument(uri: Uri, name: String, format: String): Book {
+        require(uri.scheme == "content" && format in listOf("pdf", "epub"))
+        resolver.takePersistableUriPermission(uri, read)
+        try {
+            val id =
+                entries()
+                    .firstOrNull {
+                        it.second.optString("uri") == uri.toString() &&
+                            it.first.startsWith("link-doc-")
+                    }
+                    ?.first ?: "link-doc-" + java.util.UUID.randomUUID()
+            val b =
+                Book(
+                    id,
+                    name.substringBeforeLast('.').ifBlank { format.uppercase() },
+                    "Linked · " + format.uppercase(),
+                )
+            val record =
+                JSONObject()
+                    .put("uri", uri.toString())
+                    .put("format", format)
+                    .put("title", b.title)
+                    .put("info", b.info)
+            links.edit { putString(id, record.toString()) }
+            return b
+        } catch (e: Exception) {
+            release(uri)
+            throw e
+        }
+    }
+
+    private fun openDocument(uri: Uri): LocalZim {
+        val fd = resolver.openFileDescriptor(uri, "r") ?: error("File unavailable")
+        return LocalZim(ParcelFileDescriptor.AutoCloseInputStream(fd))
+    }
+
+    fun open(id: String): LocalZim {
+        val data = JSONObject(requireNotNull(links.getString(id, null)))
+        val a = openDocument(data.getString("uri").toUri())
+        try {
+            require("link-" + a.id == id)
+            return a
+        } catch (e: Exception) {
+            a.close()
+            throw e
+        }
+    }
+
+    @Synchronized
+    fun add(uri: Uri): Book {
+        require(uri.scheme == "content")
+        resolver.takePersistableUriPermission(uri, read)
+        try {
+            val a = openDocument(uri)
+            try {
+                val info = a.describe()
+                a.canonical("")
+                val book =
+                    info.copy(
+                        id = "link-" + info.id,
+                        info = "Linked · " + info.info.removeSuffix(" · ZIM"),
+                    )
+                val existing = links.getString(book.id, null)
+                val record =
+                    JSONObject()
+                        .put("title", book.title)
+                        .put("uri", uri.toString())
+                        .put("info", book.info)
+                links.edit { putString(book.id, record.toString()) }
+                if (existing != null) release(JSONObject(existing).getString("uri").toUri())
+                return book
+            } finally {
+                a.close()
+            }
+        } catch (e: Exception) {
+            release(uri)
+            throw e
+        }
+    }
+
+    private fun release(uri: Uri) {
+        if (!contains(uri))
+            try {
+                resolver.releasePersistableUriPermission(uri, read)
+            } catch (_: SecurityException) {}
+    }
+
+    @Synchronized
+    fun remove(id: String) {
+        val uri = JSONObject(links.getString(id, null) ?: return).getString("uri").toUri()
+        links.edit { remove(id) }
+        release(uri)
+    }
+}

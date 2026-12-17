@@ -1,0 +1,3 @@
+-keep class com.github.luben.zstd.** { *; }
+-keep class org.kiwix.** { *; }
+-keep class io.folio.reader.TransferWorker { *; }

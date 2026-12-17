@@ -1,0 +1,394 @@
+package io.folio.reader
+
+import android.app.*
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import androidx.work.*
+import folio.*
+import java.io.*
+import java.util.UUID
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
+
+internal data class Ticket(
+    val id: String,
+    val label: String,
+    val source: String,
+    val wifi: Boolean,
+    val created: Long = System.currentTimeMillis(),
+    val reason: String = "",
+    val generation: Int = 0,
+    val bytes: Long = 0,
+) {
+    val remote
+        get() = source.startsWith("https://")
+
+    fun encode() =
+        JSONObject()
+            .put("label", label)
+            .put("source", source)
+            .put("wifi", wifi)
+            .put("created", created)
+            .put("reason", reason)
+            .put("generation", generation)
+            .put("bytes", bytes)
+            .toString()
+
+    companion object {
+        fun decode(id: String, raw: String) =
+            JSONObject(raw).run {
+                Ticket(
+                    id,
+                    getString("label"),
+                    getString("source"),
+                    getBoolean("wifi"),
+                    getLong("created"),
+                    getString("reason"),
+                    getInt("generation"),
+                    optLong("bytes"),
+                )
+            }
+    }
+}
+
+class TransferQueue(private val app: Application, private val library: Library) : Transfers {
+    private val manager by lazy { WorkManager.getInstance(app) }
+    private val prefs = app.getSharedPreferences("queue", 0)
+    private val directory = File(app.filesDir, "transfers")
+    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val entries = linkedMapOf<String, Ticket>()
+    private val running = mutableMapOf<String, Transfer>()
+    private val partial = mutableMapOf<String, Long>()
+    internal val gate = Mutex()
+    override val tasks = MutableStateFlow<List<Transfer>>(emptyList())
+
+    override fun available() = android.os.StatFs(app.filesDir.path).availableBytes
+
+    init {
+        directory.mkdirs()
+        prefs.all
+            .mapNotNull { (id, v) -> runCatching { Ticket.decode(id, v.toString()) }.getOrNull() }
+            .sortedBy { it.created }
+            .forEach { entries[it.id] = it }
+        refresh()
+        io.launch {
+            synchronized(this@TransferQueue) {
+                entries.keys.forEach { partial[it] = stage(it).part.length() }
+                refresh()
+                directory
+                    .listFiles()
+                    ?.filter { it.name.substringBefore('.') !in entries }
+                    ?.forEach { it.delete() }
+                schedule()
+            }
+        }
+    }
+
+    internal fun stage(id: String) = Staging(File(directory, "$id.part"))
+
+    private fun refresh() {
+        tasks.value =
+            entries.values.map { t ->
+                running[t.id]
+                    ?: Transfer(
+                        t.id,
+                        t.label,
+                        t.reason.ifEmpty { if (t.wifi) "Queued · Unmetered only" else "Queued" },
+                        paused = t.reason.isNotEmpty(),
+                        unmetered = t.wifi,
+                        retained = partial[t.id] ?: 0,
+                        total = t.bytes,
+                    )
+            }
+    }
+
+    // One network transfer and one import may be scheduled. The disk gate serializes publication.
+    private fun schedule() {
+        entries.values
+            .filter { it.reason.isEmpty() }
+            .distinctBy { it.remote }
+            .forEach { t ->
+                val request =
+                    OneTimeWorkRequestBuilder<TransferWorker>()
+                        .setInputData(workDataOf("key" to t.id, "generation" to t.generation))
+                        .setConstraints(
+                            Constraints.Builder()
+                                .apply {
+                                    if (t.remote)
+                                        setRequiredNetworkType(
+                                            if (t.wifi) NetworkType.UNMETERED
+                                            else NetworkType.CONNECTED
+                                        )
+                                }
+                                .build()
+                        )
+                        .build()
+                manager.enqueueUniqueWork(t.id, ExistingWorkPolicy.KEEP, request)
+            }
+    }
+
+    @Synchronized
+    private fun save(t: Ticket) {
+        entries[t.id] = t
+        prefs.edit { putString(t.id, t.encode()) }
+        running.remove(t.id)
+        refresh()
+        schedule()
+    }
+
+    @Synchronized
+    internal fun current(id: String, generation: Int) =
+        entries[id]?.takeIf { it.generation == generation && it.reason.isEmpty() }
+
+    @Synchronized
+    internal fun progress(
+        t: Ticket,
+        state: String,
+        fraction: Float? = null,
+        done: Long? = null,
+        size: Long = 0,
+        speed: Long = 0,
+        checking: Boolean = false,
+    ) {
+        if (entries[t.id] != t) return
+        if (done != null) partial[t.id] = if (checking) size else done
+        val eta = if (done != null && size > done && speed > 0) (size - done) / speed else null
+        running[t.id] =
+            Transfer(
+                t.id,
+                t.label,
+                state,
+                fraction,
+                speed = speed,
+                seconds = eta,
+                unmetered = t.wifi,
+                total = t.bytes,
+                retained = partial[t.id] ?: 0,
+            )
+        refresh()
+    }
+
+    @Synchronized
+    internal fun fail(t: Ticket, reason: String) {
+        if (entries[t.id] == t) save(t.copy(reason = reason, generation = t.generation + 1))
+    }
+
+    @Synchronized
+    override fun enqueue(item: Listing, unmetered: Boolean) {
+        if (entries.values.any { it.source == item.url }) {
+            library.notice.value = "Already in transfers"
+            return
+        }
+        save(
+            Ticket(
+                UUID.randomUUID().toString(),
+                item.transferTitle(),
+                item.url,
+                unmetered,
+                bytes = item.bytes,
+            )
+        )
+    }
+
+    fun importFile(uri: Uri) {
+        try {
+            app.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+            enqueue(Listing("Local ZIM", uri.toString(), 0, ""), false)
+        } catch (e: SecurityException) {
+            library.notice.value = "Select a local file using Android Files."
+        }
+    }
+
+    @Synchronized
+    override fun pause(id: String) {
+        val t = entries[id] ?: return
+        manager.cancelUniqueWork(id)
+        fail(t, "Paused")
+        val paused = entries[id]
+        io.launch {
+            gate.withLock {
+                val actual = stage(id).part.length()
+                synchronized(this@TransferQueue) {
+                    if (entries[id] == paused) {
+                        partial[id] = actual
+                        refresh()
+                    }
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    override fun resume(id: String) {
+        val t = entries[id] ?: return
+        if (t.reason.isNotEmpty()) save(t.copy(reason = ""))
+    }
+
+    @Synchronized
+    override fun cancel(id: String) {
+        val t = entries[id] ?: return
+        manager.cancelUniqueWork(id)
+        forget(t)
+        io.launch { gate.withLock { stage(id).clear() } }
+    }
+
+    private fun forget(t: Ticket) {
+        entries.remove(t.id)
+        partial.remove(t.id)
+        running.remove(t.id)
+        prefs.edit { remove(t.id) }
+        if (!t.remote && !library.linked.contains(t.source.toUri()))
+            try {
+                app.contentResolver.releasePersistableUriPermission(
+                    t.source.toUri(),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            } catch (_: SecurityException) {}
+        refresh()
+        schedule()
+    }
+
+    @Synchronized
+    internal fun publish(t: Ticket, stage: Staging, book: Book) {
+        if (entries[t.id] != t) return
+        library.install(stage.part, book)
+        stage.clear()
+        forget(t)
+    }
+}
+
+class TransferWorker(context: android.content.Context, parameters: WorkerParameters) :
+    CoroutineWorker(context, parameters) {
+    private val library = (applicationContext as FolioApp).store
+    private val queue = library.transfers
+
+    private fun foreground(t: Ticket, status: String, percent: Int?): ForegroundInfo {
+        val channel = "collections"
+        val service = applicationContext.getSystemService(NotificationManager::class.java)
+        service.createNotificationChannel(
+            NotificationChannel(channel, "Collection transfers", NotificationManager.IMPORTANCE_LOW)
+        )
+        val open =
+            PendingIntent.getActivity(
+                applicationContext,
+                0,
+                Intent(applicationContext, WorkspaceActivity::class.java)
+                    .putExtra("tab", folio.DOWNLOADS_TAB),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+        val note =
+            NotificationCompat.Builder(applicationContext, channel)
+                .setContentTitle(t.label)
+                .setContentText(status)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentIntent(open)
+                .setOnlyAlertOnce(true)
+                .setOngoing(true)
+                .setProgress(100, percent ?: 0, percent == null)
+                .build()
+        return if (Build.VERSION.SDK_INT >= 29)
+            ForegroundInfo(201, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else ForegroundInfo(201, note)
+    }
+
+    override suspend fun doWork(): Result =
+        withContext(Dispatchers.IO) {
+            val key = inputData.getString("key") ?: return@withContext Result.failure()
+            queue.gate.withLock {
+                val t =
+                    queue.current(key, inputData.getInt("generation", -1))
+                        ?: return@withLock Result.success()
+                val stage = queue.stage(key)
+                try {
+                    setForeground(foreground(t, "Preparing", null))
+                    library.ready.await()
+                    var lastUpdate = 0L
+                    var lastNotification = 0L
+                    val meter = TransferMeter()
+                    fun update(phase: String, done: Long, size: Long) {
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastUpdate < 350 && done != size) return
+                        lastUpdate = now
+                        val progress =
+                            if (size > 0) (done.toFloat() / size).coerceIn(0f, 1f) else null
+                        val status =
+                            "$phase · ${done.sizeLabel()}" +
+                                if (size > 0) " / ${size.sizeLabel()}" else ""
+                        queue.progress(
+                            t,
+                            status,
+                            progress,
+                            done,
+                            size,
+                            meter.sample(phase, done, now),
+                            phase == "Checking",
+                        )
+                        if (now - lastNotification > 2000 && !isStopped) {
+                            lastNotification = now
+                            setForegroundAsync(
+                                foreground(t, status, progress?.let { (it * 100).toInt() })
+                            )
+                        }
+                    }
+                    queue.progress(t, "Preparing")
+                    if (t.remote)
+                        stage.fetch(t.source) { done, size -> update("Downloading", done, size) }
+                    else {
+                        stage.copyLocal({
+                            applicationContext.contentResolver.openInputStream(t.source.toUri())
+                                ?: error("File unavailable")
+                        }) { done, size ->
+                            update("Copying", done, size)
+                        }
+                    }
+                    lastUpdate = 0
+                    val id = stage.verify { done, size -> update("Checking", done, size) }
+                    val book = library.describe(stage.part).copy(id = id)
+                    ensureActive()
+                    queue.publish(t, stage, book)
+                    Result.success()
+                } catch (e: CancellationException) {
+                    queue.progress(t, "Waiting to resume")
+                    throw e
+                } catch (e: Exception) {
+                    if (e is InvalidArchive || !t.remote) {
+                        stage.clear()
+                        queue.progress(t, "Stopping", done = 0)
+                    }
+                    if (
+                        e is IOException && e !is InvalidArchive && t.remote && runAttemptCount < 5
+                    ) {
+                        queue.progress(t, "Connection interrupted · Retrying")
+                        Result.retry()
+                    } else {
+                        val reason =
+                            when (e) {
+                                is InvalidArchive -> e.message
+                                is IllegalStateException ->
+                                    "Not enough space"
+                                        .takeIf { e.message?.startsWith("Not enough") == true }
+                                        ?: "Could not finish. Retry or remove."
+                                is IOException ->
+                                    if (t.remote) "Download interrupted"
+                                    else "Choose a complete local file"
+                                else -> "Cannot read this archive"
+                            }
+                        queue.fail(t, reason ?: "Transfer failed")
+                        Result.failure()
+                    }
+                }
+            }
+        }
+}

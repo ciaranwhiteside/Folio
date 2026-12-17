@@ -1,0 +1,260 @@
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.*
+import folio.*
+import java.awt.FileDialog
+import java.io.File
+import java.util.prefs.Preferences
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+internal object Desktop : Platform {
+    private val prefs = Preferences.userRoot().node("io/folio/reader")
+    private val paths = prefs.node("local")
+    private val state = File(System.getProperty("user.home"), ".folio").apply { mkdirs() }
+
+    override fun read(key: String): String? = File(state, key).takeIf { it.isFile }?.readText()
+
+    override fun write(key: String, value: String) {
+        val target = File(state, key)
+        val temp = File.createTempFile("state-", ".tmp", state)
+        try {
+            temp.writeText(value)
+            java.nio.file.Files.move(
+                temp.toPath(),
+                target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            )
+        } finally {
+            temp.delete()
+        }
+    }
+
+    override fun clearReadingPositions() {
+        state
+            .listFiles()
+            ?.filter { it.isFile && it.name.startsWith("offset-") }
+            ?.forEach { it.delete() }
+    }
+
+    override val archives = MutableStateFlow(emptyList<Book>())
+    override val notice = MutableStateFlow<String?>(null)
+
+    override fun dismiss() {
+        notice.value = null
+    }
+
+    private val index = SearchIndex(File(state, "indexes"))
+
+    @Composable
+    override fun CollectionTools(book: Book) {
+        if (book.id.startsWith("zim-")) IndexPanel(index, File(paths.get(book.id, "")), book)
+    }
+
+    override suspend fun searchInStages(
+        book: Book,
+        query: String,
+        early: suspend (List<Page>) -> Unit,
+    ): List<Page> {
+        val titles = search(book, query)
+        if (!book.id.startsWith("zim-")) return titles
+        if (titles.isNotEmpty()) early(titles)
+        return withContext(Dispatchers.IO) {
+            val hits =
+                runCatching { index.search(File(paths.get(book.id, "")), book, query) }
+                    .getOrDefault(emptyList())
+            hits
+                .map { it.first.copy(matchText = it.second) }
+                .filterNot { hit -> titles.any { it.path == hit.path } }
+        }
+    }
+
+    override fun remove(book: Book): Boolean {
+        index.remove(book)
+        paths.remove(book.id)
+        archives.value = archives.value - book
+        return true
+    }
+
+    suspend fun add(file: File) {
+        try {
+            val book = withContext(Dispatchers.IO) { describeFile(file) }
+            paths.put(book.id, file.absolutePath)
+            archives.update { rows -> listOf(book) + rows.filterNot { it.id == book.id } }
+        } catch (e: Exception) {
+            notice.value = "Cannot open ${file.name}. Choose a single-file ZIM, PDF or EPUB."
+        }
+    }
+
+    suspend fun restore() {
+        withContext(Dispatchers.IO) {
+            val rows = mutableListOf<Book>()
+            for (id in paths.keys()) {
+                ensureActive()
+                val file = File(paths.get(id, ""))
+                runCatching { describeFile(file) }.getOrNull()?.let { rows.add(it) }
+                if (rows.size == 32) archives.update { (it + rows).distinctBy { item -> item.id } }
+            }
+            val visible = rows.filter { paths.get(it.id, null) != null }
+            archives.update { (it + visible).distinctBy { item -> item.id } }
+            if (rows.size < paths.keys().size)
+                notice.value =
+                    "Some collections are unavailable. Reconnect the drive or open them again."
+        }
+    }
+
+    @Composable
+    override fun ShareCollection(book: Book) {
+        val file = File(paths.get(book.id, ""))
+        if (file.isFile && file.kind == "zim") ShareButton(book, file)
+    }
+
+    @Composable
+    override fun NotebookTools(
+        saved: List<Page>,
+        notes: List<Page>,
+        merge: (List<Page>, List<Page>) -> Unit,
+    ) {
+        DesktopNotebook(saved, notes, merge)
+    }
+
+    override suspend fun storage() =
+        withContext(Dispatchers.IO) {
+            val dir = File(state, "downloads")
+            val copies =
+                archives.value
+                    .mapNotNull { book ->
+                        val f = File(paths.get(book.id, ""))
+                        if (f.parentFile == dir) book.id to f.length() else null
+                    }
+                    .toMap()
+            StorageSnapshot(
+                state.usableSpace,
+                copies,
+                dir.listFiles().orEmpty().filter { it.extension == "part" }.sumOf { it.length() },
+                File(state, "indexes").listFiles().orEmpty().sumOf { it.length() },
+            )
+        }
+
+    override val supportsDownloads = true
+    override val transfers = DesktopTransfers(File(state, "downloads"))
+
+    override suspend fun random(book: Book) =
+        withContext(Dispatchers.IO) {
+            val file = File(paths.get(book.id, ""))
+            runCatching {
+                    when (file.kind) {
+                        "pdf" ->
+                            org.apache.pdfbox.Loader.loadPDF(file).use {
+                                val n = (1..it.numberOfPages).random()
+                                Page(book.id, "$n", "Page $n")
+                            }
+                        "epub" ->
+                            io.folio.reader.EpubSource.open(file).use {
+                                val (p, title) = it.chapters.random()
+                                Page(book.id, p, title)
+                            }
+                        else -> LocalZim(file).use { it.random() }
+                    }
+                }
+                .getOrNull()
+        }
+
+    private fun snapshotKey(topic: String, language: String) =
+        "browse-" + java.util.UUID.nameUUIDFromBytes("$topic:$language".encodeToByteArray())
+
+    override suspend fun browseSnapshot(topic: String, language: String) =
+        withContext(Dispatchers.IO) {
+            runCatching { snapshotListings(read(snapshotKey(topic, language)).orEmpty()) }
+                .getOrDefault(emptyList())
+        }
+
+    override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) {
+        withContext(Dispatchers.IO) {
+            try {
+                write(snapshotKey(topic, language), snapshotJson(items))
+            } catch (_: java.io.IOException) {
+                notice.value = "Unable to save this catalog for offline use."
+            }
+        }
+    }
+
+    override suspend fun catalog(query: String, language: String, start: Int) =
+        withContext(Dispatchers.IO) {
+            val url =
+                "https://library.kiwix.org/catalog/v2/entries?count=30&start=$start" +
+                    (if (language.isBlank()) ""
+                    else "&lang=" + java.net.URLEncoder.encode(language, "UTF-8")) +
+                    (if (query.isBlank()) ""
+                    else "&q=" + java.net.URLEncoder.encode(query, "UTF-8"))
+            io.folio.reader.https(url).inputStream.buffered().use { parseCatalog(it) }
+        }
+
+    override suspend fun search(book: Book, query: String) =
+        withContext(Dispatchers.IO) {
+            runCatching { findDocument(File(paths.get(book.id, "")), book, query) }
+                .getOrDefault(emptyList())
+        }
+
+    @Composable
+    override fun Article(page: Page, zoom: Int, dark: Boolean, navigate: (Page) -> Unit) {
+        key(page.book, page.path) {
+            DocumentView(File(paths.get(page.book, "")), page, zoom, navigate)
+        }
+    }
+}
+
+fun main(args: Array<String>) {
+    if (args.contentEquals(arrayOf("--verify-runtime"))) {
+        verifyRuntime()
+        return
+    }
+    launchFolio()
+}
+
+private fun launchFolio() = application {
+    val keys = remember { MutableSharedFlow<WorkspaceCommand>(extraBufferCapacity = 8) }
+    Window(
+        onPreviewKeyEvent = { event ->
+            val cmd =
+                if (event.type != KeyEventType.KeyDown) null
+                else if (event.isCtrlPressed || event.isMetaPressed)
+                    when (event.key) {
+                        Key.K -> WorkspaceCommand.Search
+                        Key.O -> WorkspaceCommand.Open
+                        Key.T -> WorkspaceCommand.NewTab
+                        Key.D -> WorkspaceCommand.Save
+                        Key.Comma -> WorkspaceCommand.Preferences
+                        Key.Tab -> WorkspaceCommand.Tabs
+                        else -> null
+                    }
+                else if (event.isAltPressed && event.key == Key.DirectionLeft) WorkspaceCommand.Back
+                else if (event.key == Key.F11) WorkspaceCommand.Focus else null
+            cmd != null && keys.tryEmit(cmd)
+        },
+        onCloseRequest = ::exitApplication,
+        title = "Folio",
+        state = rememberWindowState(width = 1120.dp, height = 850.dp),
+    ) {
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(Unit) { Desktop.restore() }
+        Folio(
+            Desktop,
+            commands = keys,
+            notices = desktopNotices,
+            pick = {
+                val dialog = FileDialog(window, "Open ZIM, PDF or EPUB", FileDialog.LOAD)
+                dialog.isMultipleMode = true
+                dialog.isVisible = true
+                val files = dialog.files
+                scope.launch { files.forEach { Desktop.add(it) } }
+                dialog.dispose()
+            },
+        )
+    }
+}

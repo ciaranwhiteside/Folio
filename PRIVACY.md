@@ -1,0 +1,35 @@
+# Folio for Android · privacy draft
+
+This draft covers version 0.19. The publisher must supply a public contact, effective date and hosting location before release.
+
+## Maps and location
+
+The Android map viewer requests location only when you use the location control. The GPS provider requires precise access. Browsing and searching offline maps work without it. Folio stops requesting updates when you leave the foreground, close the map or stop GPS. Folio does not send your position to the catalog, expose it to archive scripts or save a location trail. Android manages the permission and the device’s location services.
+
+Map search runs against the local archive. Named pins are saved only at your request, as coordinates, zoom level and name in app storage. They persist across history clearing and download removal. Use map search → Saved → Edit → Remove place to delete one. Coordinates copied to your clipboard are subject to your system’s clipboard settings.
+
+On Android, compatible linked ZIMs can be searched through a read-only file descriptor. Search snippets are derived locally and excluded from the page references saved for bookmarks, history and tabs.
+
+## Optional actions
+
+When reading history is enabled, Folio saves a bounded list of tab and page references. Turning off history clears the saved tab list. Notebook exports are unencrypted JSON containing saved titles, collection identifiers, paths and note text. Folio does not control copies you export or the storage service you choose. Import merges entries and keeps existing notes on conflicts. Kiwix XML is read locally. Identifiers are matched against your collections and the importer does not visit the supplied URLs.
+
+Read aloud requests an installed voice marked as offline from the Android text-to-speech engine. The engine receives the text being read. Voice search opens a separate speech recognition app and requests offline recognition. That provider may process audio online. Share text opens the Android chooser with a title and up to 50,000 characters of text.
+
+Nearby sharing starts only after you tap Start sharing. Folio may request local network access. Folio encodes the link in a QR code locally. The link grants access to the selected collection without another password. Local HTTP traffic is unencrypted and may be observed on the network. Use a trusted network and only share material you can redistribute. The link expires after 15 minutes or when you close the sharing dialog. Moving the app to the background may leave sharing active until timeout. Stop sharing explicitly when done.
+
+## Reading on this device
+
+Folio works without an account. Searches within your library run on this device. The default article reader blocks network loads, scripts and external links. The optional interactive view runs scripts supplied by the selected archive after you choose Open once. It uses a fresh web origin for each session, blocks WebView network loads and direct file access, and has no JavaScript bridge to Folio. Only use this feature with trusted archives. Folio has no advertising or analytics SDK.
+
+Folio stores your settings, pinned collections, notes, saved articles, import information, transfer state and, if enabled, reading history and positions locally. Remember history is on by default. Turning it off pauses new visits and scroll checkpoints. Existing history and positions stay until you choose **History → Clear**. That action keeps saved articles and notes. Delete a note in the article editor. Removing a collection also removes its bookmarks and notes. Folio requests exclusion of its internal files and settings from Android backup and device transfer.
+
+The home screen can display a photograph and approximate progress for an article in your history. Search results can display an image from the matching article. These images come from your selected archives. Folio does not send article titles to an online image service.
+
+## Files and downloads
+
+Standalone PDFs and EPUBs are linked to the file you select. While reading documents or playing compressed media, Folio may create a temporary copy in private cache storage. Selecting multiple files links them in place after confirmation. Open in place keeps permission to read a file you choose through Android’s file picker. A provider such as a cloud drive may use its own network service to open that file. Copy into Folio stores a separate copy. Removing a collection leaves the original file intact. Clearing app storage deletes local app data, including private copies and notes.
+
+Explore contacts the Kiwix catalog over HTTPS. Folio caches the first page of each browsed topic and language locally for offline viewing. It excludes typed catalog searches from this cache. The request may include your catalog search, language filter and result page. A download contacts the selected server and may follow redirects to a mirror. These services receive ordinary connection information including your IP address, the requested resource and any byte ranges needed to resume. Their logging and retention are controlled by their operators. Folio does not attach your reading history, notes or bookmarks to catalog requests.
+
+Android may show transfer information in notifications, including on the lock screen depending on your device settings. You can control notification visibility in Android settings. You can pause or remove queued transfers in Folio.

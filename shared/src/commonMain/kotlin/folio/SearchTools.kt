@@ -1,0 +1,165 @@
+package folio
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+
+internal fun highlight(value: String, query: String) = buildAnnotatedString {
+    append(value)
+    val term = query.trim()
+    if (term.isEmpty()) return@buildAnnotatedString
+    var from = 0
+    while (from < value.length) {
+        val i = value.indexOf(term, from, ignoreCase = true)
+        if (i < 0) break
+        from = i + term.length
+        addStyle(
+            SpanStyle(
+                background = Color(0xffffdf9f),
+                color = Color(0xff103c33),
+                fontWeight = FontWeight.SemiBold,
+            ),
+            i,
+            from,
+        )
+    }
+}
+
+@Composable
+internal fun SourcePicker(
+    books: List<Book>,
+    selected: String?,
+    close: () -> Unit,
+    choose: (String?) -> Unit,
+) {
+    var term by remember { mutableStateOf("") }
+    val rows = remember(term, books) { books.filter { it.title.contains(term.trim(), true) } }
+    AlertDialog(
+        close,
+        title = { Text("Search in") },
+        text = {
+            Column {
+                SearchBox(term, { term = it }, Modifier.fillMaxWidth(), hint = "Find a collection")
+                LazyColumn {
+                    item { TextButton({ choose(null) }) { Text("Entire library") } }
+                    if (rows.isEmpty()) item { Text("No matching collections") }
+                    items(rows, key = { it.id }) { b ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .selectable(b.id == selected) { choose(b.id) }
+                                .heightIn(min = 60.dp)
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(b.title, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    b.info,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (b.id == selected) Icon(Icons.Outlined.Check, null)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(close) { Text("Cancel") } },
+    )
+}
+
+@Composable
+internal fun ResultRow(
+    platform: Platform,
+    page: Page,
+    source: String,
+    query: String,
+    marked: Boolean,
+    toggle: () -> Unit,
+    open: () -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var expanded by remember(page, query) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                Modifier.weight(1f)
+                    .clickable(onClickLabel = "Open article", onClick = open)
+                    .heightIn(min = 60.dp)
+                    .padding(vertical = 14.dp)
+            ) {
+                Text(
+                    highlight(page.title, query),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    source,
+                    color = c.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton({ expanded = !expanded }) {
+                Icon(
+                    if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    if (expanded) "Hide preview" else "Preview " + page.title,
+                    tint = c.primary,
+                )
+            }
+            IconButton(toggle) {
+                Icon(
+                    if (marked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                    (if (marked) "Unsave " else "Save ") + page.title,
+                    tint = c.primary,
+                )
+            }
+        }
+        if (!expanded && page.matchText.isNotBlank()) {
+            Text(
+                highlight(page.matchText, query),
+                Modifier.fillMaxWidth().clickable(onClick = open).padding(bottom = 14.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = c.onSurfaceVariant,
+            )
+        }
+        if (expanded) {
+            val excerpt by
+                produceState<String?>(null, page) {
+                    value = page.matchText.ifBlank { platform.excerpt(page) }
+                }
+            val body = excerpt
+            if (body == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else
+                Text(
+                    highlight(
+                        body.ifBlank { "No text preview. Open the article to read it." },
+                        query,
+                    ),
+                    Modifier.fillMaxWidth().clickable(onClick = open).padding(bottom = 16.dp),
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.onSurfaceVariant,
+                )
+        }
+        HorizontalDivider(color = c.outlineVariant)
+    }
+}

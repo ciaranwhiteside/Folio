@@ -1,0 +1,328 @@
+package io.folio.reader
+
+import android.media.MediaPlayer
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.*
+import androidx.lifecycle.*
+import kotlinx.coroutines.*
+
+internal fun ArticleSource.playable(path: String): Boolean =
+    runCatching {
+            val type = mime(path)?.substringBefore(';').orEmpty()
+            type.startsWith("audio/") ||
+                type.startsWith("video/") ||
+                (type == "application/octet-stream" &&
+                    path.substringAfterLast('.').lowercase() in
+                        setOf("mp4", "webm", "m4a", "mp3", "wav", "ogg", "opus", "flac"))
+        }
+        .getOrDefault(false)
+
+private fun clockText(ms: Int): String {
+    val s = ms.coerceAtLeast(0) / 1000
+    return "${s/60}:${(s%60).toString().padStart(2,'0')}"
+}
+
+@Composable
+internal fun OfflinePlayer(
+    archive: ArticleSource,
+    path: String,
+    title: String,
+    positions: ReadingPositions,
+    positionKey: String,
+    close: () -> Unit,
+) {
+    val context = LocalContext.current
+    var speed by remember { mutableFloatStateOf(1f) }
+    var audio by remember { mutableStateOf(false) }
+    var issue by remember {
+        mutableStateOf("This device couldn’t play this file. You can still read the article.")
+    }
+    val player = remember(path) { MediaPlayer() }
+    val owner = LocalContext.current as? LifecycleOwner
+    var ready by remember { mutableStateOf(false) }
+    var stopped by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var ratio by remember { mutableFloatStateOf(16f / 9) }
+    var time by remember { mutableIntStateOf(0) }
+    var length by remember { mutableIntStateOf(1) }
+    var dragging by remember { mutableStateOf(false) }
+    var disposed by remember { mutableStateOf(false) }
+    DisposableEffect(player) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                if (ready && !failed) player.pause()
+                stopped = true
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        player.setOnErrorListener { _, _, _ ->
+            failed = true
+            true
+        }
+        player.setOnCompletionListener {
+            stopped = true
+            time = length
+        }
+        player.setOnVideoSizeChangedListener { _, w, h ->
+            if (w > 0 && h > 0) ratio = w.toFloat() / h
+        }
+        player.setOnPreparedListener {
+            if (!disposed) {
+                length = it.duration.coerceAtLeast(1)
+                ready = true
+                val last = positions.restore(positionKey)
+                if (last in 20000 until length - 5000) it.seekTo(last)
+                if (!stopped) it.start()
+            }
+        }
+        onDispose {
+            if (ready && !failed)
+                positions.save(positionKey, if (time >= length - 5000) 0 else time)
+            disposed = true
+            owner?.lifecycle?.removeObserver(observer)
+            player.release()
+        }
+    }
+    LaunchedEffect(player) {
+        try {
+            withContext(Dispatchers.IO) {
+                audio = archive.mime(path)?.startsWith("audio/") == true
+                val direct =
+                    runCatching { archive.openStreamSource() }
+                        .getOrNull()
+                        ?.use { zim ->
+                            if (zim.media(path) == null) false
+                            else {
+                                zim.withMedia(path) { fd, offset, size ->
+                                    withContext(Dispatchers.Main.immediate) {
+                                        player.setDataSource(fd, offset, size)
+                                    }
+                                }
+                                true
+                            }
+                        } == true
+                if (!direct) {
+                    val f = java.io.File.createTempFile("folio-media-", ".tmp", context.cacheDir)
+                    try {
+                        archive.stageDocument(path, f)
+                        f.inputStream().use { stream ->
+                            withContext(Dispatchers.Main.immediate) {
+                                player.setDataSource(stream.fd)
+                            }
+                        }
+                    } finally {
+                        f.delete()
+                    }
+                }
+            }
+            player.prepareAsync()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is java.io.EOFException && e.message == "limit")
+                issue = "Insufficient temporary space or media over the 512 MB extraction limit."
+            failed = true
+        }
+    }
+    LaunchedEffect(ready, stopped, failed) {
+        while (ready && !stopped && !failed) {
+            if (!dragging) time = player.currentPosition.coerceIn(0, length)
+            delay(250)
+        }
+    }
+    fun seek(value: Int) {
+        time = value.coerceIn(0, length)
+        player.seekTo(time.toLong(), MediaPlayer.SEEK_CLOSEST)
+    }
+    Dialog(
+        close,
+        DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Column(
+            Modifier.fillMaxSize()
+                .background(Color(0xff081a18))
+                .safeDrawingPadding()
+                .padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    Modifier.weight(1f),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                )
+                if (ready && !failed)
+                    TextButton({
+                        val next =
+                            when (speed) {
+                                1f -> 1.25f
+                                1.25f -> 1.5f
+                                1.5f -> 2f
+                                2f -> .75f
+                                else -> 1f
+                            }
+                        runCatching {
+                            player.playbackParams = player.playbackParams.setSpeed(next)
+                            if (stopped) player.pause()
+                            speed = next
+                        }
+                    }) {
+                        Text("${speed}×", color = Color(0xffffd28a))
+                    }
+                IconButton(close) { Icon(Icons.Outlined.Close, "Close player", tint = Color.White) }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (failed) Text(issue, color = Color.White)
+                else {
+                    if (audio)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier.fillMaxWidth(.63f).aspectRatio(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Canvas(Modifier.fillMaxSize()) {
+                                    drawCircle(Color(0xff133d35))
+                                    for (i in 1..12) drawCircle(
+                                        Color(0xff245249),
+                                        radius = size.minDimension * (.5f - i * .028f),
+                                        style =
+                                            androidx.compose.ui.graphics.drawscope.Stroke(
+                                                1.dp.toPx()
+                                            ),
+                                    )
+                                    drawArc(
+                                        Color(0xffffd28a),
+                                        -90f,
+                                        360f * time / length,
+                                        false,
+                                        style =
+                                            androidx.compose.ui.graphics.drawscope.Stroke(
+                                                4.dp.toPx(),
+                                                cap = StrokeCap.Round,
+                                            ),
+                                    )
+                                    drawCircle(Color(0xff0d2c27), size.minDimension * .23f)
+                                }
+                                Icon(
+                                    Icons.Outlined.GraphicEq,
+                                    "Audio",
+                                    Modifier.size(48.dp),
+                                    tint = Color(0xffffd28a),
+                                )
+                            }
+                            Text(
+                                path
+                                    .substringAfterLast('/')
+                                    .substringBeforeLast('.')
+                                    .replace('_', ' '),
+                                Modifier.padding(top = 20.dp),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = Color.White,
+                                maxLines = 2,
+                            )
+                            Text(
+                                if (stopped) "Paused" else "Offline audio",
+                                color = Color(0xffb0cfbf),
+                            )
+                        }
+                    else
+                        AndroidView(
+                            modifier = Modifier.aspectRatio(ratio),
+                            factory = { ctx ->
+                                SurfaceView(ctx).apply {
+                                    holder.addCallback(
+                                        object : SurfaceHolder.Callback {
+                                            override fun surfaceCreated(holder: SurfaceHolder) {
+                                                if (!disposed) player.setDisplay(holder)
+                                            }
+
+                                            override fun surfaceChanged(
+                                                holder: SurfaceHolder,
+                                                format: Int,
+                                                width: Int,
+                                                height: Int,
+                                            ) {}
+
+                                            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                                if (!disposed) player.setDisplay(null)
+                                            }
+                                        }
+                                    )
+                                }
+                            },
+                            update = { it.keepScreenOn = ready && !stopped },
+                        )
+                    if (!ready) CircularProgressIndicator(color = Color.White)
+                }
+            }
+            if (ready && !failed) {
+                Text(clockText(time) + " / " + clockText(length), color = Color.White)
+                Slider(
+                    time.toFloat(),
+                    {
+                        dragging = true
+                        time = it.toInt()
+                    },
+                    valueRange = 0f..length.toFloat(),
+                    onValueChangeFinished = {
+                        seek(time)
+                        dragging = false
+                    },
+                    colors =
+                        SliderDefaults.colors(
+                            thumbColor = Color(0xffffd28a),
+                            activeTrackColor = Color(0xffffd28a),
+                        ),
+                )
+                Row(
+                    Modifier.padding(bottom = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    IconButton({ seek(time - 10000) }) {
+                        Icon(Icons.Outlined.Replay10, "Back 10 seconds", tint = Color.White)
+                    }
+                    FilledIconButton(
+                        {
+                            if (stopped) {
+                                if (time >= length) seek(0)
+                                player.start()
+                            } else player.pause()
+                            stopped = !stopped
+                        },
+                        modifier = Modifier.size(60.dp),
+                        colors =
+                            IconButtonDefaults.filledIconButtonColors(
+                                containerColor = Color(0xffffd28a),
+                                contentColor = Color(0xff103c33),
+                            ),
+                    ) {
+                        Icon(
+                            if (stopped) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                            if (stopped) "Play" else "Pause",
+                        )
+                    }
+                    IconButton({ seek(time + 10000) }) {
+                        Icon(Icons.Outlined.Forward10, "Forward 10 seconds", tint = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}

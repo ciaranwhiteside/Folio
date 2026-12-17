@@ -1,0 +1,389 @@
+package folio
+
+import com.github.luben.zstd.ZstdInputStream
+import java.io.*
+import java.nio.ByteBuffer
+import java.nio.ByteOrder.LITTLE_ENDIAN
+import java.nio.channels.Channels
+import org.jsoup.Jsoup
+
+/**
+ * Reads a seekable file descriptor without needing its filesystem path. Each instance owns one
+ * cursor.
+ */
+class LocalZim(
+    private val source: FileInputStream,
+    private val fallback: String = "Linked archive",
+) : Closeable {
+    constructor(file: File) : this(FileInputStream(file), file.nameWithoutExtension)
+
+    private val channel = source.channel
+    private var input = DataInputStream(source)
+
+    private fun seek(offset: Long, buffered: Boolean = false) {
+        channel.position(offset)
+        input = DataInputStream(if (buffered) BufferedInputStream(source, 1024) else source)
+    }
+
+    override fun close() = source.close()
+
+    private fun bytes(n: Int) = ByteArray(n).also { input.readFully(it) }
+
+    private fun number(at: Long): Long {
+        require(at >= 0 && at <= channel.size() - 8)
+        seek(at)
+        return java.lang.Long.reverseBytes(input.readLong())
+    }
+
+    private fun string(): String {
+        val out = ByteArrayOutputStream()
+        while (out.size() < 65536) {
+            val c = input.readUnsignedByte()
+            if (c == 0) return out.toByteArray().decodeToString()
+            out.write(c)
+        }
+        error("Invalid ZIM text")
+    }
+
+    private val header by lazy {
+        seek(0)
+        ByteBuffer.wrap(bytes(80)).order(LITTLE_ENDIAN).also {
+            require(
+                it.getInt(0) == 0x044d495a && it.getShort(4).toInt() == 6 && it.getShort(6) >= 1
+            )
+            require(it.getLong(72) + 16 == channel.size())
+        }
+    }
+    private val types by lazy {
+        seek(header.getLong(56))
+        buildList {
+            while (size < 4096) {
+                val mime = string()
+                if (mime.isEmpty()) break
+                add(mime)
+            }
+        }
+    }
+    internal val descriptor
+        get() = source.fd
+
+    val fileSize
+        get() = channel.size()
+
+    val entryCount
+        get() = count
+
+    private val count
+        get() = header.getInt(24)
+
+    val id
+        get() = "zim-" + (8..23).joinToString("") { "%02x".format(header.get(it)) }
+
+    private data class Entry(
+        val mime: Int,
+        val first: Int,
+        val second: Int,
+        val key: String,
+        val title: String,
+    )
+
+    private fun entry(index: Int): Entry {
+        require(index in 0 until count)
+        seek(number(header.getLong(32) + 8L * index), true)
+        val data = ByteBuffer.wrap(bytes(12)).order(LITTLE_ENDIAN)
+        val mime = data.getShort(0).toInt() and 65535
+        val second = if (mime == 65535) -1 else Integer.reverseBytes(input.readInt())
+        val name = string()
+        val title = string().ifEmpty { name.replace('_', ' ') }
+        return Entry(mime, data.getInt(8), second, data.get(3).toInt().toChar() + name, title)
+    }
+
+    private fun resolve(index: Int): Entry {
+        var current = entry(index)
+        repeat(16) {
+            if (current.mime != 65535) return current
+            current = entry(current.first)
+        }
+        error("Circular redirect")
+    }
+
+    private fun lower(key: String): Int {
+        var lo = 0
+        var hi = count
+        while (lo < hi) {
+            val mid = lo + (hi - lo) / 2
+            if (entry(mid).key < key) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+
+    fun copyEntry(path: String, out: OutputStream, limit: Long, check: () -> Unit) {
+        blob(target(path), out, limit, check)
+    }
+
+    private fun blob(
+        e: Entry,
+        out: OutputStream? = null,
+        limit: Long = 8_000_000,
+        check: () -> Unit = {},
+    ): ByteArray {
+        require(e.first in 0 until header.getInt(28) && e.second >= 0)
+        val offset = number(header.getLong(48) + e.first * 8L)
+        seek(offset)
+        val kind = input.readUnsignedByte()
+        val width = if (kind and 16 == 0) 4 else 8
+        val raw = Channels.newInputStream(channel)
+        val stream =
+            when (kind and 15) {
+                0,
+                1 -> raw
+                5 ->
+                    ZstdInputStream(
+                            object : FilterInputStream(raw) {
+                                override fun close() {}
+                            }
+                        )
+                        .setLongMax(26)
+                else -> error("Unsupported compression")
+            }
+        try {
+            val data = DataInputStream(stream)
+            fun readOffset() =
+                if (width == 4) Integer.reverseBytes(data.readInt()).toLong()
+                else java.lang.Long.reverseBytes(data.readLong())
+            val skip = width.toLong() * e.second
+            require(skip in 0..32_000_000)
+            fun advance(delta: Long) {
+                var left = delta
+                while (left > 0) {
+                    val n = data.skip(left)
+                    if (n <= 0) {
+                        if (data.read() == -1) throw EOFException()
+                        left--
+                    } else left -= n
+                }
+            }
+            advance(skip)
+            val begin = readOffset()
+            val size = readOffset() - begin
+            if (size > limit) throw EOFException("limit")
+            require(size >= 0 && begin in (skip + 2 * width)..128_000_000)
+            advance(begin - skip - 2 * width)
+            if (out == null) return ByteArray(size.toInt()).also { data.readFully(it) }
+            val buf = ByteArray(65536)
+            var left = size
+            while (left > 0) {
+                check()
+                val n = minOf(left, buf.size.toLong()).toInt()
+                data.readFully(buf, 0, n)
+                out.write(buf, 0, n)
+                left -= n
+            }
+            return byteArrayOf()
+        } finally {
+            if (stream is ZstdInputStream) stream.close()
+        }
+    }
+
+    fun describe(): Book {
+        val idx = lower("MTitle")
+        val title =
+            if (idx < count && entry(idx).key == "MTitle") blob(resolve(idx)).decodeToString()
+            else fallback
+        val isMap =
+            runCatching {
+                    val name = lower("MName")
+                    name < count &&
+                        entry(name).key == "MName" &&
+                        blob(resolve(name), limit = 512).decodeToString().startsWith("maps_") &&
+                        mapRegion(canonical("")) != null
+                }
+                .getOrDefault(false)
+        return Book(
+            id,
+            title,
+            channel.size().sizeLabel() + if (isMap) " · Offline map" else " · ZIM",
+        )
+    }
+
+    internal fun indexEntry(index: Int): Triple<String, String, ByteArray>? {
+        val row = entry(index)
+        if (
+            !row.key.startsWith('C') ||
+                types.getOrNull(row.mime)?.substringBefore(';') !in
+                    listOf("text/html", "application/xhtml+xml")
+        )
+            return null
+        return Triple(row.key.drop(1), row.title, blob(row, limit = 6000000))
+    }
+
+    internal fun mapPlaces(query: String): List<String> = buildList {
+        val q = query.trim()
+        for (name in
+            listOf(q, q.lowercase().replaceFirstChar { it.uppercase() }, q.uppercase())
+                .distinct()) {
+            val prefix = "Csearch/$name"
+            val first = lower(prefix)
+            for (i in first until minOf(count, first + 12)) {
+                val key = entry(i).key
+                if (!key.startsWith(prefix)) break
+                val label = key.removePrefix("Csearch/")
+                if (label.length in 1..150 && label !in this) add(label)
+                if (size == 12) return@buildList
+            }
+        }
+    }
+
+    fun search(query: String): List<Page> {
+        val name = query.trim().replace(' ', '_')
+        val keys =
+            listOf(
+                name,
+                name.lowercase(),
+                name.lowercase().replaceFirstChar { it.uppercase() },
+                query.trim(),
+                query.trim().replaceFirstChar { it.uppercase() },
+            )
+        val result = linkedMapOf<String, Page>()
+        for (prefix in keys.distinct()) {
+            val key = "C$prefix"
+            val start = lower(key)
+            for (i in start until minOf(count, start + 50)) {
+                val e = entry(i)
+                if (!e.key.startsWith(key)) break
+                if (e.mime == 65535 || types.getOrNull(e.mime)?.startsWith("text/html") == true)
+                    result[e.key] = Page(id, e.key.drop(1), e.title)
+                if (result.size >= 30) return result.values.toList()
+            }
+        }
+        return result.values.toList()
+    }
+
+    private fun target(path: String): Entry {
+        if (path.isEmpty()) return resolve(header.getInt(64))
+        val i = lower("C$path")
+        require(i < count && entry(i).key == "C$path")
+        return resolve(i)
+    }
+
+    // Read a window of the title listing without materialising a multi-million-entry index.
+    fun titles(start: Int): Pair<Int, List<Pair<String, String>>> {
+        val key = "Xlisting/titleOrdered/v1"
+        val index = lower(key)
+        val listing = if (index < count && entry(index).key == key) entry(index) else null
+        val range = listing?.let { rawRange(it) }
+        val total =
+            if (range == null) count else (range.second / 4).coerceAtMost(count.toLong()).toInt()
+        require(start in 0..total)
+        val rows = buildList {
+            for (i in start until start + minOf(48, total - start)) {
+                val id =
+                    if (range == null) i
+                    else {
+                        seek(range.first + i * 4L)
+                        Integer.reverseBytes(input.readInt())
+                    }
+                val e = entry(id)
+                if (
+                    e.key.startsWith('C') &&
+                        (range != null ||
+                            types.getOrNull(e.mime)?.substringBefore(';') in
+                                listOf("text/html", "application/xhtml+xml"))
+                )
+                    add(e.key.drop(1) to e.title)
+            }
+        }
+        return total to rows
+    }
+
+    // A fresh LocalZim owns the cursor for each stream. Never copy a whole video into memory.
+    private fun rawRange(e: Entry): Pair<Long, Long>? {
+        require(e.first in 0 until header.getInt(28) && e.second >= 0)
+        val offset = number(header.getLong(48) + e.first * 8L)
+        seek(offset)
+        val kind = input.readUnsignedByte()
+        if ((kind and 15) !in 0..1) return null
+        val width = if (kind and 16 == 0) 4 else 8
+        val skip = e.second.toLong() * width
+        require(skip in 0..32_000_000 && offset in 0 until channel.size())
+        seek(offset + 1 + skip)
+        fun boundary() =
+            if (width == 4) Integer.reverseBytes(input.readInt()).toLong() and 0xffffffffL
+            else java.lang.Long.reverseBytes(input.readLong())
+        val first = boundary()
+        val end = boundary()
+        require(first >= skip + 2 * width && end in first..(channel.size() - offset - 1))
+        return (offset + 1 + first) to (end - first)
+    }
+
+    fun mime(path: String) = types[target(path).mime].substringBefore(';')
+
+    fun media(path: String): Pair<String, Long>? {
+        val item = target(path)
+        val type = types[item.mime].substringBefore(';')
+        if (!type.startsWith("video/") && !type.startsWith("audio/")) return null
+        val (offset, length) = rawRange(item) ?: return null
+        seek(offset)
+        return type to length
+    }
+
+    suspend fun withMedia(path: String, setSource: suspend (FileDescriptor, Long, Long) -> Unit) {
+        val (_, length) = requireNotNull(media(path))
+        setSource(source.fd, channel.position(), length)
+    }
+
+    fun mediaStream(skip: Long, length: Long): InputStream {
+        require(skip >= 0 && length >= 0 && skip <= channel.size() - channel.position() - length)
+        channel.position(channel.position() + skip)
+        return object : FilterInputStream(source) {
+            var remaining = length
+
+            override fun read(): Int {
+                if (remaining == 0L) return -1
+                return super.read().also { if (it >= 0) remaining-- }
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (len == 0) return 0
+                if (remaining == 0L) return -1
+                return super.read(b, off, minOf(remaining, len.toLong()).toInt()).also {
+                    if (it > 0) remaining -= it
+                }
+            }
+
+            override fun skip(n: Long) = super.skip(minOf(n, remaining)).also { remaining -= it }
+
+            override fun available() = minOf(remaining, super.available().toLong()).toInt()
+        }
+    }
+
+    fun canonical(path: String) = target(path).key.drop(1)
+
+    fun resource(path: String): Pair<String, ByteArray> {
+        val e = target(path)
+        return types[e.mime] to blob(e)
+    }
+
+    fun random(): Page? {
+        repeat(100) {
+            val e = entry(kotlin.random.Random.nextInt(count))
+            if (e.key.startsWith("C") && types.getOrNull(e.mime)?.startsWith("text/html") == true)
+                return Page(id, e.key.drop(1), e.title)
+        }
+        return null
+    }
+
+    fun article(path: String): Pair<String, String> {
+        val e = target(path)
+        require(types[e.mime].startsWith("text/html"))
+        val doc = Jsoup.parse(blob(e).decodeToString())
+        doc.select("style,script,nav,footer,aside,noscript").remove()
+        return doc.title().ifBlank { e.title } to
+            doc.body()
+                .wholeText()
+                .lines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString("\n\n")
+    }
+}

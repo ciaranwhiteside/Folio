@@ -1,0 +1,160 @@
+package folio
+
+import kotlin.test.*
+
+class CatalogTest {
+    @Test
+    fun mapDownload() {
+        val map =
+            Listing(
+                "Bhutan",
+                "https://example.org/maps_en_bhutan_2026-06.zim",
+                161253376,
+                "Full map",
+            )
+        assertTrue(map.isMapDownload)
+        assertFalse(map.copy(url = "https://example.org/ted_mul_maps.zim").isMapDownload)
+        assertEquals("\"full map\"", catalogTerm("Maps"))
+        assertEquals("road maps", catalogTerm("road maps"))
+        assertTrue(map.features().contains("Place"))
+    }
+
+    @Test
+    fun pickerSupportsEnglishNativeAndCode() {
+        assertEquals(setOf("spa"), matchingLanguages(" Spanish ").keys)
+        assertEquals(setOf("spa"), matchingLanguages("Español").keys)
+        assertEquals(setOf("spa"), matchingLanguages("spa").keys)
+        assertEquals(setOf("deu"), matchingLanguages("german").keys)
+        assertEquals(catalogLanguages, matchingLanguages(""))
+    }
+
+    @Test
+    fun subjectCollectionsDoNotCollapseIntoOneBook() {
+        val history =
+            Listing(
+                "Project Gutenberg Library",
+                "https://example.org/gutenberg_en_lcc-d_2026-11b.zim",
+                100,
+                "Project Gutenberg books: History",
+            )
+        val science =
+            history.copy(
+                url = "https://example.org/gutenberg_en_lcc-q_2026-11a.zim",
+                description = "Project Gutenberg books: Science",
+            )
+        val books = editions(listOf(history, science), false)
+        assertEquals(listOf("History", "Science"), books.map { it.first().subject() })
+        val full = item.copy(url = "https://example.org/wiki_en_all_maxi_2026-11.zim")
+        val excerpt = mini.copy(url = "https://example.org/wiki_en_all_mini_2026-11.zim")
+        assertEquals(listOf(excerpt, full), editions(listOf(full, excerpt), false).single())
+        assertEquals("3 languages", item.copy(language = "eng,spa,ara").languageLine())
+    }
+
+    @Test
+    fun artworkUsesNamedSourcesOnly() {
+        assertEquals("wikipedia", topicCover("Football by Wikipedia"))
+        assertEquals("wiktionary", topicCover("Wiktionary (English)"))
+        assertEquals("gutenberg", topicCover("Project Gutenberg"))
+        assertEquals("ted", topicCover("TED Talks"))
+        assertEquals("wikivoyage", topicCover("Wikivoyage"))
+        assertNull(topicCover("United Kingdom"))
+        assertEquals("library", coverFor("link-123", "Unidentified source"))
+        assertEquals("sea", coverFor("sea", "Ocean Life"))
+    }
+
+    @Test
+    fun catalogSortsWithoutSplittingEditions() {
+        val missing = item.copy(title = "Alpha", url = "3", bytes = 0, date = "2026-02")
+        val recent = mini.copy(title = "Zulu", url = "4", bytes = 100, date = "2026-03")
+        val group = editions(listOf(missing, item, mini, recent), false)
+        assertEquals(
+            listOf(recent, mini, missing),
+            group.ordered(CatalogOrder.Size).map { it.first() },
+        )
+        assertEquals(
+            listOf(recent, missing, mini),
+            group.ordered(CatalogOrder.Date).map { it.first() },
+        )
+        assertEquals(
+            listOf(missing, mini, recent),
+            group.ordered(CatalogOrder.Name).map { it.first() },
+        )
+        assertEquals(listOf(mini, item), group.ordered(CatalogOrder.Size)[1])
+        assertEquals(group, group.ordered(CatalogOrder.Relevant))
+    }
+
+    private val item = Listing("Example", "one", 1_500_000_000, "", "maxi", "eng", "2026-01")
+    private val mini = item.copy(url = "two", bytes = 4_000_000, flavour = "mini")
+
+    @Test
+    fun compareKnownFeaturesAndAllowStorageHeadroom() {
+        assertFalse(mini.fits(20_000_000))
+        assertTrue(mini.fits(20_000_001))
+        assertFalse(mini.copy(bytes = 0).fits(Long.MAX_VALUE))
+        assertEquals("", mini.features())
+        assertEquals(
+            "No images · Full-text index",
+            mini.copy(pictures = false, indexed = true).features(),
+        )
+    }
+
+    @Test
+    fun matchesUseLiteralTextAndPreserveUnicode() {
+        val value = highlight("Ice + ICE + 鳥", "ice")
+        assertEquals(2, value.spanStyles.size)
+        assertEquals(2, highlight(value.text, "+").spanStyles.size)
+        assertEquals(0, highlight(value.text, "  ").spanStyles.size)
+        assertEquals(value.text, highlight(value.text, "鳥").text)
+    }
+
+    @Test
+    fun groupsEditionsByLanguageAndDate() {
+        val rows =
+            editions(
+                listOf(
+                    item,
+                    mini,
+                    item,
+                    item.copy(url = "three", language = "spa"),
+                    item.copy(url = "four", date = "2025-01"),
+                ),
+                false,
+            )
+        assertEquals(3, rows.size)
+        assertEquals(listOf(mini, item), rows.first())
+    }
+
+    @Test
+    fun combinedFiltersRequireBothPropertiesOnTheSameEdition() {
+        val match = mini.copy(bytes = 999_999_999, pictures = true)
+        val large = match.copy(url = "large", bytes = 1_000_000_000)
+        val unknown = match.copy(url = "unknown", bytes = 0)
+        val entries =
+            listOf(
+                match,
+                large,
+                unknown,
+                match.copy(url = "missing", pictures = null),
+                match.copy(url = "plain", pictures = false),
+            )
+        assertEquals(listOf(match), editions(entries, small = true, images = true).flatten())
+        assertEquals(
+            listOf(match, large, unknown),
+            editions(entries, small = false, images = true).flatten(),
+        )
+    }
+
+    @Test
+    fun smallFilterRejectsUnknownAndLargeEditions() {
+        assertEquals(
+            listOf(listOf(mini)),
+            editions(listOf(item, mini, mini.copy(url = "three", bytes = 0)), true),
+        )
+    }
+
+    @Test
+    fun noteTextRoundTripsSeparatelyFromGuideTitles() {
+        val note = guides.first().pages.first().copy(body = "", title = "Line one\nLine two : 🌳")
+        assertEquals(note, listOf(note).encode().decode(emptyList()).single())
+    }
+}

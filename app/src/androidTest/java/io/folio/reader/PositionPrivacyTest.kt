@@ -1,0 +1,39 @@
+package io.folio.reader
+
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+
+class PositionPrivacyTest {
+    @Test
+    fun privateReadingAndClear() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("test-history", 0)
+        val positions = context.getSharedPreferences("test-positions", 0)
+        val store = ReadingPositions(prefs, positions)
+        try {
+            prefs
+                .edit()
+                .clear()
+                .putString("saved", "keep")
+                .putString("offset-guide-1", "40")
+                .apply()
+            store.save("one", 200, 400)
+            assertEquals(50, positions.getInt("progress:one", 0))
+            assertEquals(200, store.restore("one"))
+            prefs.edit().putString("track", "false").apply()
+            assertEquals(0, store.restore("one"))
+            store.save("one", 450)
+            store.save("private", 12, 20)
+            assertFalse(positions.contains("progress:private"))
+            assertFalse(positions.contains("private"))
+            assertEquals(200, positions.getInt("one", 0))
+            store.clear()
+            assertTrue(positions.all.isEmpty())
+            assertEquals(setOf("saved", "track"), prefs.all.keys)
+        } finally {
+            prefs.edit().clear().apply()
+            positions.edit().clear().apply()
+        }
+    }
+}

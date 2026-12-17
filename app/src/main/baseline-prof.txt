@@ -1,0 +1,15 @@
+# Application-specific library and reader startup rules, combined with the Compose profiles.
+Lio/folio/reader/FolioApp;
+Lio/folio/reader/MainActivity;
+Lio/folio/reader/Library;
+Lfolio/Book;
+Lfolio/Page;
+Lfolio/FolioKt;
+Lfolio/LibraryKt;
+HSPLio/folio/reader/FolioApp;->**(**)**
+HSPLio/folio/reader/MainActivity;->onCreate(**)**
+HSPLio/folio/reader/Library;-><init>(**)**
+HSPLfolio/FolioKt;->Folio(**)**
+HSPLfolio/FolioKt;->Collection(**)**
+HSPLfolio/FolioKt;->Feature(**)**
+HSPLfolio/LibraryKt;-><clinit>()V

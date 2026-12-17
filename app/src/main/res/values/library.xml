@@ -1,0 +1,5 @@
+<resources>
+    <string name="library_count">Collections  ·  %1$,d</string>
+    <string name="guide_info">%1$s  ·  Folio guide</string>
+    <string name="transfer_summary">%1$s   ·   Manage transfers</string>
+</resources>

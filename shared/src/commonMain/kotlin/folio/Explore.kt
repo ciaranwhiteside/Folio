@@ -1,0 +1,651 @@
+package folio
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.*
+
+private data class Topic(val label: String, val term: String)
+
+private val topics =
+    listOf(
+        Topic("Wikipedia", "wikipedia"),
+        Topic("Travel", "wikivoyage"),
+        Topic("Maps", "maps"),
+        Topic("Books", "gutenberg"),
+        Topic("Talks", "ted"),
+        Topic("Dictionaries", "wiktionary"),
+    )
+private val palette
+    @Composable get() = MaterialTheme.colorScheme
+
+internal fun Listing.fits(free: Long) = bytes > 0 && free > 16_000_000 && bytes < free - 16_000_000
+
+internal val Listing.isMapDownload
+    get() = url.substringAfterLast('/').startsWith("maps_")
+
+internal fun catalogTerm(term: String) = if (term.equals("maps", true)) "\"full map\"" else term
+
+internal fun Listing.features() =
+    if (isMapDownload) "Offline map · Place search"
+    else
+        listOfNotNull(
+                when (pictures) {
+                    true -> "With images"
+                    false -> "No images"
+                    null -> null
+                },
+                when (indexed) {
+                    true -> "Full-text index"
+                    false -> "Title search"
+                    null -> null
+                },
+            )
+            .joinToString(" · ")
+
+internal fun Listing.amount() = if (bytes > 0) bytes.sizeLabel() else "Size unknown"
+
+internal fun Listing.byline() =
+    listOf(if (isMapDownload) "Map" else "", languageLine(), date)
+        .filter { it.isNotBlank() }
+        .joinToString("  ·  ")
+
+@Composable
+internal fun Explore(platform: Platform, enabled: Boolean) {
+    if (!enabled) {
+        Text(
+            "Use + in Library to open a ZIM file. Catalog downloads are available on Android.",
+            Modifier.padding(20.dp),
+        )
+        return
+    }
+    var text by rememberSaveable { mutableStateOf("") }
+    var topicIndex by rememberSaveable { mutableIntStateOf(0) }
+    val topic = topics[topicIndex]
+    var order by rememberSaveable { mutableStateOf(CatalogOrder.Relevant) }
+
+    var lang by rememberSaveable { mutableStateOf(platform.read("catalog-language") ?: "eng") }
+    var languages by remember { mutableStateOf(false) }
+    var small by rememberSaveable { mutableStateOf(false) }
+    var images by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<List<Listing>?>(null) }
+    val browse = text.isBlank()
+    val term = if (browse) topic.term else text.trim()
+    val state = rememberLazyListState()
+    var start by remember(term, lang, browse) { mutableIntStateOf(0) }
+    var retry by remember { mutableIntStateOf(0) }
+    var books by remember(term, lang, browse) { mutableStateOf(emptyList<Listing>()) }
+    var loading by remember(term, lang, browse) { mutableStateOf(true) }
+    var cached by remember(term, lang, browse) { mutableStateOf(false) }
+    var more by remember(term, lang, browse) { mutableStateOf(false) }
+    var error by remember(term, lang, browse) { mutableStateOf(false) }
+    LaunchedEffect(term, browse) { state.scrollToItem(0) }
+    LaunchedEffect(term, lang, browse, start, retry) {
+        error = false
+        loading = true
+        if (browse && start == 0 && books.isEmpty()) {
+            books = platform.browseSnapshot(term, lang)
+            cached = books.isNotEmpty()
+        }
+        if (!browse && start == 0) delay(360)
+        try {
+            val batch = platform.catalog(catalogTerm(term), lang, start)
+            ensureActive()
+            val old = if (start == 0) emptyList() else books
+            books = (old + batch).distinctBy { it.url }
+            more = batch.size >= 30 && books.size > old.size
+            cached = false
+            if (browse && start == 0) platform.storeSnapshot(term, lang, batch)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            error = true
+        }
+        loading = false
+    }
+    val groups =
+        remember(books, small, images, order) { editions(books, small, images).ordered(order) }
+    Column {
+        SearchBox(
+            text,
+            { text = it },
+            Modifier.padding(horizontal = 20.dp),
+            hint = "Search Kiwix catalog",
+        )
+        LazyColumn(state = state, contentPadding = PaddingValues(bottom = 30.dp)) {
+            if (browse)
+                item {
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        val roomy =
+                            maxWidth >= 380.dp &&
+                                androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.05f
+                        if (!roomy) CompactTopics(topicIndex) { topicIndex = it }
+                        else
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .padding(horizontal = 6.dp)
+                                    .selectableGroup(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                            ) {
+                                topics.forEachIndexed { i, t ->
+                                    val chosen = topicIndex == i
+                                    val tile = RoundedCornerShape(19.dp)
+                                    Column(
+                                        Modifier.widthIn(min = 62.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .selectable(chosen, role = Role.Tab) { topicIndex = i },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Box(
+                                            Modifier.size(62.dp)
+                                                .selectionMotion(chosen)
+                                                .then(
+                                                    if (chosen)
+                                                        Modifier.border(2.dp, palette.primary, tile)
+                                                    else Modifier
+                                                )
+                                                .padding(4.dp)
+                                        ) {
+                                            Landscape(
+                                                t.term,
+                                                Modifier.fillMaxSize()
+                                                    .clip(RoundedCornerShape(15.dp)),
+                                                false,
+                                            )
+                                            if (chosen)
+                                                Icon(
+                                                    Icons.Outlined.Check,
+                                                    null,
+                                                    Modifier.align(Alignment.BottomEnd)
+                                                        .background(Color(0xffffd28a), CircleShape)
+                                                        .padding(2.dp)
+                                                        .size(14.dp),
+                                                    tint = Color(0xff103c33),
+                                                )
+                                        }
+                                        Text(
+                                            t.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight =
+                                                if (chosen) FontWeight.Bold else FontWeight.Medium,
+                                            color =
+                                                if (chosen) palette.primary
+                                                else palette.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 4.dp),
+                                        )
+                                    }
+                                }
+                            }
+                    }
+                }
+            item {
+                CatalogControls(
+                    lang,
+                    { languages = true },
+                    order,
+                    { order = it },
+                    small,
+                    { small = it },
+                    images,
+                    { images = it },
+                )
+                Spacer(Modifier.height(6.dp))
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
+                else Spacer(Modifier.height(3.dp))
+                CatalogSummary(
+                    if (browse) topic.label else "Results",
+                    books.size,
+                    groups.sumOf { it.size },
+                    small || images,
+                ) {
+                    small = false
+                    images = false
+                }
+                if (error || cached)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            when {
+                                cached && error ->
+                                    "Offline · Showing the last catalog snapshot. Downloads need a connection."
+                                cached -> "Updating saved catalog…"
+                                start > 0 -> "Couldn’t load more results."
+                                else -> "Catalog unavailable. Check your connection."
+                            },
+                            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (error) TextButton({ retry++ }) { Text("Retry") }
+                    }
+                if (!loading && !error && groups.isEmpty())
+                    Column(Modifier.padding(20.dp)) {
+                        Text(
+                            if (books.isEmpty()) "No collections found"
+                            else "No editions match these filters",
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text(
+                            when {
+                                more ->
+                                    "More editions are available. Load the next page or clear filters."
+                                small || images -> "Try removing a filter or changing the language."
+                                else -> "Try another search or language."
+                            },
+                            color = palette.onSurfaceVariant,
+                        )
+                    }
+            }
+            itemsIndexed(groups, key = { _, group -> group.first().url }) { index, group ->
+                Box(
+                    Modifier.animateItem(
+                        fadeInSpec = androidx.compose.animation.core.tween(155),
+                        placementSpec = androidx.compose.animation.core.tween(205),
+                        fadeOutSpec = null,
+                    )
+                ) {
+                    CatalogRow(group, index == 0 && browse, topic.term) { selected = group }
+                }
+            }
+            if (!loading && !error && more)
+                item { TextButton({ start += 30 }, Modifier.fillMaxWidth()) { Text("Show more") } }
+        }
+    }
+    if (languages)
+        LanguagePicker(lang, { languages = false }) {
+            lang = it
+            platform.write("catalog-language", it)
+            languages = false
+        }
+    selected?.let { choices ->
+        platform.transfers?.let { queue ->
+            EditionPicker(
+                choices,
+                queue,
+                if (browse) topic.term else topicCover(choices.first().title) ?: "library",
+            ) {
+                selected = null
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogRow(group: List<Listing>, hero: Boolean, cover: String, choose: () -> Unit) {
+    val b = group.first()
+    val c = palette
+    val size =
+        if (group.size > 1) "${group.size} editions  ·  From " + b.amount()
+        else if (b.flavour.isBlank()) b.amount() else b.editionName() + "  ·  " + b.amount()
+    val shape = RoundedCornerShape(22.dp)
+    if (hero)
+        Box(
+            Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                .fillMaxWidth()
+                .heightIn(min = 158.dp)
+                .clip(shape)
+                .clickable(onClickLabel = "View editions", onClick = choose)
+        ) {
+            Landscape(cover, Modifier.matchParentSize(), true)
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0x99061c1b), Color(0x560a2020), Color.Transparent)
+                        )
+                    )
+                    .padding(20.dp)
+            ) {
+                Text(
+                    b.byline(),
+                    color = Color(0xffffe1a6),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Text(
+                    b.subject(),
+                    Modifier.padding(top = 7.dp).fillMaxWidth(.63f),
+                    style =
+                        if (b.subject().length > 14) MaterialTheme.typography.headlineSmall
+                        else MaterialTheme.typography.headlineMedium,
+                    color = Color.White,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    Modifier.padding(top = 20.dp)
+                        .background(Color(0xffffd28a), RoundedCornerShape(22.dp))
+                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        size,
+                        Modifier.weight(1f, false),
+                        color = Color(0xff103c33),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        null,
+                        Modifier.size(18.dp),
+                        tint = Color(0xff103c33),
+                    )
+                }
+            }
+        }
+    else
+        Column(
+            Modifier.fillMaxWidth()
+                .clickable(onClickLabel = "View editions", onClick = choose)
+                .padding(horizontal = 20.dp)
+        ) {
+            Row(
+                Modifier.padding(vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (b.isMapDownload)
+                    Landscape("maps", Modifier.size(48.dp).clip(RoundedCornerShape(13.dp)))
+                else ArchiveMark(b.subject(), 48)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        b.subject(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        b.byline(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                    )
+                    Text(
+                        size,
+                        Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.primary,
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    null,
+                    tint = c.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider(color = c.outlineVariant)
+        }
+}
+
+@Composable
+private fun CompactTopics(index: Int, choose: (Int) -> Unit) {
+    var show by remember { mutableStateOf(false) }
+    val current = topics[index]
+    Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(palette.surfaceVariant)
+                .clickable(role = Role.Button, onClickLabel = "Browse topics") { show = true }
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Landscape(current.term, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), false)
+            Text(
+                current.label,
+                Modifier.weight(1f).padding(horizontal = 10.dp),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Icon(Icons.Outlined.ExpandMore, "Browse topics", Modifier.padding(end = 6.dp))
+        }
+        DropdownMenu(show, { show = false }) {
+            topics.forEachIndexed { i, t ->
+                DropdownMenuItem(
+                    text = { Text(t.label) },
+                    leadingIcon = {
+                        Landscape(
+                            t.term,
+                            Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)),
+                            false,
+                        )
+                    },
+                    trailingIcon = { if (index == i) Icon(Icons.Outlined.Check, null) },
+                    onClick = {
+                        show = false
+                        choose(i)
+                    },
+                    modifier = Modifier.semantics { selected = i == index }.heightIn(min = 56.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguagePicker(lang: String, close: () -> Unit, pick: (String) -> Unit) {
+    var term by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        close,
+        title = { Text("Collection language") },
+        text = {
+            Column {
+                SearchBox(term, { term = it }, Modifier.fillMaxWidth(), hint = "Find language")
+                val list = rememberLazyListState()
+                LaunchedEffect(term) { list.scrollToItem(0) }
+                LazyColumn(state = list, modifier = Modifier.selectableGroup()) {
+                    val available = matchingLanguages(term)
+                    if (available.isEmpty())
+                        item { Text("No matching language", Modifier.padding(16.dp)) }
+                    items(available.entries.toList()) { entry ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(
+                                entry.key == lang
+                            ) {
+                                pick(entry.key)
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.value)
+                                val alias = languageAliases[entry.key]
+                                if (alias != null)
+                                    Text(
+                                        alias,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.onSurfaceVariant,
+                                    )
+                            }
+                            if (entry.key == lang)
+                                Icon(Icons.Outlined.Check, null, tint = palette.primary)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(close) { Text("Close") } },
+    )
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun EditionPicker(
+    variants: List<Listing>,
+    queue: Transfers,
+    cover: String,
+    close: () -> Unit,
+) {
+    val space = remember(variants) { queue.available() }
+    var b by remember(variants) { mutableStateOf(variants.first()) }
+    var wifi by
+        remember(b) { mutableStateOf(queue.supportsMeteredControl && b.bytes > 100_000_000) }
+    val fits = b.fits(space)
+    ModalBottomSheet(
+        onDismissRequest = close,
+        containerColor = palette.surface,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = null,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Landscape(
+                    if (b.isMapDownload) "maps" else cover,
+                    Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)),
+                    false,
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        b.subject(),
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        b.byline(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.onSurfaceVariant,
+                    )
+                }
+                IconButton(close) { Icon(Icons.Outlined.Close, "Close details") }
+            }
+            Column(
+                Modifier.weight(1f, false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (b.title.equals("Project Gutenberg Library", true))
+                    Text("Project Gutenberg Library", style = MaterialTheme.typography.titleMedium)
+                else if (b.description.isNotBlank())
+                    Text(b.description, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                if (b.language.contains(','))
+                    Text(
+                        b.language
+                            .split(',')
+                            .map { it.trim() }
+                            .distinct()
+                            .joinToString(" · ") { catalogLanguages[it] ?: it },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.onSurfaceVariant,
+                    )
+                if (b.isMapDownload)
+                    Text(
+                        "Open in Library to pan, zoom and find places or coordinates offline.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                else if (b.count > 0)
+                    Text(
+                        "${b.count} " +
+                            when (cover) {
+                                "gutenberg" -> "books"
+                                "ted" -> "entries"
+                                else -> "articles"
+                            },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.onSurfaceVariant,
+                    )
+                if (variants.size > 1)
+                    Text("Choose an edition", style = MaterialTheme.typography.titleMedium)
+                Column(
+                    Modifier.selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    variants.forEach { v ->
+                        val chosen = v == b
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (chosen) palette.primaryContainer else palette.surfaceVariant
+                                )
+                                .then(
+                                    if (chosen)
+                                        Modifier.border(
+                                            1.dp,
+                                            palette.primary,
+                                            RoundedCornerShape(16.dp),
+                                        )
+                                    else Modifier
+                                )
+                                .selectable(chosen, role = Role.RadioButton) { b = v }
+                                .heightIn(min = 56.dp)
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (v.flavour.isBlank()) v.amount()
+                                    else v.editionName() + " · " + v.amount(),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                if (v.features().isNotEmpty())
+                                    Text(v.features(), style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (variants.size > 1) RadioButton(chosen, null)
+                            else Icon(Icons.Outlined.CheckCircle, null, tint = palette.primary)
+                        }
+                    }
+                }
+                if (b.bytes > 0 && space > 0)
+                    LinearProgressIndicator(
+                        { (b.bytes.toFloat() / space).coerceIn(0f, 1f) },
+                        Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp),
+                        color = if (fits) palette.primary else palette.error,
+                    )
+                Text(
+                    when {
+                        b.bytes <= 0 -> "Download size unavailable"
+                        !fits -> "Not enough storage · " + space.sizeLabel() + " free"
+                        else -> "About " + (space - b.bytes).sizeLabel() + " free after download"
+                    },
+                    color = if (fits) palette.onSurfaceVariant else palette.error,
+                )
+                if (queue.supportsMeteredControl)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Unmetered network only", Modifier.weight(1f))
+                        Switch(
+                            wifi,
+                            { wifi = it },
+                            Modifier.semantics { contentDescription = "Unmetered network only" },
+                        )
+                    }
+            }
+            Button(
+                {
+                    queue.enqueue(b, wifi)
+                    close()
+                },
+                Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                enabled = fits,
+            ) {
+                Icon(Icons.Outlined.Download, null)
+                Spacer(Modifier.width(10.dp))
+                Text("Download")
+                Spacer(Modifier.width(8.dp))
+                Text("·  " + b.amount())
+            }
+        }
+    }
+}

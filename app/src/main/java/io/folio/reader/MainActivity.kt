@@ -1,0 +1,698 @@
+package io.folio.reader
+
+import android.app.Application
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.*
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.*
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import folio.*
+import java.io.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
+import org.kiwix.libkiwix.JNIKiwix
+import org.kiwix.libzim.*
+
+class WorkspaceActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val library = (application as FolioApp).store
+        val id = intent.getStringExtra("book")
+        val destination =
+            Destination(
+                showTabs = intent.getBooleanExtra("tabs", false),
+                tab = intent.getIntExtra("tab", 0),
+                search = intent.getBooleanExtra("search", false),
+                preferences = intent.getBooleanExtra("preferences", false),
+                page = intent.getStringExtra("page")?.decode(guides)?.firstOrNull(),
+                book =
+                    id?.let { key ->
+                        guides.find { it.id == key }
+                            ?: Book(
+                                key,
+                                intent.getStringExtra("title").orEmpty(),
+                                intent.getStringExtra("info").orEmpty(),
+                            )
+                    },
+            )
+        setContent {
+            val permission = rememberLauncherForActivityResult(RequestPermission()) {}
+            LaunchedEffect(library) {
+                if (android.os.Build.VERSION.SDK_INT >= 33 && library.read("asked") == null) {
+                    library.transfers.tasks.first { it.isNotEmpty() }
+                    library.write("asked", "1")
+                    permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            CompositionLocalProvider(
+                LocalDisplay provides FontFamily(Font(R.font.display)),
+                LocalInterface provides
+                    FontFamily(Font(R.font.dm_regular), Font(R.font.dm_bold, FontWeight.SemiBold)),
+                LocalCover provides
+                    { theme, modifier, wide ->
+                        val id =
+                            when (theme) {
+                                "wikipedia" ->
+                                    if (wide) R.drawable.topic_wikipedia_wide
+                                    else R.drawable.topic_wikipedia
+                                "gutenberg" ->
+                                    if (wide) R.drawable.topic_gutenberg_wide
+                                    else R.drawable.topic_gutenberg
+                                "ted" ->
+                                    if (wide) R.drawable.topic_ted_wide else R.drawable.topic_ted
+                                "wiktionary" ->
+                                    if (wide) R.drawable.topic_wiktionary_wide
+                                    else R.drawable.topic_wiktionary
+                                "wikivoyage" ->
+                                    if (wide) R.drawable.topic_wikivoyage_wide
+                                    else R.drawable.topic_wikivoyage
+                                "library" ->
+                                    if (wide) R.drawable.topic_library_wide
+                                    else R.drawable.topic_library
+                                "earth" -> if (wide) R.drawable.atlas else R.drawable.cover_earth
+                                "sea" ->
+                                    if (wide) R.drawable.cover_sea_wide else R.drawable.cover_sea
+                                "past" ->
+                                    if (wide) R.drawable.cover_past_wide else R.drawable.cover_past
+                                else ->
+                                    if (wide) R.drawable.cover_sky_wide else R.drawable.cover_sky
+                            }
+                        Image(
+                            painterResource(id),
+                            null,
+                            modifier,
+                            contentScale =
+                                if (theme in listOf("earth", "past", "sea", "sky"))
+                                    ContentScale.FillBounds
+                                else ContentScale.Crop,
+                            alignment = androidx.compose.ui.Alignment.CenterEnd,
+                        )
+                    },
+            ) {
+                Folio(
+                    library,
+                    initial = destination,
+                    home = ::finish,
+                    notices =
+                        remember {
+                            mapOf(
+                                    "Kiwix · GPL v3" to "GPL-3.0",
+                                    "AndroidX & Kotlin · Apache 2.0" to "Apache-2.0",
+                                    "jsoup · MIT" to "jsoup",
+                                    "ZXing · Apache 2.0" to "Apache-2.0",
+                                    "Zstandard JNI · BSD" to "zstd-jni",
+                                    "Fraunces · OFL" to "fraunces",
+                                    "DM Sans · OFL" to "dmsans",
+                                )
+                                .mapValues { (_, name) ->
+                                    suspend {
+                                        withContext(Dispatchers.IO) {
+                                            assets.open("notices/$name.txt").bufferedReader().use {
+                                                it.readText()
+                                            }
+                                        }
+                                    }
+                                }
+                        },
+                ) { enabled, back ->
+                    BackHandler(enabled, back)
+                }
+            }
+        }
+    }
+}
+
+class FolioApp : Application(), androidx.work.Configuration.Provider {
+    override val workManagerConfiguration by lazy { androidx.work.Configuration.Builder().build() }
+    val store by lazy { Library(this) }
+}
+
+class Library(private val app: Application, private val directory: String = "archives") : Platform {
+    override val supportsDownloads = true
+    private val prefs = app.getSharedPreferences("folio", 0)
+
+    override fun read(key: String): String? = prefs.getString(key, null)
+
+    override fun write(key: String, value: String) {
+        prefs.edit { putString(key, value) }
+    }
+
+    override fun clearReadingPositions() {
+        ReadingPositions(prefs, app.getSharedPreferences("positions", 0)).clear()
+    }
+
+    override val archives = MutableStateFlow(emptyList<Book>())
+
+    override val notice = MutableStateFlow<String?>(null)
+
+    override fun dismiss() {
+        notice.value = null
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val files = File(app.filesDir, directory).apply { mkdirs() }
+    internal val linked = LinkedArchives(app)
+
+    fun linkBatch(uris: List<Uri>) {
+        scope.launch {
+            ready.await()
+            val added = linkedMapOf<String, Book>()
+            var failed = 0
+            val inputs = uris.distinct()
+            for (uri in inputs) {
+                ensureActive()
+                try {
+                    val name =
+                        app.contentResolver
+                            .query(
+                                uri,
+                                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                                null,
+                                null,
+                                null,
+                            )
+                            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                            ?: uri.lastPathSegment.orEmpty()
+                    val format =
+                        when (app.contentResolver.getType(uri)) {
+                            "application/pdf" -> "pdf"
+                            "application/epub+zip" -> "epub"
+                            else -> name.substringAfterLast('.', "").lowercase()
+                        }
+                    val book =
+                        if (format == "pdf" || format == "epub")
+                            linked.addDocument(uri, name, format)
+                        else linked.add(uri)
+                    opened.remove(book.id)
+                    added[book.id] = book
+                } catch (e: Exception) {
+                    failed++
+                }
+            }
+            prepared.clear()
+            archives.update { added.values.toList() + it.filterNot { b -> b.id in added } }
+            notice.value =
+                "Added ${added.size} collections" +
+                    if (failed == 0) "" else " · $failed could not be opened"
+        }
+    }
+
+    fun link(uri: Uri, name: String? = null, format: String? = null) {
+        scope.launch {
+            ready.await()
+            try {
+                val book =
+                    if (format != null) linked.addDocument(uri, name.orEmpty(), format)
+                    else linked.add(uri)
+                opened.remove(book.id)
+                prepared.clear()
+                archives.update { listOf(book) + it.filterNot { b -> b.id == book.id } }
+                notice.value = "Linked ${book.title}"
+            } catch (e: Exception) {
+                notice.value = "Could not link this file. Try copying it into Folio."
+            }
+        }
+    }
+
+    private val opened = object : android.util.LruCache<String, Archive>(5) {}
+    private val native by lazy { JNIKiwix(app) }
+    private val metadata =
+        app.getSharedPreferences(if (directory == "archives") "metadata" else directory, 0)
+
+    private fun cache(book: Book, editor: android.content.SharedPreferences.Editor) {
+        val f = file(book.id)
+        editor.run {
+            putString(
+                book.id,
+                JSONObject()
+                    .put("title", book.title)
+                    .put("info", book.info)
+                    .put("modified", f.lastModified())
+                    .put("size", f.length())
+                    .toString(),
+            )
+        }
+    }
+
+    private fun cached(f: File): Book? =
+        runCatching {
+                val id = f.nameWithoutExtension
+                val raw = metadata.getString(id, null) ?: return null
+                val entry = JSONObject(raw)
+                if (
+                    entry.getLong("modified") != f.lastModified() ||
+                        entry.getLong("size") != f.length()
+                )
+                    return null
+                Book(id, entry.getString("title"), entry.getString("info"))
+            }
+            .getOrNull()
+
+    internal val ready =
+        scope.async {
+            val all =
+                files
+                    .listFiles()
+                    .orEmpty()
+                    .filter { it.extension == "zim" }
+                    .map { it to it.lastModified() }
+                    .sortedByDescending { it.second }
+                    .map { it.first }
+            val changes = metadata.edit()
+            val books =
+                all.mapNotNull { f ->
+                    cached(f) ?: runCatching { describe(f).also { cache(it, changes) } }.getOrNull()
+                }
+            changes.apply()
+            archives.value = linked.books() + books
+            if (books.size != all.size)
+                notice.value = "Some collections could not be opened. Check the archive files."
+        }
+
+    @Composable
+    override fun ReaderActions(page: Page) {
+        ListenTools(page) {
+            if (page.body.isNotBlank()) page.body
+            else
+                withContext(Dispatchers.IO) {
+                    val a = source(page.book)
+                    val path = a.canonical(page.path)
+                    val (mime, data) = a.resource(path)
+                    require(mime.contains("html"))
+                    resolvedBlocks(path, data, page.anchor) { dest ->
+                            val canonical = a.canonical(dest)
+                            canonical to a.resource(canonical).second
+                        }
+                        .joinToString("\n") { it.text }
+                }
+        }
+    }
+
+    @Composable
+    override fun NotebookTools(
+        saved: List<Page>,
+        notes: List<Page>,
+        merge: (List<Page>, List<Page>) -> Unit,
+    ) =
+        NotebookFiles(
+            {
+                NotebookExchange(
+                    archives.value.associate { book ->
+                        book.id to
+                            when {
+                                book.id.startsWith("link-zim-") -> book.id.removePrefix("link-")
+                                book.id.startsWith("link-doc-") -> book.id
+                                else ->
+                                    runCatching { LocalZim(file(book.id)).use { it.id } }
+                                        .getOrDefault(book.id)
+                            }
+                    }
+                )
+            },
+            saved,
+            notes,
+            merge,
+        )
+
+    @Composable
+    override fun ShareCollection(book: Book) {
+        if (
+            book.id.startsWith("link-") ||
+                book.pages.isNotEmpty() ||
+                archives.collectAsState().value.none { it.id == book.id } ||
+                !file(book.id).isFile
+        )
+            return
+        val context = androidx.compose.ui.platform.LocalContext.current
+        var result by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+        val request =
+            rememberLauncherForActivityResult(RequestPermission()) {
+                result?.invoke(it)
+                result = null
+            }
+        ShareButton(
+            book,
+            file(book.id),
+            permission = { answer ->
+                if (android.os.Build.VERSION.SDK_INT >= 37) {
+                    result = answer
+                    request.launch("android.permission.ACCESS_LOCAL_NETWORK")
+                } else answer(true)
+            },
+        ) {
+            androidx.compose.material3.TextButton({
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
+                    )
+                }
+            }) {
+                androidx.compose.material3.Text("Wi-Fi and hotspot settings")
+            }
+        }
+    }
+
+    @Composable override fun VoiceSearch(result: (String) -> Unit) = VoiceButton(result)
+
+    override val transfers by lazy { TransferQueue(app, this) }
+
+    override suspend fun storage(): StorageSnapshot =
+        withContext(Dispatchers.IO) {
+            ready.await()
+            fun File.bytesByExtension(extension: String) =
+                listFiles()
+                    .orEmpty()
+                    .filter { it.extension == extension && it.isFile }
+                    .associate { it.nameWithoutExtension to it.length() }
+            val copies = files.bytesByExtension("zim")
+            val pending = File(app.filesDir, "transfers").bytesByExtension("part").values.sum()
+            StorageSnapshot(transfers.available(), copies, pending)
+        }
+
+    private fun file(id: String) = File(files, "$id.zim")
+
+    internal fun describe(f: File): Book {
+        native
+        val a = Archive(f.path)
+        try {
+            check(a.hasMainEntry()) { "Missing main page" }
+            val title = runCatching { a.getMetadata("Title") }.getOrDefault("ZIM archive")
+            if (
+                runCatching {
+                        a.getMetadata("Name").startsWith("maps_") &&
+                            LocalZim(f).use { it.mapRegion(it.canonical("")) != null }
+                    }
+                    .getOrDefault(false)
+            )
+                return Book(
+                    f.nameWithoutExtension,
+                    title,
+                    "Offline map · ${f.length().sizeLabel()}",
+                )
+            return Book(
+                f.nameWithoutExtension,
+                title,
+                "${java.text.NumberFormat.getIntegerInstance().format(a.articleCount)} ${if(a.articleCount==1) "article" else "articles"} · ${f.length().sizeLabel()}",
+            )
+        } finally {
+            a.dispose()
+        }
+    }
+
+    fun archive(id: String): Archive =
+        synchronized(opened) {
+            native
+            opened[id] ?: Archive(file(id).path).also { opened.put(id, it) }
+        }
+
+    @Synchronized
+    override fun remove(book: Book): Boolean {
+        if (book.id.startsWith("link-")) linked.remove(book.id)
+        else if (!file(book.id).delete()) {
+            notice.value = "Could not remove archive"
+            return false
+        }
+        metadata.edit { remove(book.id) }
+        opened.remove(book.id)
+        prepared.clear()
+        archives.update { it.filterNot { b -> b.id == book.id } }
+        val positions = app.getSharedPreferences("positions", 0)
+        positions.edit {
+            positions.all.keys
+                .filter {
+                    it.startsWith(book.id + ":") || it.startsWith("progress:" + book.id + ":")
+                }
+                .forEach { remove(it) }
+        }
+        return true
+    }
+
+    @Synchronized
+    internal fun install(part: File, book: Book) {
+        val dest = file(book.id)
+        if (dest.exists()) {
+            notice.value = "Already in your library"
+            return
+        }
+        check(part.renameTo(dest)) { "Could not publish" }
+        metadata.edit { cache(book, this) }
+        archives.update { listOf(book) + it }
+        notice.value = "Added ${book.title}"
+    }
+
+    override suspend fun random(book: Book): Page? =
+        withContext(Dispatchers.IO) {
+            if (book.id.startsWith("link-doc-")) return@withContext null
+            if (book.id.startsWith("link-"))
+                return@withContext runCatching {
+                        linked.open(book.id).use { it.random()?.copy(book = book.id) }
+                    }
+                    .getOrNull()
+            runCatching {
+                    val entry = archive(book.id).randomEntry
+                    Page(book.id, entry.path, entry.title)
+                }
+                .getOrNull()
+        }
+
+    private val prepared = ArticleCache()
+
+    private fun source(id: String): ArticleSource =
+        if (id.startsWith("link-doc-")) linked.document(id)
+        else if (id.startsWith("link-")) DocumentSource { linked.open(id) }
+        else NativeSource(archive(id)) { LocalZim(file(id)) }
+
+    override suspend fun cover(page: Page): androidx.compose.ui.graphics.ImageBitmap? {
+        if (page.body.isNotEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            try {
+                val a = source(page.book)
+                val path = a.canonical(page.path)
+                ensureActive()
+                val first =
+                    prepared.get(a, page.book, path).photos.firstOrNull() ?: return@withContext null
+                ensureActive()
+                decodePhoto(a, first, true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    override suspend fun excerpt(page: Page): String {
+        if (page.body.isNotEmpty()) return super.excerpt(page)
+        return withContext(Dispatchers.IO) {
+            try {
+                val a = source(page.book)
+                val path = a.canonical(page.path)
+                ensureActive()
+                prepared.preview(a, page.book, path)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                ""
+            }
+        }
+    }
+
+    // Xapian index handles must not serve simultaneous searches. Bound lock state
+    // independently of shelf size and allow cancellation before entering JNI.
+    private val indexLocks = Array(64) { Mutex() }
+    private val searchIO = Dispatchers.IO.limitedParallelism(3)
+
+    override suspend fun search(book: Book, query: String) = lookup(book, query, null)
+
+    override suspend fun searchInStages(
+        book: Book,
+        query: String,
+        early: suspend (List<Page>) -> Unit,
+    ) = lookup(book, query, early)
+
+    private suspend fun lookup(
+        book: Book,
+        query: String,
+        early: (suspend (List<Page>) -> Unit)?,
+    ): List<Page> =
+        withContext(searchIO) {
+            if (book.id.startsWith("link-doc-")) return@withContext emptyList()
+            indexLocks[book.id.hashCode() and 63].withLock {
+                ensureActive()
+                var temporary: Archive? = null
+                try {
+                    if (book.id.startsWith("link-")) {
+                        return@withLock linked.open(book.id).use { zim ->
+                            val prefixes = zim.search(query).map { it.copy(book = book.id) }
+                            if (early != null && prefixes.isNotEmpty()) early(prefixes)
+                            ensureActive()
+                            val extra =
+                                try {
+                                    native
+                                    val handle = Archive(zim.descriptor)
+                                    try {
+                                        indexedSearch(handle, book, query, null)
+                                    } finally {
+                                        handle.dispose()
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    emptyList()
+                                }
+                            val merged = (prefixes + extra).distinctBy { it.path }
+                            if (early == null) merged else merged.drop(prefixes.size)
+                        }
+                    }
+                    val a =
+                        if (archives.value.size <= opened.maxSize()) archive(book.id)
+                        else {
+                            native
+                            Archive(file(book.id).path).also { temporary = it }
+                        }
+                    indexedSearch(a, book, query, early)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList()
+                } finally {
+                    temporary?.dispose()
+                }
+            }
+        }
+
+    private suspend fun indexedSearch(
+        a: Archive,
+        book: Book,
+        query: String,
+        early: (suspend (List<Page>) -> Unit)?,
+    ): List<Page> {
+        // A redirect suggested by the title index can outrank the article itself.
+        val exact =
+            runCatching {
+                    if (a.hasEntryByTitle(query)) {
+                        val entry = a.getEntryByTitle(query)
+                        Page(book.id, entry.path, entry.title)
+                    } else null
+                }
+                .getOrNull()
+        val suggestions =
+            runCatching {
+                    val finder = SuggestionSearcher(a)
+                    try {
+                        val results = finder.suggest(query)
+                        try {
+                            val it = results.getResults(0, 30)
+                            try {
+                                buildList {
+                                    while (it.hasNext()) {
+                                        val hit = it.next()
+                                        add(Page(book.id, hit.path, hit.title))
+                                    }
+                                }
+                            } finally {
+                                it.dispose()
+                            }
+                        } finally {
+                            results.dispose()
+                        }
+                    } finally {
+                        finder.dispose()
+                    }
+                }
+                .getOrDefault(emptyList<Page>())
+        val titles =
+            if (exact == null) suggestions
+            else listOf(exact) + suggestions.filterNot { it.path == exact.path }
+        currentCoroutineContext().ensureActive()
+        val unique = titles.distinctBy { it.path }
+        if (!a.hasFulltextIndex()) return unique
+        if (early != null && unique.isNotEmpty()) {
+            early(unique)
+            // Let fast typists cancel before entering a non-interruptible full-text lookup.
+            delay(100)
+        }
+        val full = runCatching { fullText(a, book.id, query) }.getOrDefault(emptyList())
+        val all = (unique + full).distinctBy { it.path }
+        return if (early == null) all else all.drop(unique.size)
+    }
+
+    private fun fullText(a: Archive, id: String, text: String): List<Page> {
+        val finder = Searcher(a)
+        val query = Query(text)
+        try {
+            val results = finder.search(query)
+            try {
+                val hits = results.getResults(0, 20)
+                try {
+                    return buildList {
+                        while (hits.hasNext()) {
+                            val snippet =
+                                runCatching {
+                                        org.jsoup.Jsoup.parse(hits.snippet.take(1200))
+                                            .text()
+                                            .take(450)
+                                    }
+                                    .getOrDefault("")
+                            val hit = hits.next()
+                            add(Page(id, hit.path, hit.title, matchText = snippet))
+                        }
+                    }
+                } finally {
+                    hits.dispose()
+                }
+            } finally {
+                results.dispose()
+            }
+        } finally {
+            query.dispose()
+            finder.dispose()
+        }
+    }
+
+    // Only chosen browse topics are cached, never typed search terms.
+    private val catalogCache by lazy { app.getSharedPreferences("browse", 0) }
+
+    override suspend fun browseSnapshot(topic: String, language: String) =
+        withContext(Dispatchers.IO) {
+            snapshotListings(catalogCache.getString("$topic:$language", "[]").orEmpty())
+        }
+
+    override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) {
+        withContext(Dispatchers.IO) {
+            catalogCache.edit { putString("$topic:$language", snapshotJson(items)) }
+        }
+    }
+
+    override suspend fun catalog(query: String, language: String, start: Int) =
+        withContext(Dispatchers.IO) {
+            val url =
+                "https://library.kiwix.org/catalog/v2/entries"
+                    .toUri()
+                    .buildUpon()
+                    .appendQueryParameter("count", "30")
+                    .appendQueryParameter("start", "$start")
+            if (language.isNotBlank()) url.appendQueryParameter("lang", language)
+            if (query.isNotBlank()) url.appendQueryParameter("q", query)
+            https(url.toString()).inputStream.buffered().use { input -> folio.parseCatalog(input) }
+        }
+
+    @Composable
+    override fun Article(page: Page, zoom: Int, dark: Boolean, navigate: (Page) -> Unit) {
+        ArchiveView(page, zoom, dark, ::source, prepared, navigate) { notice.value = it }
+    }
+}

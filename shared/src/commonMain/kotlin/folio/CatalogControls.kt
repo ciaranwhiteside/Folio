@@ -1,0 +1,173 @@
+package folio
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+@Composable
+private fun Option(label: String, checked: Boolean, modifier: Modifier, change: (Boolean) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    val fg by animateColorAsState(if (checked) c.onPrimary else c.onSurface, tween(140))
+    val fill by animateColorAsState(if (checked) c.primary else c.surface, tween(140))
+    Row(
+        modifier
+            .clip(shape)
+            .background(fill)
+            .border(1.dp, if (checked) c.primary else c.outlineVariant, shape)
+            .toggleable(checked, role = Role.Checkbox, onValueChange = change)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            if (checked) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+            null,
+            Modifier.size(19.dp).selectionMotion(checked),
+            tint = if (checked) fg else c.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            label,
+            color = fg,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+internal fun CatalogControls(
+    lang: String,
+    language: () -> Unit,
+    order: CatalogOrder,
+    sort: (CatalogOrder) -> Unit,
+    small: Boolean,
+    onSize: (Boolean) -> Unit,
+    images: Boolean,
+    onImages: (Boolean) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var menu by remember { mutableStateOf(false) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.weight(1f)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "Choose language") {
+                        focus.clearFocus()
+                        language()
+                    }
+                    .heightIn(min = 48.dp)
+                    .padding(start = 4.dp, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Language, null, Modifier.size(19.dp), tint = c.primary)
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    catalogLanguages[lang] ?: lang,
+                    Modifier.weight(1f, false),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(Icons.Outlined.ArrowDropDown, null, tint = c.primary)
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                Row(
+                    Modifier.clip(CircleShape)
+                        .clickable(role = Role.Button, onClickLabel = "Sort collections") {
+                            focus.clearFocus()
+                            menu = true
+                        }
+                        .heightIn(min = 48.dp)
+                        .padding(end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Sort, null, Modifier.size(19.dp), tint = c.primary)
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        order.label,
+                        color = c.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                DropdownMenu(menu, { menu = false }) {
+                    CatalogOrder.entries.forEach { o ->
+                        DropdownMenuItem(
+                            { Text(o.label) },
+                            {
+                                sort(o)
+                                menu = false
+                            },
+                            trailingIcon = {
+                                if (o == order) Icon(Icons.Outlined.Check, "Selected")
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Option("Under 1 GB", small, Modifier.weight(1f).fillMaxHeight()) {
+                focus.clearFocus()
+                onSize(it)
+            }
+            Option("With images", images, Modifier.weight(1f).fillMaxHeight()) {
+                focus.clearFocus()
+                onImages(it)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CatalogSummary(
+    title: String,
+    loaded: Int,
+    shown: Int,
+    active: Boolean,
+    clear: () -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            if (loaded > 0)
+                Text(
+                    if (active) "$shown of $loaded editions match"
+                    else if (loaded == 1) "1 edition loaded" else "$loaded editions loaded",
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.onSurfaceVariant,
+                )
+        }
+        if (active) TextButton(clear) { Text("Clear filters") }
+    }
+}

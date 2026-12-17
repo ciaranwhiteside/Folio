@@ -1,0 +1,435 @@
+package io.folio.reader
+
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.pager.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
+import folio.*
+import java.io.*
+import kotlin.math.sqrt
+import kotlinx.coroutines.*
+
+internal suspend fun ArticleSource.stageDocument(path: String, file: File) {
+    val maxSize =
+        minOf(
+            512L * 1024 * 1024,
+            (android.os.StatFs(file.absolutePath).availableBytes - 32_000_000).coerceAtLeast(0),
+        )
+    val ctx = currentCoroutineContext()
+    file.outputStream().buffered().use { out ->
+        val zim = runCatching { openStreamSource() }.getOrNull()
+        if (zim != null) {
+            zim.use { it.copyEntry(path, out, maxSize) { ctx.ensureActive() } }
+            return
+        }
+        documentStream(path).use { input ->
+            val buffer = ByteArray(65536)
+            var size = 0L
+            while (true) {
+                ctx.ensureActive()
+                val n = input.read(buffer)
+                if (n < 0) break
+                size += n
+                if (size > maxSize) throw EOFException("limit")
+                out.write(buffer, 0, n)
+            }
+        }
+    }
+}
+
+private class PdfBook(file: File) : Closeable {
+    val pdf =
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).let {
+            try {
+                PdfRenderer(it)
+            } catch (t: Throwable) {
+                it.close()
+                throw t
+            }
+        }
+    val count = pdf.pageCount
+
+    @Synchronized
+    fun render(i: Int, width: Int) =
+        pdf.openPage(i).use { page ->
+            val factor =
+                minOf(
+                    width.toDouble() / page.width,
+                    sqrt(3200000.0 / page.width / page.height),
+                    4096.0 / maxOf(page.width, page.height),
+                )
+            val bitmap =
+                createBitmap(
+                    (page.width * factor).toInt().coerceAtLeast(1),
+                    (page.height * factor).toInt().coerceAtLeast(1),
+                    Bitmap.Config.ARGB_8888,
+                )
+            bitmap.eraseColor(android.graphics.Color.WHITE)
+            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            bitmap.asImageBitmap()
+        }
+
+    @Synchronized override fun close() = pdf.close()
+}
+
+@Composable
+internal fun DocumentReader(
+    source: ArticleSource,
+    path: String,
+    page: Page,
+    format: String,
+    zoom: Int,
+    dark: Boolean,
+    positions: ReadingPositions,
+    message: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    var book by remember { mutableStateOf<Closeable?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var retry by remember { mutableIntStateOf(0) }
+    val key = page.book + ":" + path + ":document"
+    LaunchedEffect(retry) {
+        problem = null
+        var temp: File? = null
+        var opened: Closeable? = null
+        try {
+            withContext(Dispatchers.IO) {
+                val f = File.createTempFile("folio-reader-", ".tmp", context.cacheDir)
+                temp = f
+                source.stageDocument(path, f)
+                opened = if (format == "pdf") PdfBook(f) else EpubSource.open(f)
+                f.delete()
+            }
+            book = opened
+            awaitCancellation()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            problem =
+                if (e is EOFException && e.message == "limit")
+                    "This file needs more temporary space or exceeds the 512 MB limit."
+                else
+                    "Check that the file is available and isn’t damaged, encrypted or protected by a password."
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { opened?.close() }
+                temp?.delete()
+            }
+        }
+    }
+    when (val doc = book) {
+        is PdfBook -> PdfPages(doc, key, positions)
+        is EpubSource -> EpubPages(doc, key, page, positions, zoom, dark, message)
+        else ->
+            if (problem == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else
+                Column(Modifier.padding(24.dp)) {
+                    Text(
+                        "Can’t open this " + format.uppercase(),
+                        style = MaterialTheme.typography.headlineMedium,
+                    )
+                    Text(problem.orEmpty(), Modifier.padding(vertical = 12.dp))
+                    Button({ retry++ }) { Text("Try again") }
+                }
+    }
+}
+
+@Composable
+private fun PageControls(
+    index: Int,
+    count: Int,
+    chapters: List<Pair<String, String>>? = null,
+    pdf: PdfBook? = null,
+    go: (Int) -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val title = chapters?.get(index)?.second
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton({ go(index - 1) }, enabled = index > 0) {
+            Icon(
+                Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                if (title == null) "Previous page" else "Previous chapter",
+            )
+        }
+        FilledTonalButton(
+            { menu = true },
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Outlined.List, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            if (title != null)
+                Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (title == null) "Page ${index+1} of $count" else "  ${index+1}/$count")
+        }
+        IconButton({ go(index + 1) }, enabled = index + 1 < count) {
+            Icon(
+                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                if (title == null) "Next page" else "Next chapter",
+            )
+        }
+    }
+    if (menu) {
+        var value by remember { mutableStateOf("") }
+        val list = rememberLazyListState(index)
+        AlertDialog(
+            { menu = false },
+            title = { Text(if (title == null) "Go to page" else "Chapters") },
+            text = {
+                if (chapters == null)
+                    Column {
+                        if (pdf != null)
+                            LazyRow(
+                                state = rememberLazyListState((index - 1).coerceAtLeast(0)),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(bottom = 12.dp),
+                            ) {
+                                items(count) { i ->
+                                    val preview by
+                                        produceState<ImageBitmap?>(null, i) {
+                                            this.value =
+                                                withContext(Dispatchers.IO) {
+                                                    runCatching { pdf.render(i, 240) }.getOrNull()
+                                                }
+                                        }
+                                    val c = MaterialTheme.colorScheme
+                                    Column(
+                                        Modifier.width(84.dp).clickable {
+                                            menu = false
+                                            go(i)
+                                        },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Box(
+                                            Modifier.fillMaxWidth()
+                                                .height(112.dp)
+                                                .background(c.surfaceVariant)
+                                                .border(
+                                                    if (i == index) 2.dp else 1.dp,
+                                                    if (i == index) c.primary else c.outlineVariant,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            preview?.let {
+                                                Image(
+                                                    it,
+                                                    "Preview page ${i+1}",
+                                                    Modifier.fillMaxSize().padding(3.dp),
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            "${i+1}",
+                                            color =
+                                                if (i == index) c.primary else c.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        OutlinedTextField(
+                            value,
+                            { value = it.filter(Char::isDigit).take(8) },
+                            label = { Text("Page 1–$count") },
+                            singleLine = true,
+                            keyboardOptions =
+                                androidx.compose.foundation.text.KeyboardOptions(
+                                    keyboardType =
+                                        androidx.compose.ui.text.input.KeyboardType.Number
+                                ),
+                        )
+                    }
+                else
+                    LazyColumn(state = list) {
+                        items(count) { i ->
+                            Text(
+                                "${i+1}   ${chapters[i].second}",
+                                Modifier.fillMaxWidth()
+                                    .clickable {
+                                        menu = false
+                                        go(i)
+                                    }
+                                    .padding(vertical = 14.dp),
+                                color =
+                                    if (i == index) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+            },
+            confirmButton = {
+                if (chapters == null)
+                    TextButton(
+                        {
+                            menu = false
+                            go(value.toInt() - 1)
+                        },
+                        enabled = (value.toIntOrNull() ?: 0) in 1..count,
+                    ) {
+                        Text("Go")
+                    }
+            },
+            dismissButton = { TextButton({ menu = false }) { Text("Close") } },
+        )
+    }
+}
+
+@Composable
+private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions) {
+    val state = rememberPagerState(positions.restore(key).coerceIn(0, doc.count - 1)) { doc.count }
+    val scope = rememberCoroutineScope()
+    var scale by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(state.settledPage) {
+        positions.save(key, state.settledPage, doc.count - 1)
+        scale = 1f
+        pan = Offset.Zero
+    }
+    Column(Modifier.fillMaxSize()) {
+        HorizontalPager(
+            state,
+            Modifier.fillMaxWidth().weight(1f).clipToBounds().background(Color(0xff293732)),
+            userScrollEnabled = scale == 1f,
+        ) { i ->
+            val width = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+            val heightPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
+            val image by
+                produceState<Result<ImageBitmap>?>(null, i, width) {
+                    value = withContext(Dispatchers.IO) { runCatching { doc.render(i, width * 2) } }
+                }
+            Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
+                val bitmap = image?.getOrNull()
+                if (bitmap == null) {
+                    if (image == null) CircularProgressIndicator(color = Color.White)
+                    else Text("This page could not be rendered.", color = Color.White)
+                } else
+                    Image(
+                        bitmap,
+                        "Page ${i+1}",
+                        Modifier.fillMaxSize()
+                            .pointerInput(i) {
+                                detectTapGestures(
+                                    onDoubleTap = {
+                                        scale = if (scale > 1f) 1f else 2f
+                                        pan = Offset.Zero
+                                    }
+                                )
+                            }
+                            .transformable(
+                                rememberTransformableState { z, shift, _ ->
+                                    scale = (scale * z).coerceIn(1f, 5f)
+                                    val x = width * (scale - 1) / 2
+                                    val y = heightPx * (scale - 1) / 2
+                                    pan =
+                                        Offset(
+                                            (pan.x + shift.x).coerceIn(-x, x),
+                                            (pan.y + shift.y).coerceIn(-y, y),
+                                        )
+                                },
+                                canPan = { scale > 1f },
+                            )
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = pan.x
+                                translationY = pan.y
+                            },
+                    )
+            }
+        }
+        if (!LocalReadingFocus.current) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton({
+                    scale = (scale - .5f).coerceAtLeast(1f)
+                    pan = Offset.Zero
+                }) {
+                    Icon(Icons.Outlined.ZoomOut, "Zoom out")
+                }
+                TextButton({
+                    scale = 1f
+                    pan = Offset.Zero
+                }) {
+                    Text("${(scale*100).toInt()}%")
+                }
+                IconButton({ scale = (scale + .5f).coerceAtMost(5f) }) {
+                    Icon(Icons.Outlined.ZoomIn, "Zoom in")
+                }
+            }
+            PageControls(state.currentPage, doc.count, pdf = doc) {
+                scope.launch { state.animateScrollToPage(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpubPages(
+    doc: EpubSource,
+    id: String,
+    page: Page,
+    positions: ReadingPositions,
+    zoom: Int,
+    dark: Boolean,
+    message: (String) -> Unit,
+) {
+    val cache = remember(doc) { ArticleCache() }
+    var index by remember {
+        mutableIntStateOf(positions.restore(id).coerceIn(doc.chapters.indices))
+    }
+    var anchor by remember { mutableStateOf<String?>(null) }
+    val chapter = doc.chapters[index]
+    fun select(i: Int, fragment: String? = null) {
+        anchor = fragment
+        index = i
+        positions.save(id, i, doc.chapters.lastIndex)
+    }
+    Column(Modifier.fillMaxSize()) {
+        if (!LocalReadingFocus.current && doc.chapters.size > 1)
+            PageControls(index, doc.chapters.size, doc.chapters) { select(it) }
+        key(index, anchor) {
+            ArchiveView(
+                Page(
+                    id,
+                    chapter.first,
+                    if (doc.chapters.size == 1) page.title else chapter.second,
+                    anchor = anchor,
+                ),
+                zoom,
+                dark,
+                { doc },
+                cache,
+                { target ->
+                    val i =
+                        doc.chapters.indexOfFirst { it.first == target.path.substringBefore('?') }
+                    if (i < 0) message("This link is outside the book’s chapter list.")
+                    else select(i, target.anchor)
+                },
+                message,
+            )
+        }
+    }
+}

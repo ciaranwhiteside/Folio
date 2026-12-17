@@ -1,0 +1,179 @@
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.unit.*
+import folio.*
+import java.io.File
+import kotlinx.coroutines.*
+
+@Composable
+internal fun DesktopArticle(file: File, page: Page, zoom: Int, navigate: (Page) -> Unit) {
+    val content by
+        produceState<List<ArticleBlock>?>(null, file, page.path) {
+            value =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                            file.source {
+                                val path = it.canonical(page.path)
+                                val (mime, data) = it.resource(path)
+                                when {
+                                    mime.startsWith("image/") ->
+                                        listOf(ArticleBlock("img", emptyList(), path))
+                                    mime.contains("html") ->
+                                        resolvedBlocks(path, data, null) { dest ->
+                                            val canonical = it.canonical(dest)
+                                            canonical to it.resource(canonical).second
+                                        }
+                                    else -> emptyList()
+                                }
+                            }
+                        }
+                        .getOrDefault(emptyList())
+                }
+        }
+    val blocks = content
+    if (blocks == null) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        return
+    }
+    if (blocks.isEmpty()) {
+        Column(Modifier.padding(24.dp)) {
+            Text("No readable text on this page.", style = MaterialTheme.typography.titleMedium)
+            if (file.kind == "zim") {
+                Text("Browse the archive’s title index to open an article directly.")
+                ArchiveIndex(file, page, navigate)
+                InteractiveButton(file, page)
+            }
+        }
+        return
+    }
+    val design = LocalReadingDesign.current
+    val tracking = Desktop.read("track") != "false"
+    val ref =
+        remember(page) {
+            "offset-zim-" +
+                java.util.UUID.nameUUIDFromBytes(listOf(page).encode().encodeToByteArray())
+        }
+    val state =
+        rememberLazyListState(
+            remember(ref) {
+                if (tracking) Desktop.read(ref)?.toIntOrNull()?.coerceIn(blocks.indices) ?: 0 else 0
+            }
+        )
+    DisposableEffect(state) {
+        onDispose { if (tracking) Desktop.write(ref, state.firstVisibleItemIndex.toString()) }
+    }
+    val scope = rememberCoroutineScope()
+    fun jump(anchor: String?) {
+        val target = blocks.indexOfFirst { it.anchor == anchor }
+        if (target >= 0) scope.launch { state.animateScrollToItem(target) }
+    }
+    LaunchedEffect(page.anchor, blocks) { jump(page.anchor) }
+    val primary = MaterialTheme.colorScheme.primary
+    Column(
+        Modifier.fillMaxSize(),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+    ) {
+        if (!LocalReadingFocus.current)
+            DesktopOutline(blocks, state) {
+                if (file.kind == "zim") {
+                    ArchiveIndex(file, page, navigate)
+                    InteractiveButton(file, page)
+                }
+            }
+        LazyColumn(
+            Modifier.widthIn(max = 760.dp).fillMaxSize(),
+            state,
+            contentPadding = PaddingValues(design.inset.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            itemsIndexed(blocks) { _, block ->
+                val src = block.image
+                if (src != null) {
+                    val bitmap by
+                        produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, src) {
+                            value =
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                            val bytes = file.source { it.resource(src).second }
+                                            org.jetbrains.skia.Image.makeFromEncoded(bytes).use {
+                                                require(it.width.toLong() * it.height <= 16000000)
+                                                it.toComposeImageBitmap()
+                                            }
+                                        }
+                                        .getOrNull()
+                                }
+                        }
+                    bitmap?.let { ArticlePhoto(it, block.text) }
+                        ?: Text(block.text, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    val heading = block.tag in listOf("h1", "h2", "h3", "h4", "h5", "h6")
+                    val size =
+                        zoom *
+                            when (block.tag) {
+                                "h1" -> .34f
+                                "h2" -> .26f
+                                "figcaption",
+                                "td" -> .15f
+                                else -> .19f
+                            }
+                    val text = buildAnnotatedString {
+                        for (span in block.spans) {
+                            val ref = span.link
+                            if (ref == null) append(span.text)
+                            else
+                                withLink(
+                                    LinkAnnotation.Clickable(
+                                        ref,
+                                        TextLinkStyles(
+                                            style =
+                                                SpanStyle(
+                                                    color = primary,
+                                                    textDecoration =
+                                                        androidx.compose.ui.text.style
+                                                            .TextDecoration
+                                                            .Underline,
+                                                )
+                                        ),
+                                    ) {
+                                        val dest = ref.substringBefore('#')
+                                        val anchor = ref.substringAfter('#', "").ifBlank { null }
+                                        if (dest == page.path && anchor != null) jump(anchor)
+                                        else
+                                            navigate(
+                                                Page(page.book, dest, span.text, anchor = anchor)
+                                            )
+                                    }
+                                ) {
+                                    append(span.text)
+                                }
+                        }
+                    }
+                    SelectionContainer {
+                        Text(
+                            text,
+                            fontFamily =
+                                when {
+                                    heading -> FontFamily.SansSerif
+                                    block.tag == "pre" -> FontFamily.Monospace
+                                    else ->
+                                        if (LocalUseSerif.current) FontFamily.Serif
+                                        else FontFamily.SansSerif
+                                },
+                            fontWeight = if (heading) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = size.sp,
+                            lineHeight = (size * if (heading) 1.22f else design.leading).sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

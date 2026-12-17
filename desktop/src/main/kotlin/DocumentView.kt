@@ -1,0 +1,275 @@
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import folio.*
+import io.folio.reader.*
+import java.io.File
+import kotlinx.coroutines.*
+
+@Composable
+internal fun DocumentView(file: File, page: Page, zoom: Int, navigate: (Page) -> Unit) {
+    when (file.kind) {
+        "pdf" -> PdfView(file, page)
+        "epub" -> ChapterView(file, page, zoom, navigate)
+        else -> {
+            val nested = page.path.startsWith("folio-epub:")
+            val path =
+                if (nested)
+                    page.path.removePrefix("folio-epub:").substringBefore(':').let {
+                        runCatching { java.util.Base64.getUrlDecoder().decode(it).decodeToString() }
+                            .getOrDefault("")
+                    }
+                else page.path
+            var region by remember(file, path) { mutableStateOf<MapRegion?>(null) }
+            var media by remember(file, path) { mutableStateOf<String?>(null) }
+            var resolved by remember(file, path) { mutableStateOf<File?>(null) }
+            var error by remember(file, path) { mutableStateOf(false) }
+            LaunchedEffect(file, path) {
+                withContext(Dispatchers.IO) {
+                    var temp: File? = null
+                    try {
+                        val kind =
+                            LocalZim(file)
+                                .use {
+                                    region = it.mapRegion(it.canonical(path))
+                                    it.mime(path)
+                                }
+                                .substringBefore(';')
+                        if (kind in mediaExtensions) media = kind
+                        val ext =
+                            when (kind) {
+                                "application/pdf" -> "pdf"
+                                "application/epub+zip" -> "epub"
+                                else -> null
+                            }
+                        if (ext != null) temp = extractDocument(file, path, ext)
+                        resolved = temp ?: file
+                        awaitCancellation()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        error = true
+                    } finally {
+                        temp?.delete()
+                    }
+                }
+            }
+            val doc = resolved
+            when {
+                error ->
+                    Text(
+                        "Unable to open this entry. Check the archive and available space.",
+                        Modifier.padding(24.dp),
+                    )
+                doc == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                region != null ->
+                    key(file, path) { MapViewer(region!!, platform = Desktop) { LocalZim(file) } }
+                media != null -> IntegratedMedia(file, page, media!!)
+                doc == file -> DesktopArticle(file, page, zoom, navigate)
+                doc.kind == "pdf" -> PdfView(doc, page)
+                else -> {
+                    val prefix =
+                        "folio-epub:" +
+                            java.util.Base64.getUrlEncoder()
+                                .withoutPadding()
+                                .encodeToString(path.encodeToByteArray()) +
+                            ":"
+                    ChapterView(doc, page.copy(path = page.path.substringAfter(prefix, "")), zoom) {
+                        navigate(it.copy(path = prefix + it.path))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChapterView(file: File, page: Page, zoom: Int, navigate: (Page) -> Unit) {
+    val chapters by
+        produceState<List<Pair<String, String>>?>(null, file) {
+            value =
+                withContext(Dispatchers.IO) {
+                    runCatching { EpubSource.open(file).use { it.chapters } }
+                        .getOrDefault(emptyList())
+                }
+        }
+    val list = chapters
+    if (list == null) {
+        LinearProgressIndicator()
+        return
+    }
+    if (list.isEmpty()) {
+        Text("This EPUB has no accessible chapters.", Modifier.padding(24.dp))
+        return
+    }
+    val index = list.indexOfFirst { it.first == page.path }.coerceAtLeast(0)
+    var show by remember { mutableStateOf(false) }
+    fun open(i: Int) {
+        show = false
+        navigate(Page(page.book, list[i].first, list[i].second))
+    }
+    Column(Modifier.fillMaxSize()) {
+        if (!LocalReadingFocus.current)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton({ open(index - 1) }, enabled = index > 0) { Text("Previous") }
+                FilledTonalButton({ show = true }, Modifier.weight(1f)) {
+                    Text(
+                        "${index+1} / ${list.size}   ·   ${list[index].second}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton({ open(index + 1) }, enabled = index < list.lastIndex) { Text("Next") }
+            }
+        DesktopArticle(
+            file,
+            page.copy(path = page.path.ifBlank { list.first().first }),
+            zoom,
+            navigate,
+        )
+    }
+    if (show)
+        AlertDialog(
+            { show = false },
+            title = { Text("Chapters") },
+            text = {
+                LazyColumn(state = rememberLazyListState(index)) {
+                    itemsIndexed(list) { i, item ->
+                        Text(
+                            "${i+1}   ${item.second}",
+                            Modifier.fillMaxWidth().clickable { open(i) }.padding(14.dp),
+                            color =
+                                if (i == index) MaterialTheme.colorScheme.primary
+                                else LocalContentColor.current,
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton({ show = false }) { Text("Done") } },
+        )
+}
+
+@Composable
+private fun PdfView(file: File, page: Page) {
+    val ref =
+        remember(page) {
+            "offset-pdf-" +
+                java.util.UUID.nameUUIDFromBytes(listOf(page).encode().encodeToByteArray())
+        }
+    val tracking = remember { Desktop.read("track") != "false" }
+    var index by remember {
+        mutableIntStateOf(
+            (page.path.toIntOrNull()?.minus(1)
+                    ?: if (tracking) Desktop.read(ref)?.toIntOrNull() ?: 0 else 0)
+                .coerceAtLeast(0)
+        )
+    }
+    var count by remember { mutableIntStateOf(0) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var jump by remember { mutableStateOf(false) }
+    var failed by remember(index) { mutableStateOf(false) }
+    DisposableEffect(ref) {
+        onDispose { if (tracking && count > 0) Desktop.write(ref, index.toString()) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            TextButton({ index-- }, enabled = index > 0) { Text("Prev") }
+            FilledTonalButton({ jump = true }, enabled = count > 0) {
+                Text("${index+1} / " + if (count > 0) "$count" else "…")
+            }
+            TextButton({ index++ }, enabled = index + 1 < count) { Text("Next") }
+            TextButton({ zoom -= .25f }, enabled = zoom > .5f) { Text("−") }
+            TextButton({ zoom = 1f }) { Text("${(zoom*100).toInt()}%") }
+            TextButton({ zoom += .25f }, enabled = zoom < 3f) { Text("+") }
+        }
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            val w = (maxWidth - 24.dp) * zoom
+            val pixels =
+                with(androidx.compose.ui.platform.LocalDensity.current) { w.roundToPx() } / 128 *
+                    128
+            key(index) {
+                val bitmap by
+                    produceState<ImageBitmap?>(null, file, index, pixels) {
+                        delay(75)
+                        try {
+                            val (total, image) =
+                                withContext(Dispatchers.IO) {
+                                    val result = renderPdf(file, index, pixels)
+                                    result.first to result.second.toComposeImageBitmap()
+                                }
+                            count = total
+                            index = index.coerceAtMost(count - 1)
+                            value = image
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            failed = true
+                        }
+                    }
+                val img = bitmap
+                if (img != null)
+                    Box(
+                        Modifier.horizontalScroll(rememberScrollState())
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp)
+                    ) {
+                        Image(
+                            img,
+                            "Page ${index+1}",
+                            Modifier.width(w).aspectRatio(img.width.toFloat() / img.height),
+                        )
+                    }
+                else if (failed)
+                    Text(
+                        "Unable to render page. Check the PDF or its password protection.",
+                        Modifier.padding(20.dp),
+                    )
+                else LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+    }
+    if (jump) {
+        var number by remember { mutableStateOf("") }
+        val target = number.toIntOrNull() ?: 0
+        AlertDialog(
+            { jump = false },
+            title = { Text("Go to page") },
+            text = {
+                OutlinedTextField(
+                    number,
+                    { number = it.filter(Char::isDigit).take(7) },
+                    singleLine = true,
+                    label = { Text("Page 1–$count") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    {
+                        index = target - 1
+                        jump = false
+                    },
+                    enabled = target in 1..count,
+                ) {
+                    Text("Go")
+                }
+            },
+            dismissButton = { TextButton({ jump = false }) { Text("Cancel") } },
+        )
+    }
+}

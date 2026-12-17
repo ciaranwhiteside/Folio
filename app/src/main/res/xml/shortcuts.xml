@@ -1,0 +1,11 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+<shortcut android:shortcutId="search" android:shortcutShortLabel="@string/shortcut_search" android:icon="@mipmap/ic_launcher">
+<intent android:action="io.folio.reader.search" android:targetPackage="io.folio.reader" android:targetClass="io.folio.reader.MainActivity"/>
+</shortcut>
+<shortcut android:shortcutId="tabs" android:shortcutShortLabel="@string/shortcut_tabs" android:icon="@mipmap/ic_launcher">
+<intent android:action="io.folio.reader.tabs" android:targetPackage="io.folio.reader" android:targetClass="io.folio.reader.MainActivity"/>
+</shortcut>
+<shortcut android:shortcutId="saved" android:shortcutShortLabel="@string/shortcut_saved" android:icon="@mipmap/ic_launcher">
+<intent android:action="io.folio.reader.saved" android:targetPackage="io.folio.reader" android:targetClass="io.folio.reader.MainActivity"/>
+</shortcut>
+</shortcuts>

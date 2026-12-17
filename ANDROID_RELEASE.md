@@ -1,0 +1,86 @@
+# Folio Android release checks
+
+## Artifacts
+
+The universal APK in Previews/Android-0.17 is optimized and signed for testing. Folio-unsigned.aab is for the release pipeline. Windows is packaged separately as Previews/Folio-Windows-0.17-x64.zip. See [0.17 checks](FOLIO_017.md).
+
+To build from a clean checkout, use a full JDK 21, Android SDK 37.1 and the checked-in wrapper. The Gradle tasks below run on Windows.
+
+```powershell
+.\gradlew.bat :app:lintRelease :app:testDebugUnitTest :shared:jvmTest :desktop:test
+.\gradlew.bat :app:assemblePreview :app:bundleRelease
+```
+
+An optional single-ABI test build uses `-PqaAbi=arm64-v8a :app:assemblePreview`. The flag only affects preview. For store distribution keep the ABI split in the bundle. Save the mapping from app/build/outputs/mapping/release with each internal release. Do not mix maps from different builds.
+
+## Archive and Windows verification
+
+Use PowerShell 7 and run `./tools/test-archives.ps1 -Fetch` to request the pinned Wikipedia and Estonian Gutenberg files and the live catalog fixture, then run the desktop suite. This keeps about 400 MB of ZIM fixtures in build. Without -Fetch it uses existing inputs. A rotated edition requires an intentional fixture and checksum update. The strict Windows run requires Edge. Ordinary test runs mark missing archive cases as skipped.
+
+Run `./tools/verify-runtime.ps1` after building the Windows image. The packaged self-test exercises SQLite FTS5, native FFmpeg loading, Zstandard, PDF rendering and a temporary offline headless browser. It uses a fresh profile inside build and never reads a personal library.
+
+After `:desktop:createDistributable` on Windows x64, run `./tools/package-windows.ps1` to collect dependency hashes, available notices, a runtime ZIP and checksum. Review licenses and source obligations before publication.
+
+## Rehearse signing
+
+Run `./tools/rehearse-signing.ps1` in PowerShell 7 with a clean build directory, JDK 21 and the Android SDK. It refuses existing production signing settings and an existing output bundle. It generates a disposable test certificate, runs the production Gradle path, checks the signed AAB and ELF alignment, and discards the temporary credentials and test bundle. Run `./tools/test-signature.ps1` for wrong-key and tampering regressions. The rehearsal cannot verify possession of the publisher’s upload key.
+
+## Test on dedicated devices
+
+1. Start a clean emulator and run tools/check-android.ps1 with its serial. Check the instrumentation log, release lint, signing and alignment results. Repeat on the minimum API and a current target. Use the optimized APK for manual checks.
+2. With networking unavailable, open a built-in article, change font size, save a note and relaunch. Search in Saved. Verify History can be paused and cleared independently.
+3. In Explore, switch languages, filter under 1 GB and compare editions. Start a download on unmetered Wi-Fi. Check notification behavior with and without permission. Pause, resume, interrupt the network, background the app, and verify a single collection after recovery. Test a second item queued behind the first.
+4. Select a trusted local single-file ZIM twice. Exercise both a link and a copy. Reboot. Confirm reading, search, internal links and bookmarks. Remove the link and check the original is untouched. Remove the copy and check free storage. Try a truncated ZIM and duplicate imports.
+5. Repeat on physical arm64 devices, including low storage, removable storage, 16 KB page size and a multi-gigabyte collection. Check screen rotation, large fonts, TalkBack traversal, long notes, deep navigation and long transfers under background restrictions. Record memory, frames and search latency. Do not extrapolate from a small emulator archive.
+6. Verify the previous published build upgrades in place using the same production signing identity. Check the signed release bundle on internal distribution before promotion.
+
+## Performance comparison
+
+Use an isolated, warmed Android 16 emulator. Install the optimized Folio preview and the official Kiwix standalone 4.0.1 build, dismiss onboarding, and leave each on Library without imported archives. Run tools/compare-startup.ps1 with the emulator serial. This script alternates launch order across eight pairs. Each cold launch uses force-stop and am start -W. It records Android's TotalTime and the app process's TOTAL PSS snapshot after 1.8 seconds. The metric does not include all background services or prove that content is ready for interaction. The benchmark changes neither network settings nor compilation modes.
+
+For matched search and article viewport checks and the larger, distinct ZIM stress runs, see [Android scale and timing](ANDROID_SCALE.md). Run tools/check-native.ps1 against the release App Bundle to verify 16 KB alignment of all 64-bit ELF load segments in addition to checking APK ZIP offsets.
+
+## Reproducing the scale checks
+
+Use a disposable emulator. The Android stress test creates 1,024 temporary symbolic links to one verified copy. It opens each with the production library implementation and stores the test metadata separately. The paths share file contents and the OS page cache. This exercises metadata, search scheduling and native resource lifetime. It cannot reproduce random reads across a large physical disk.
+
+1. Put [Wikipedia Top mini 2026-09](https://lb.download.kiwix.org/zim/wikipedia/wikipedia_en_top_mini_2026-09.zim) in build/top.zim. The file tested was 296,858,160 bytes with SHA-256 9e75b5f03b4ff61864772d811bd9715c9cdc27a429229abb779aaa3cc3aa8e05. If the mirror rotates the file, use the same fixture from your local test cache. The desktop Wikipedia test skips its workload when this file is absent. Use --rerun-tasks after changing external fixtures.
+2. Run :shared:jvmTest and :desktop:test. The JVM workload generates 50,000 logical collections and 2.5 million hits. The desktop suite uses a sparse 5 GiB offset fixture for random access and performs 200 lookups plus extractions on Wikipedia Top. The sparse test only checks addressing.
+3. Install debug and debugAndroidTest, push the archive into Download and use Copy into Folio once. Run the commands below with your own emulator serial.
+
+```powershell
+adb -s emulator-5582 shell am instrument -w -e stress yes -e class io.folio.reader.LibraryStressTest io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+adb -s emulator-5582 logcat -d -s FolioStress:I
+```
+
+The four descriptor readings are baseline, highest observed at batch boundaries, immediately after search and after test-only garbage collection and finalization. Use a physical device with a diverse library to check page faults, resident memory and long-session stability. Keep timing tests separate from concurrent builds.
+
+## Real archive UI regression
+
+Use a disposable emulator with the English Climate Change no-picture archive from October 2026. The fixture used for 0.7 had SHA-256 2a3f2aa5a4c6011f9f73e5b119546763fff099f2c3bb8a1787e750236f555ae5. Install debug and its instrumentation APK. Copy that ZIM into Folio, then run the following with your test serial. This writes test history. The test selects the archive, opens Glacier, jumps to Motion, searches for ice, advances to a second match and returns to the start. It assumes an English UI and that collection title. The snapshot test exercises storage without downloading anything.
+
+```powershell
+adb -s emulator-5582 shell am instrument -w -e climate yes -e class io.folio.reader.ArchiveExperienceTest io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+## Candidate verification
+
+Use PowerShell 7 and JDK 21. The local test command `./tools/test-signature.ps1` creates and removes an isolated test fixture. It exercises an unsigned bundle, a valid signature, a mismatched upload certificate and an altered entry. It does not touch a release key.
+
+For a production build, provision the four signing variables from README.md and set FOLIO_UPLOAD_SHA256 to an independently verified hex SHA-256 fingerprint of the **upload** certificate. Run `./tools/build-production.ps1`. It runs the host tests and lint, creates a minimized App Bundle, verifies signatures for each payload, checks the upload certificate and examines native segment alignment. Do not substitute the fingerprint of a Play app-signing certificate or the local preview key. No upload occurs.
+
+The standalone `:app:releaseInventory` task produces app/build/reports/release-inventory.tsv with coordinates and hashes of external runtime artifacts. It does not enumerate native libraries inside an AAR or their build flags. Review the source and notices of each bundled native dependency, especially libkiwix. The project source ZIP excludes credentials and caches. It is a review snapshot and does not include upstream source trees or grant a project license.
+
+For device regression, use the dedicated emulator script in README.md. Repeat at the minimum API, at large text with night mode, and on physical ARM64 devices with representative storage. For upgrades, save an article with a note in the previous build, install the new APK with the same signing certificate using adb install -r, then confirm Saved, the note and the resume card. Repeat on the actual distribution track with its signing identity before rollout. Device tests and real archive fixtures are separate from the production signing gate.
+
+## Publication
+
+Use the four signing environment variables described in README.md. Keep production keys outside the repository. Verify release signing, package name and version code. Review the dependency notices, license and corresponding source obligations for the actual build. Review PRIVACY.md against deployed services and add the publisher identity and contact before posting it. No distribution upload is automated here.
+
+## 0.8 gallery and library QA
+
+On a disposable Android emulator install the debug and debugAndroidTest APKs. In Explore download the English Wikipedia 100 full archive from November 2026. Run the following with the emulator serial. This changes test history. The large-library case temporarily substitutes in-memory collection metadata and restores the original list afterward.
+
+```powershell
+adb -s $serial shell am instrument -w -e images yes -e metadata yes -e class io.folio.reader.ArchiveExperienceTest#londonGallery,io.folio.reader.ArchiveExperienceTest#largeLibraryNavigation,io.folio.reader.ArchiveExperienceTest#snapshotKeepsEditionCapabilities io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner
+```
