@@ -93,7 +93,7 @@ foreach ($phase in 'link','pause','copy') {
 }
 ```
 
-The first phase uses Android Files. The second pauses an import of the same URI before unlinking. The third checks the pause survived, resumes the copy, checks grant release and opens a random article. Compare the private copy and original file hashes. This does not test removable storage or third-party file providers.
+The first phase uses Android Files. The second pauses an import of the same URI before unlinking. The third checks the pause survived, releases the fixture grant, picks the file again in Android Files and checks the original ticket resumes with its filename and a renewed grant. After the copy it checks grant release and opens a random article. Compare the private copy and original file hashes. This does not test removable storage or third-party file providers.
 
 ## Download controls across restarts
 

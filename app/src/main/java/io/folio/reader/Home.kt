@@ -149,13 +149,13 @@ class MainActivity : ComponentActivity() {
                         return@launch
                     }
                     dialog()
-                        .setTitle("Add a collection")
+                        .setTitle(localImportLabel(name))
                         .setMessage(
                             "Open a trusted local file in place to save space. Copy it into Folio for a verified copy that stays available if the original moves."
                         )
                         .setPositiveButton("Open in place") { _, _ -> library.link(uri) }
                         .setNeutralButton("Copy into Folio") { _, _ ->
-                            library.transfers.importFile(uri)
+                            library.transfers.importFile(uri, name)
                         }
                         .setNegativeButton("Cancel", null)
                         .show()

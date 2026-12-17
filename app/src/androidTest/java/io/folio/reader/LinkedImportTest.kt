@@ -28,9 +28,7 @@ class LinkedImportTest {
         runBlocking {
             withTimeout(90000) {
                 library.ready.await()
-                if (phase == "link") {
-                    assertTrue(library.archives.value.isEmpty() && queue.tasks.value.isEmpty())
-                    assertTrue(resolver.persistedUriPermissions.isEmpty())
+                fun pickFixture() {
                     context.startActivity(
                         Intent(context, MainActivity::class.java).addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -45,6 +43,11 @@ class LinkedImportTest {
                     }
                     device.waitForIdle()
                     find(file).click()
+                }
+                if (phase == "link") {
+                    assertTrue(library.archives.value.isEmpty() && queue.tasks.value.isEmpty())
+                    assertTrue(resolver.persistedUriPermissions.isEmpty())
+                    pickFixture()
                     find(By.text(Pattern.compile("(?i)open in place"))).click()
                     val book = library.archives.first { it.isNotEmpty() }.single()
                     assertTrue(book.id.startsWith("link-zim-"))
@@ -74,7 +77,16 @@ class LinkedImportTest {
                 assertTrue(library.archives.value.isEmpty())
                 val ticket = queue.tasks.value.single()
                 assertTrue(ticket.paused)
-                queue.resume(ticket.id)
+                resolver.releasePersistableUriPermission(permission.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                assertTrue(resolver.persistedUriPermissions.isEmpty())
+                queue.gate.withLock {
+                    pickFixture()
+                    find(By.text(Pattern.compile("(?i)copy into folio"))).click()
+                    val resumed = queue.tasks.first { it.singleOrNull()?.paused == false }.single()
+                    assertEquals(ticket.id, resumed.id)
+                    assertEquals("FolioGrantFixture.zim", resumed.label)
+                    assertEquals(permission.uri, resolver.persistedUriPermissions.single().uri)
+                }
                 val copy = library.archives.first { it.isNotEmpty() }.single()
                 assertFalse(copy.id.startsWith("link-"))
                 queue.tasks.first { it.isEmpty() }

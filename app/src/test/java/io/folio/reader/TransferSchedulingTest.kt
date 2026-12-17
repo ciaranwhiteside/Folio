@@ -5,6 +5,27 @@ import org.junit.Test
 
 class TransferSchedulingTest {
     @Test
+    fun reselectingTheSameDocumentRecoversOnlyStoppedImports() {
+        val uri = "content://files/document/42"
+        val stopped = Ticket("saved", "Local ZIM", uri, false, reason = "Access lost", generation = 4)
+        val expected = stopped.copy(reason = "", label = "Atlas.zim")
+        assertEquals(expected, stopped.reselected(uri, "Atlas.zim"))
+        assertEquals(null, stopped.reselected("content://files/document/43", "Atlas.zim"))
+        assertEquals(null, expected.reselected(uri, "Atlas.zim"))
+        assertEquals(null, stopped.copy(removing = true).reselected(uri, "Atlas.zim"))
+        val remote = stopped.copy(source = "https://example.org/Atlas.zim")
+        assertEquals(null, remote.reselected(remote.source, "Atlas.zim"))
+    }
+
+    @Test
+    fun localNamesHidePathsAndRejectDirectionOverrides() {
+        assertEquals("Atlas.zim", localImportLabel("shared/private/At\u202Elas\n.zim"))
+        assertEquals("Local ZIM", localImportLabel("folder\\\t"))
+        assertEquals("雪.zim", localImportLabel("雪.zim"))
+        assertEquals("a".repeat(159), localImportLabel("a".repeat(159) + "📒"))
+    }
+
+    @Test
     fun networkWaitDoesNotHidePauseOrOverrideLocalWork() {
         val item = Ticket("id", "Title", "https://example.invalid/file", true)
         assertEquals("Waiting for a connection", item.waitStatus(Connection.Offline, "Retrying"))

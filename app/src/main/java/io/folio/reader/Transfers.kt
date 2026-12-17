@@ -87,6 +87,18 @@ internal fun Collection<Ticket>.eligibleHeads(restoreRetries: Boolean = false): 
     }
 }
 
+internal fun localImportLabel(name: String): String =
+    name.substringAfterLast('/').substringAfterLast('\\')
+        .filterNot { it.isISOControl() || it.category == CharCategory.FORMAT ||
+            it.category == CharCategory.LINE_SEPARATOR || it.category == CharCategory.PARAGRAPH_SEPARATOR }
+        .trim().take(160).trimEnd { it.isHighSurrogate() }.ifBlank { "Local ZIM" }
+
+// Only an exact provider URI can reclaim a checkpoint. A matching filename is insufficient.
+internal fun Ticket.reselected(sourceUri: String, displayName: String): Ticket? {
+    if (remote || source != sourceUri || removing || reason.isEmpty()) return null
+    return copy(label = localImportLabel(displayName), reason = "", retryAt = 0)
+}
+
 internal enum class Connection { Unknown, Offline, Unvalidated, UnvalidatedMetered, Metered, Unmetered }
 
 internal fun Ticket.waitStatus(connection: Connection, deferred: String? = null): String {
@@ -359,12 +371,28 @@ class TransferQueue(private val app: Application, private val library: Library) 
         )
     }
 
-    fun importFile(uri: Uri) {
-        io.launch {
+    @Synchronized
+    private fun queueImport(source: String, name: String) {
+        val existing = entries.values.firstOrNull { it.source == source }
+        if (existing == null) {
+            save(Ticket(UUID.randomUUID().toString(), localImportLabel(name), source, false))
+            return
+        }
+        val resumed = existing.reselected(source, name)
+        if (resumed == null) {
+            library.notice.value = if (existing.removing) "Removal in progress" else "Already in transfers"
+            return
+        }
+        save(resumed)
+        if (entries[existing.id] == resumed) library.notice.value = "Import resumed"
+    }
+
+    fun importFile(uri: Uri, name: String = "") {
+        io.launch(controls) {
             try {
                 // Ticket persistence can fail without throwing. Check ownership on return.
                 library.linked.grants.registering(uri.toString(), checkAfter = true) {
-                    addTicket(Listing("Local ZIM", uri.toString(), 0, ""), false)
+                    queueImport(uri.toString(), name)
                 }
             } catch (e: SecurityException) {
                 library.notice.value = "Select a local file using Android Files."
@@ -509,7 +537,7 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
             )
         val note =
             NotificationCompat.Builder(applicationContext, channel)
-                .setContentTitle(t.label)
+                .setContentTitle(if (t.remote) t.label else "Local ZIM")
                 .setContentText(status)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentIntent(open)
@@ -618,7 +646,7 @@ class TransferWorker(context: android.content.Context, parameters: WorkerParamet
                                     "Not enough space"
                                         .takeIf { e.message?.startsWith("Not enough") == true }
                                         ?: "Could not finish. Retry or remove."
-                                is SecurityException -> "File access lost. Restore access and retry."
+                                is SecurityException -> if (copyingLocal) "Select the same file again and choose Copy into Folio." else "File access lost. Restore access and retry."
                                 is IOException ->
                                     if (copyingLocal) "Import interrupted. Check the source and retry."
                                     else if (t.remote) "Download interrupted"
