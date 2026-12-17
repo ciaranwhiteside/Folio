@@ -4,6 +4,34 @@ import kotlin.test.*
 
 class CatalogTest {
     @Test
+    fun downloadedEditions() {
+        fun item(file: String) = Listing("Same title", "https://mirror.invalid/$file.zim", 123, "")
+        val index =
+            EditionIndex(
+                listOf(
+                    Book("a", "Same title", "", editionFile = "wiki_en_mini_2025-12.zim"),
+                    Book("b", "Same title", "", editionFile = "wiki_en_mini_2026-02.zim"),
+                )
+            )
+        assertTrue(index.installed(item("wiki_en_mini_2025-12")))
+        assertTrue(index.update(item("wiki_en_mini_2026-03")))
+        assertFalse(index.update(item("wiki_en_mini_2026-01")))
+        assertFalse(index.update(item("wiki_en_maxi_2026-03")))
+        assertEquals(
+            "Update available · You have 2026-02",
+            index.status(item("wiki_en_mini_2026-02b")),
+        )
+        assertEquals(
+            "You have a newer edition · 2026-02",
+            index.status(item("wiki_en_mini_2026-01")),
+        )
+        assertNull(index.status(item("wiki_en_maxi_2026-04")))
+        assertNull(index.status(item("wiki_fr_mini_2026-04")))
+        assertNull(index.status(item("wiki_en_mini_2026-15")))
+        assertNull(EditionIndex(emptyList()).status(item("wiki_en_mini_2025-12")))
+    }
+
+    @Test
     fun mapDownload() {
         val map =
             Listing(

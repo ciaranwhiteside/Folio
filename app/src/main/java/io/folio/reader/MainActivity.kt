@@ -241,6 +241,7 @@ class Library(private val app: Application, private val directory: String = "arc
                 JSONObject()
                     .put("title", book.title)
                     .put("info", book.info)
+                    .put("editionFile", book.editionFile)
                     .put("modified", f.lastModified())
                     .put("size", f.length())
                     .toString(),
@@ -258,7 +259,12 @@ class Library(private val app: Application, private val directory: String = "arc
                         entry.getLong("size") != f.length()
                 )
                     return null
-                Book(id, entry.getString("title"), entry.getString("info"))
+                Book(
+                    id,
+                    entry.getString("title"),
+                    entry.getString("info"),
+                    editionFile = entry.optString("editionFile", ""),
+                )
             }
             .getOrNull()
 
@@ -445,6 +451,10 @@ class Library(private val app: Application, private val directory: String = "arc
     internal fun install(part: File, book: Book) {
         val dest = file(book.id)
         if (dest.exists()) {
+            if (book.editionFile.isNotEmpty()) {
+                metadata.edit { cache(book, this) }
+                archives.update { rows -> rows.map { if (it.id == book.id) book else it } }
+            }
             notice.value = "Already in your library"
             return
         }

@@ -263,7 +263,10 @@ class TransferQueue(private val app: Application, private val library: Library) 
     @Synchronized
     internal fun publish(t: Ticket, stage: Staging, book: Book) {
         if (entries[t.id] != t) return
-        library.install(stage.part, book)
+        library.install(
+            stage.part,
+            if (t.remote) book.copy(editionFile = t.source.substringAfterLast('/')) else book,
+        )
         stage.clear()
         forget(t)
     }

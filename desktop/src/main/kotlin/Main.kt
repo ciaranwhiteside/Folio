@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.*
 
 internal object Desktop : Platform {
     private val prefs = Preferences.userRoot().node("io/folio/reader")
+    private val editions = prefs.node("editions")
     private val paths = prefs.node("local")
     private val state = File(System.getProperty("user.home"), ".folio").apply { mkdirs() }
 
@@ -78,17 +79,24 @@ internal object Desktop : Platform {
     override fun remove(book: Book): Boolean {
         index.remove(book)
         paths.remove(book.id)
+        editions.remove(book.id)
         archives.value = archives.value - book
         return true
     }
 
-    suspend fun add(file: File) {
+    suspend fun add(file: File, edition: String = ""): Boolean {
         try {
-            val book = withContext(Dispatchers.IO) { describeFile(file) }
+            val book =
+                withContext(Dispatchers.IO) { describeFile(file) }.copy(editionFile = edition)
+            if (edition.isEmpty()) editions.remove(book.id) else editions.put(book.id, edition)
             paths.put(book.id, file.absolutePath)
             archives.update { rows -> listOf(book) + rows.filterNot { it.id == book.id } }
+            return true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             notice.value = "Cannot open ${file.name}. Choose a single-file ZIM, PDF or EPUB."
+            return false
         }
     }
 
@@ -98,7 +106,9 @@ internal object Desktop : Platform {
             for (id in paths.keys()) {
                 ensureActive()
                 val file = File(paths.get(id, ""))
-                runCatching { describeFile(file) }.getOrNull()?.let { rows.add(it) }
+                runCatching { describeFile(file) }
+                    .getOrNull()
+                    ?.let { if (it.id == id) rows.add(it.copy(editionFile = editions.get(id, ""))) }
                 if (rows.size == 32) archives.update { (it + rows).distinctBy { item -> item.id } }
             }
             val visible = rows.filter { paths.get(it.id, null) != null }

@@ -17,6 +17,7 @@ data class Book(
     val title: String,
     val info: String,
     val pages: List<Page> = emptyList(),
+    val editionFile: String = "",
 )
 
 data class Listing(

@@ -149,7 +149,9 @@ internal class DesktopTransfers(private val dir: File) : Transfers {
                         if (!dest.exists()) check(staging.part.renameTo(dest))
                         staging.clear()
                         withContext(NonCancellable) {
-                            Desktop.add(dest)
+                            check(Desktop.add(dest, id.substringAfterLast('/'))) {
+                                "Could not register download"
+                            }
                             ticket(id).delete()
                         }
                         tasks.update { it.filterNot { row -> row.id == id } }

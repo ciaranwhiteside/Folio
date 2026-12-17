@@ -119,8 +119,13 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
         }
         loading = false
     }
+    val library by platform.archives.collectAsState()
+    val installed = remember(library) { EditionIndex(library) }
+    var updatesOnly by remember(term, lang, browse) { mutableStateOf(false) }
+    val updates = remember(books, installed) { books.filter(installed::update) }
+    val visible = if (updatesOnly) updates else books
     val groups =
-        remember(books, small, images, order) { editions(books, small, images).ordered(order) }
+        remember(visible, small, images, order) { editions(visible, small, images).ordered(order) }
     Column {
         SearchBox(
             text,
@@ -208,12 +213,21 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                 Spacer(Modifier.height(6.dp))
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
                 else Spacer(Modifier.height(3.dp))
+                if (updates.isNotEmpty() || updatesOnly)
+                    FilterChip(
+                        updatesOnly,
+                        { updatesOnly = !updatesOnly },
+                        { Text("Updates in loaded results · ${updates.size}") },
+                        modifier = Modifier.padding(horizontal = 20.dp).heightIn(min = 48.dp),
+                        shape = CircleShape,
+                    )
                 CatalogSummary(
                     if (browse) topic.label else "Results",
                     books.size,
                     groups.sumOf { it.size },
-                    small || images,
+                    small || images || updatesOnly,
                 ) {
+                    updatesOnly = false
                     small = false
                     images = false
                 }
@@ -261,7 +275,9 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         fadeOutSpec = null,
                     )
                 ) {
-                    CatalogRow(group, index == 0 && browse, topic.term) { selected = group }
+                    CatalogRow(group, index == 0 && browse, topic.term, installed) {
+                        selected = group
+                    }
                 }
             }
             if (!loading && !error && more)
@@ -279,6 +295,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
             EditionPicker(
                 choices,
                 queue,
+                installed,
                 if (browse) topic.term else topicCover(choices.first().title) ?: "library",
             ) {
                 selected = null
@@ -288,9 +305,18 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
 }
 
 @Composable
-private fun CatalogRow(group: List<Listing>, hero: Boolean, cover: String, choose: () -> Unit) {
+private fun CatalogRow(
+    group: List<Listing>,
+    hero: Boolean,
+    cover: String,
+    installed: EditionIndex,
+    choose: () -> Unit,
+) {
     val b = group.first()
     val c = palette
+    val badge =
+        group.firstNotNullOfOrNull { if (installed.update(it)) installed.status(it) else null }
+            ?: if (group.any { installed.installed(it) }) "In library" else installed.status(b)
     val size =
         if (group.size > 1) "${group.size} editions  ·  From " + b.amount()
         else if (b.flavour.isBlank()) b.amount() else b.editionName() + "  ·  " + b.amount()
@@ -314,7 +340,7 @@ private fun CatalogRow(group: List<Listing>, hero: Boolean, cover: String, choos
                     .padding(20.dp)
             ) {
                 Text(
-                    b.byline(),
+                    badge ?: b.byline(),
                     color = Color(0xffffe1a6),
                     style = MaterialTheme.typography.labelLarge,
                 )
@@ -372,7 +398,7 @@ private fun CatalogRow(group: List<Listing>, hero: Boolean, cover: String, choos
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        b.byline(),
+                        if (badge == null) b.byline() else b.byline() + " · " + badge,
                         style = MaterialTheme.typography.bodySmall,
                         color = c.onSurfaceVariant,
                     )
@@ -487,6 +513,7 @@ private fun LanguagePicker(lang: String, close: () -> Unit, pick: (String) -> Un
 private fun EditionPicker(
     variants: List<Listing>,
     queue: Transfers,
+    installed: EditionIndex,
     cover: String,
     close: () -> Unit,
 ) {
@@ -494,6 +521,7 @@ private fun EditionPicker(
     var b by remember(variants) { mutableStateOf(variants.first()) }
     var wifi by
         remember(b) { mutableStateOf(queue.supportsMeteredControl && b.bytes > 100_000_000) }
+    val have = installed.installed(b)
     val fits = b.fits(space)
     ModalBottomSheet(
         onDismissRequest = close,
@@ -600,6 +628,13 @@ private fun EditionPicker(
                                     else v.editionName() + " · " + v.amount(),
                                     fontWeight = FontWeight.SemiBold,
                                 )
+                                installed.status(v)?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = palette.primary,
+                                    )
+                                }
                                 if (v.features().isNotEmpty())
                                     Text(v.features(), style = MaterialTheme.typography.bodySmall)
                             }
@@ -608,7 +643,12 @@ private fun EditionPicker(
                         }
                     }
                 }
-                if (b.bytes > 0 && space > 0)
+                if (!have && installed.status(b) != null)
+                    Text(
+                        "Downloads a separate copy. Your existing edition, notes and bookmarks stay in place.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                if (!have && b.bytes > 0 && space > 0)
                     LinearProgressIndicator(
                         { (b.bytes.toFloat() / space).coerceIn(0f, 1f) },
                         Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp),
@@ -616,13 +656,14 @@ private fun EditionPicker(
                     )
                 Text(
                     when {
+                        have -> "This edition is already saved on this device."
                         b.bytes <= 0 -> "Download size unavailable"
                         !fits -> "Not enough storage · " + space.sizeLabel() + " free"
                         else -> "About " + (space - b.bytes).sizeLabel() + " free after download"
                     },
-                    color = if (fits) palette.onSurfaceVariant else palette.error,
+                    color = if (have || fits) palette.onSurfaceVariant else palette.error,
                 )
-                if (queue.supportsMeteredControl)
+                if (!have && queue.supportsMeteredControl)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Unmetered network only", Modifier.weight(1f))
                         Switch(
@@ -638,11 +679,11 @@ private fun EditionPicker(
                     close()
                 },
                 Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                enabled = fits,
+                enabled = fits && !have,
             ) {
-                Icon(Icons.Outlined.Download, null)
+                Icon(if (have) Icons.Outlined.CheckCircle else Icons.Outlined.Download, null)
                 Spacer(Modifier.width(10.dp))
-                Text("Download")
+                Text(if (have) "In library" else "Download")
                 Spacer(Modifier.width(8.dp))
                 Text("·  " + b.amount())
             }
