@@ -11,6 +11,7 @@ tasks.processResources {
     }
 }
 tasks.test {
+    systemProperty("user.home", temporaryDir.resolve("home").absolutePath)
     val fixtures = listOf("climate.zim","nopic15.zim","top.zim","catalog15.xml","gutenberg17.zim","map18.zim").map { rootProject.file("build/$it") }
     val replay = rootProject.file("build/catalog-replay20")
     inputs.files(rootProject.fileTree(replay) { include("*.xml") })

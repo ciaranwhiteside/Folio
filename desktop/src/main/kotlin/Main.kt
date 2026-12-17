@@ -107,6 +107,11 @@ internal object Desktop : Platform {
 
     suspend fun restore() {
         withContext(Dispatchers.IO) {
+            try {
+                desktopReaderSession.recover()
+            } catch (_: Exception) {
+                notice.value = "Unable to check temporary reader files."
+            }
             val rows = mutableListOf<Book>()
             for (id in paths.keys()) {
                 ensureActive()

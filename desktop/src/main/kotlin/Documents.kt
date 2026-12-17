@@ -127,7 +127,7 @@ internal fun renderPdf(
 internal suspend fun extractDocument(file: File, path: String, extension: String): File {
     require(extension in setOf("pdf", "epub") || extension in mediaExtensions.values)
     val context = currentCoroutineContext()
-    val temp = File.createTempFile("folio-document-", ".$extension")
+    val temp = desktopReaderSession.create(extension)
     try {
         LocalZim(file).use { z ->
             temp.outputStream().buffered().use { out ->

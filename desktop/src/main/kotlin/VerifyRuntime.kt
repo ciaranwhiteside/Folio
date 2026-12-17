@@ -31,7 +31,7 @@ internal fun verifyRuntime() {
         pdf.addPage(org.apache.pdfbox.pdmodel.PDPage())
         check(org.apache.pdfbox.rendering.PDFRenderer(pdf).renderImage(0, .1f).height > 0)
     }
-    val sample = java.io.File.createTempFile("folio-runtime", ".pdf")
+    val sample = desktopReaderSession.create("pdf")
     try {
         org.apache.pdfbox.pdmodel.PDDocument().use { pdf ->
             val sheet = org.apache.pdfbox.pdmodel.PDPage()
