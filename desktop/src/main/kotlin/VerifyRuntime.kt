@@ -49,7 +49,7 @@ internal fun verifyRuntime() {
         }
         val extracted = pdfPageText(sample, 0)
         check(extracted == "Folio text")
-        if (windowsVoice) {
+        if (voiceAvailable) {
             val session = Narration(folio.DocumentText("Sample", null) { extracted })
             var audible = false
             var bytesPlayed = 0
@@ -61,7 +61,7 @@ internal fun verifyRuntime() {
                 }
             }
             check(audible && bytesPlayed > 4400)
-            println("Windows narration OK")
+            println(if (windowsVoice) "Windows narration OK" else "System narration OK")
         }
         kotlinx.coroutines.runBlocking {
             check(findDocument(sample, describeFile(sample), "folio").single().path == "1")

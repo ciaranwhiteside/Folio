@@ -195,7 +195,7 @@ internal object Desktop : Platform {
         val source = documentText ?: remember(page) {
             page.body.takeIf { it.isNotBlank() }?.let { body -> DocumentText(page.title, null) { body } }
         } ?: return
-        if (windowsVoice && source.unavailable == null) {
+        if (voiceAvailable && source.unavailable == null) {
             val current = narration
             if (current == null) {
                 FilledTonalButton({ narration = Narration(source) }) { Text("Read aloud") }

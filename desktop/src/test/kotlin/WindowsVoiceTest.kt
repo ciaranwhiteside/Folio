@@ -8,9 +8,33 @@ import kotlin.test.*
 import kotlinx.coroutines.*
 
 class WindowsVoiceTest {
+    @Test fun waveTransportAndCleanup() {
+        val phrase = "Café 🌊 --help"
+        var path: java.io.File? = null
+        SystemVoice { output ->
+            path = output
+            for (mac in listOf(true, false)) {
+                val args = speechCommand(mac, output)
+                assertFalse(args.any { phrase in it })
+                assertTrue(output.absolutePath in args)
+            }
+            listOf(java.io.File(System.getProperty("java.home"), "bin/java").absolutePath,
+                "-cp", java.io.File(WaveFixture::class.java.protectionDomain.codeSource.location.toURI()).path +
+                    java.io.File.pathSeparator + java.io.File(Unit::class.java.protectionDomain.codeSource.location.toURI()).path,
+                "WaveFixture", output.absolutePath)
+        }.use { voice ->
+            assertEquals(4410, voice.render(phrase).size)
+            assertFalse(path!!.exists())
+            assertFails { voice.render("invalid") }
+            assertFalse(path!!.exists())
+            assertFalse(voice.running)
+        }
+    }
+
     @Test fun localSpeech() {
-        org.junit.Assume.assumeTrue(windowsVoice)
-        WindowsVoice().use { voice ->
+        if (System.getenv("CI") == "true") assertTrue(voiceAvailable)
+        org.junit.Assume.assumeTrue(voiceAvailable)
+        openSpeechEngine().use { voice ->
             for (text in listOf("Hello from Folio.", "Café\n<break/> & 'quote'")) {
                 val audio = voice.render(text)
                 assertTrue(audio.size > 4400 && audio.size % 2 == 0)
@@ -20,15 +44,16 @@ class WindowsVoiceTest {
     }
 
     @Test fun pauseResumeAndCancel() = runBlocking {
-        org.junit.Assume.assumeTrue(windowsVoice)
+        if (System.getenv("CI") == "true") assertTrue(voiceAvailable)
+        org.junit.Assume.assumeTrue(voiceAvailable)
         val session = Narration(DocumentText("Example", null) { "Hello" })
-        val voice = CompletableDeferred<WindowsVoice>()
+        val voice = CompletableDeferred<SpeechEngine>()
         val first = CompletableDeferred<Unit>()
         val resumed = CompletableDeferred<Unit>()
         val writes = java.util.concurrent.atomic.AtomicInteger()
         val job = launch {
             session.stream("An example passage for narration. ".repeat(100),
-                { WindowsVoice().also { voice.complete(it) } }) { _, _, size ->
+                { openSpeechEngine().also { voice.complete(it) } }) { _, _, size ->
                 session.paused = true
                 if (writes.incrementAndGet() == 1) first.complete(Unit) else resumed.complete(Unit)
                 size
@@ -75,5 +100,19 @@ class WindowsVoiceTest {
                 assertTrue(stopped)
             }
         } finally { scene.close() }
+    }
+}
+
+object WaveFixture {
+    @JvmStatic fun main(args: Array<String>) {
+        val file = java.io.File(args.single())
+        if (System.`in`.bufferedReader(Charsets.UTF_8).readText() != "Café 🌊 --help") {
+            file.writeText("invalid wave")
+            return
+        }
+        val format = javax.sound.sampled.AudioFormat(22050f, 16, 1, true, false)
+        javax.sound.sampled.AudioInputStream(ByteArray(4410).inputStream(), format, 2205).use {
+            javax.sound.sampled.AudioSystem.write(it, javax.sound.sampled.AudioFileFormat.Type.WAVE, file)
+        }
     }
 }

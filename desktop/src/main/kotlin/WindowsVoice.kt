@@ -14,7 +14,7 @@ import kotlinx.coroutines.channels.Channel
 internal val windowsVoice = System.getProperty("os.name").startsWith("Windows")
 
 // One fixed program per reading session. Only base64 UTF-8 data travels over stdin.
-internal class WindowsVoice : AutoCloseable {
+internal class WindowsVoice : SpeechEngine {
     private val process = ProcessBuilder(
         File(System.getenv("SystemRoot"), "System32/WindowsPowerShell/v1.0/powershell.exe").absolutePath,
         "-NoProfile", "-NonInteractive", "-Command", """
@@ -38,14 +38,14 @@ internal class WindowsVoice : AutoCloseable {
     private val input = process.outputStream.bufferedWriter(Charsets.US_ASCII)
     private val output = process.inputStream.bufferedReader(Charsets.US_ASCII)
 
-    fun render(text: String): ByteArray {
+    override fun render(text: String): ByteArray {
         input.write(Base64.getEncoder().encodeToString(text.toByteArray()))
         input.newLine()
         input.flush()
         return Base64.getDecoder().decode(checkNotNull(output.readLine()))
     }
 
-    val running get() = process.isAlive
+    override val running get() = process.isAlive
 
     override fun close() {
         process.destroyForcibly()
@@ -74,7 +74,7 @@ internal fun speechSections(text: String) = sequence {
 internal enum class VoiceState(val label: String) {
     Preparing("Preparing voice…"), Playing("Reading aloud"), Finished("Finished reading"),
     Empty("No readable text here"), Restricted("Text extraction restricted"),
-    Failed("Check your Windows voice and audio output")
+    Failed("Check your system voice and audio output")
 }
 
 internal class Narration(val source: DocumentText) {
@@ -102,7 +102,7 @@ internal class Narration(val source: DocumentText) {
     // Prepare the next phrase during playback, keeping memory bounded even for whole books.
     internal suspend fun stream(
         text: String,
-        open: () -> WindowsVoice = { WindowsVoice() },
+        open: () -> SpeechEngine = ::openSpeechEngine,
         write: (ByteArray, Int, Int) -> Int,
     ) = withContext(Dispatchers.IO) {
         val voice = open()

@@ -16,6 +16,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Install Linux offline voice
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y espeak-ng
       - shell: bash
         run: bash gradlew :shared:jvmTest :desktop:test :desktop:createDistributable
       - name: Check packaged Windows runtime

@@ -19,7 +19,11 @@ internal class ReaderSession(private val root: Path) : Closeable {
     init {
         Files.createDirectories(root)
         require(Files.isDirectory(root, NOFOLLOW_LINKS))
-        directory = Files.createDirectory(root.resolve("session-${UUID.randomUUID()}"))
+        val path = root.resolve("session-${UUID.randomUUID()}")
+        directory = if (root.fileSystem.supportedFileAttributeViews().contains("posix")) {
+            val permissions = java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")
+            Files.createDirectory(path, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(permissions))
+        } else Files.createDirectory(path)
         channel = FileChannel.open(directory.resolve("active.lock"), CREATE_NEW, WRITE, NOFOLLOW_LINKS)
         try {
             checkNotNull(channel.tryLock())

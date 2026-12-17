@@ -36,6 +36,8 @@ On Android, compatible linked ZIMs can be searched through a read-only file desc
 
 When reading history is enabled, Folio saves a bounded list of tab and page references. Turning off history clears the saved tab list. Notebook exports are unencrypted ZIP or JSON containing saved titles, collection identifiers, paths and note text. Folio does not control copies you export or the storage service you choose. Import keeps existing notes on conflicts. In the development build you can review changes and choose to append imported text before confirming. Kiwix XML is read locally. Identifiers are matched against your collections and the importer does not visit the supplied URLs.
 
+On macOS and Linux, Read aloud sends short passages to the local system voice via standard input. Folio stores one temporary WAV file per phrase in its reader cache and deletes it after decoding. If Folio stops unexpectedly, a later startup attempts to remove abandoned files.
+
 Windows Read aloud passes short passages over a local pipe to a fixed Windows PowerShell program using System.Speech. Folio plays the generated audio from memory. The installed speech engine receives the text.
 
 The desktop reader copies extracted text to the system clipboard or writes it to a file only on request. Clipboard managers and devices with clipboard sync may retain copied text.
