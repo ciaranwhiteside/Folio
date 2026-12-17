@@ -1,4 +1,8 @@
 import folio.LocalZim
+import folio.Book
+import folio.searchLibrary
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder.LITTLE_ENDIAN
@@ -7,6 +11,31 @@ import java.nio.file.StandardOpenOption.*
 import kotlin.test.*
 
 class LargeArchiveTest {
+    @Test fun multiArchiveTitleSearch() = runBlocking {
+        val files = listOf("top", "climate", "nopic15").map { File("../build/$it.zim") }
+        org.junit.Assume.assumeTrue(files.all { it.isFile })
+        val sources = files.associateBy { file -> LocalZim(file).use { it.id } }
+        assertEquals(files.size, sources.size)
+        val books = sources.map { (id, file) -> Book(id, file.name, "") }
+        val queries = listOf("Glacier", "climate change", "Earth", "Ocean", "London", "New York City")
+        val timings = mutableListOf<Long>()
+        repeat(20) {
+            for (term in queries) {
+                val start = System.nanoTime()
+                val result = searchLibrary(books, term, 10) { book, q ->
+                    LocalZim(sources.getValue(book.id)).use { it.search(q, 121) }
+                }.last()
+                timings.add((System.nanoTime() - start) / 1000)
+                assertEquals(0, result.failures)
+                assertEquals(3, result.scanned)
+                assertTrue(result.pages.first().title.equals(term, true), "$term -> ${result.pages.first().title}")
+                if (term == "Glacier") assertTrue(result.matchesByBook.size >= 2)
+            }
+        }
+        timings.sort()
+        println("120 title searches across three reopened ZIMs, microseconds p50=${timings[59]} p95=${timings[113]}")
+    }
+
     @Test fun countTitleReads() {
         val file = File("../build/top.zim")
         org.junit.Assume.assumeTrue("Missing $file", file.isFile)
@@ -29,6 +58,11 @@ class LargeArchiveTest {
                 assertEquals(hash, hits.map { it.path }.hashCode(), query)
                 total += input.reads
             }
+            val london = zim.search("London").first()
+            input.reads = 0
+            assertEquals("London", zim.canonical(london.path))
+            assertEquals(0, input.reads, "A search hit already identifies its directory entry")
+            assertFails { zim.canonical("Missing/Folio/Unknown") }
             // Allow implementation variance while staying below the 1,199-call baseline.
             assertTrue(total in 1..800, "Expected shared probes, got $total file reads")
         }

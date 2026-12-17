@@ -120,8 +120,10 @@ class LocalZim(
         return Entry(mime, data.getInt(8), second, data.get(3).toInt().toChar() + name, title)
     }
 
-    private fun resolve(index: Int): Entry {
-        var current = entry(index)
+    private fun resolve(index: Int): Entry = resolve(entry(index))
+
+    private fun resolve(initial: Entry): Entry {
+        var current = initial
         repeat(16) {
             if (current.mime != 65535) return current
             current = entry(current.first)
@@ -443,12 +445,23 @@ class LocalZim(
                 if ((i - start) % 32 == 0) checkActive()
                 val e = probes[i] ?: entry(i)
                 if (!e.key.startsWith(key)) break
-                if (e.mime == 65535 || e.isArticle())
+                if (e.mime == 65535 || e.isArticle()) {
+                    if (result.size < 16) rememberEntry(e.key, e)
                     result[e.key] = Page(id, e.readerPath(), e.title)
+                }
                 if (result.size >= limit) return result.values.toList()
             }
         }
         return result.values.toList()
+    }
+
+    // One archive cursor owns this cache. Never retain article bytes or share entries across files.
+    private val recent = LinkedHashMap<String, Entry>(32, 0.75f, true)
+
+    private fun rememberEntry(key: String, row: Entry) {
+        if (key.length + row.key.length + row.title.length > 1024) return
+        recent[key] = row
+        if (recent.size > 32) recent.remove(recent.keys.first())
     }
 
     private fun target(path: String): Entry {
@@ -458,9 +471,12 @@ class LocalZim(
             path.getOrNull(1) == '/' && path.first() in "AIJ-" -> path.first() + path.drop(2)
             else -> "A$path"
         }
-        val i = lower(key)
-        require(i < count && entry(i).key == key)
-        return resolve(i)
+        val row = recent[key] ?: run {
+            val i = lower(key)
+            require(i < count)
+            entry(i).also { require(it.key == key) }
+        }
+        return resolve(row).also { rememberEntry(key, it) }
     }
 
     // Read a window of the title listing without materialising a multi-million-entry index.
