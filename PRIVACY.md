@@ -10,6 +10,8 @@ By default Folio keeps saved page titles, collection names, page identifiers and
 
 Folio JSON exports and ZIP backups include saved page titles, archive identifiers, article paths, notes and available collection names. The backup is unencrypted. Imported bookmarks can remain on this device even without their source collections.
 
+EPUB guides include the same reviewed titles, source names and quotations as HTML guides. Private notes and tags require explicit inclusion. Exported files are readable by anyone who has access to them.
+
 In Saved, Notebook (Markdown) includes matching page titles, collection names and notes, including tags. Quotes only (Markdown) and reading guides (HTML) include standalone quotations, even ones you typed manually. Guides also include the guide title and the selected page and collection titles. If you enable private notes, the guide includes all notes and tags for those pages. Review the selected pages before sharing. RIS and BibTeX include page titles and collection names only. For documents inside archives, page titles can include the embedded document name. The file is unencrypted. The destination you choose may sync it to a cloud provider. Deleting notes in Folio leaves exported copies intact.
 
 ## Offline catalog

@@ -111,8 +111,12 @@ enum class NotebookFormat(val label: String, val filename: String, val mime: Str
     Quotes("Quotes", "Folio-quotes.md", "text/markdown"),
     References("RIS", "Folio-references.ris", "application/x-research-info-systems"),
     Guide("Reading guide", "Folio-guide.html", "text/html"),
+    Epub("EPUB", "Folio-guide.epub", "application/epub+zip"),
     BibTeX("BibTeX", "Folio-references.bib", "application/x-bibtex"),
 }
+
+data class GuideChapter(val title: String, val source: String, val paragraphs: List<String>)
+class GuideBook(val title: String, val chapters: () -> Sequence<GuideChapter>)
 
 typealias NotebookWriter = (Appendable) -> Unit
 
@@ -149,6 +153,7 @@ interface Platform {
     val offlineCatalog: OfflineCatalog?
         get() = null
 
+    @Composable fun rememberEpubSaver(): ((GuideBook) -> Unit)? = null
     @Composable fun rememberNotebookSaver(format: NotebookFormat): ((NotebookWriter) -> Unit)? = null
 
     val updates: UpdateChecks?

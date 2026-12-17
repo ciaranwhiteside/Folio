@@ -203,6 +203,7 @@ internal fun Notebook(
     val c = MaterialTheme.colorScheme
     val save = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Markdown)
     val references = if (history) null else platform.rememberNotebookSaver(NotebookFormat.References)
+    val epubSaver = if (history) null else platform.rememberEpubSaver()
     val guideSaver = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Guide)
     val quotesSaver = if (history) null else platform.rememberNotebookSaver(NotebookFormat.Quotes)
     val bib = if (history) null else platform.rememberNotebookSaver(NotebookFormat.BibTeX)
@@ -254,10 +255,14 @@ internal fun Notebook(
         var format by remember { mutableStateOf(NotebookFormat.Markdown) }
         val guideSelection = remember { GuideSelection() }
         var reviewing by remember { mutableStateOf(false) }
-        if (reviewing && guideSaver != null) {
-            GuideReview(guideSelection, snapshot, guideTitle, includeNotes, { reviewing = false }) { writer ->
+        val guide = format == NotebookFormat.Guide || format == NotebookFormat.Epub
+        if (reviewing && guide) {
+            GuideReview(guideSelection, snapshot, guideTitle, includeNotes, { reviewing = false }) { selected ->
+                val heading = guideTitle
+                val privateNotes = includeNotes
                 selection = null
-                guideSaver(writer)
+                if (format == NotebookFormat.Epub) epubSaver?.invoke(guideBook(heading, privateNotes, selected))
+                else guideSaver?.invoke { out -> selected().writeGuide(out, heading, privateNotes) }
             }
         } else AlertDialog(
             onDismissRequest = { selection = null },
@@ -288,6 +293,7 @@ internal fun Notebook(
                     }
                 Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                     for (option in NotebookFormat.entries) {
+                        if (option == NotebookFormat.Epub && epubSaver == null) continue
                         if (option == NotebookFormat.Guide && guideSaver == null) continue
                         if (option == NotebookFormat.Quotes && (quotesSaver == null || totals == null || totals.second == 0)) continue
                         if (option == NotebookFormat.References && references == null) continue
@@ -302,12 +308,13 @@ internal fun Notebook(
                             Text(when (option) {
                                 NotebookFormat.Markdown -> "Notebook (Markdown)"
                                 NotebookFormat.Guide -> "Reading guide (HTML)"
+                                NotebookFormat.Epub -> "Reading guide (EPUB)"
                                 NotebookFormat.Quotes -> "Quotes only (Markdown)"
                                 else -> "References (${option.label})"
                             })
                         }
                     }
-                    if (format == NotebookFormat.Guide) {
+                    if (guide) {
                         OutlinedTextField(
                             guideTitle, { guideTitle = it.take(100).trimEnd { c -> c.isHighSurrogate() } },
                             label = { Text("Guide title (optional)") }, singleLine = true,
@@ -324,7 +331,7 @@ internal fun Notebook(
                         }
                     }
                     Text(
-                        if (format == NotebookFormat.Guide) {
+                        if (guide) {
                             if (includeNotes) "Anyone with the file can read all selected notes and tags. Full articles are omitted."
                             else "Offline page titles, collections and standalone quotes, including ones you typed. Other notes and full articles are omitted."
                         } else if (format == NotebookFormat.Quotes && totals != null) {
@@ -339,16 +346,16 @@ internal fun Notebook(
             },
             confirmButton = {
                 TextButton({
-                    if (format != NotebookFormat.Guide) selection = null
+                    if (!guide) selection = null
                     when (format) {
-                        NotebookFormat.Guide -> reviewing = true
+                        NotebookFormat.Guide, NotebookFormat.Epub -> reviewing = true
                         NotebookFormat.Quotes -> quotesSaver?.invoke { out -> snapshot.writeQuotes(out) }
                         NotebookFormat.Markdown -> save { out -> snapshot.writeMarkdown(out) }
                         NotebookFormat.References -> references?.invoke { out -> snapshot.writeReferences(out) }
                         NotebookFormat.BibTeX -> bib?.invoke { out -> snapshot.writeBibTeX(out) }
                     }
                 }) {
-                    Text(if (format == NotebookFormat.Guide) "Review guide" else "Choose file")
+                    Text(if (guide) "Review guide" else "Choose file")
                 }
             },
             dismissButton = { TextButton({ selection = null }) { Text("Cancel") } },

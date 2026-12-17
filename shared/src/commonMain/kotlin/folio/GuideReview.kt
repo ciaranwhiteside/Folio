@@ -16,6 +16,15 @@ internal class GuideSelection {
     val changed = mutableStateMapOf<Int, Boolean>()
 }
 
+internal fun guideBook(title: String, includeNotes: Boolean, selected: () -> List<Clip>) =
+    GuideBook(title.trim().ifEmpty { "Reading guide" }) {
+        selected().asSequence().map { clip ->
+            GuideChapter(clip.displayTitle.ifBlank { "Untitled" }, clip.source.ifBlank { "Saved page" },
+                if (includeNotes && clip.note.isNotBlank()) listOf(clip.note)
+                else clip.exportQuotes().map { "“$it”" }.toList())
+        }
+    }
+
 @Composable
 internal fun GuideReview(
     selection: GuideSelection,
@@ -23,7 +32,7 @@ internal fun GuideReview(
     title: String,
     notes: Boolean,
     back: () -> Unit,
-    save: (NotebookWriter) -> Unit,
+    save: (() -> List<Clip>) -> Unit,
 ) {
     // Store exceptions so selecting or clearing the whole library stays constant time.
     val default = selection.default
@@ -80,10 +89,9 @@ internal fun GuideReview(
                 // Freeze the selection before leaving Compose for the platform file picker.
                 val baseline = default
                 val exceptions = changed.toMap()
-                save { out ->
-                    val selected = if (baseline && exceptions.isEmpty()) pages
+                save {
+                    if (baseline && exceptions.isEmpty()) pages
                     else pages.filterIndexed { index, _ -> exceptions[index] ?: baseline }
-                    selected.writeGuide(out, title, notes)
                 }
             }, enabled = count > 0) { Text("Choose file") }
         },

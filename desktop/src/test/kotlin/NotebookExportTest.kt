@@ -8,16 +8,66 @@ import kotlin.test.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class NotebookExportTest {
+    @Test fun largeGuideStaysReadable() {
+        val file = java.io.File.createTempFile("folio-large", ".epub")
+        try {
+            GuideBook("Atlas") {
+                (1..20000).asSequence().map { GuideChapter("Title $it", "Source", listOf("Quote $it")) }
+            }.writeEpub(file.outputStream())
+            io.folio.reader.EpubSource.open(file).use { epub ->
+                assertEquals(401, epub.chapters.size)
+                assertEquals("Pages 19951–20000", epub.chapters.last().second)
+                val last = epub.resource(epub.chapters.last().first).second.decodeToString()
+                assertContains(last, "Title 20000")
+                assertContains(last, "Quote 20000")
+            }
+        } finally { file.delete() }
+    }
+
+    @Test fun epubRoundTrip() {
+        val title = "Oceans & 海 🌊"
+        val label = "Ice <script>alert(1)</script>"
+        val text = "“Frozen & blue”\n\nNotes <img src='x'>"
+        val book = GuideBook(title) { sequenceOf(GuideChapter(label, "Atlas & World", listOf(text))) }
+        val file = java.io.File.createTempFile("folio-guide", ".epub")
+        try {
+            book.writeEpub(file.outputStream())
+            java.util.zip.ZipFile(file).use { zip ->
+                val first = zip.entries().nextElement()
+                assertEquals("mimetype", first.name)
+                assertEquals(java.util.zip.ZipEntry.STORED, first.method)
+                assertEquals("application/epub+zip", zip.getInputStream(first).reader().readText())
+                val parser = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+                    isNamespaceAware = true
+                }.newDocumentBuilder()
+                for (entry in zip.entries().asSequence().drop(1)) {
+                    val xml = zip.getInputStream(entry).use { parser.parse(it) }
+                    assertEquals(0, xml.getElementsByTagName("script").length)
+                    assertEquals(0, xml.getElementsByTagName("img").length)
+                }
+            }
+            io.folio.reader.EpubSource.open(file).use { epub ->
+                assertEquals(title, epub.title)
+                assertEquals(label, epub.chapters.last().second)
+                val body = epub.resource(epub.chapters.last().first).second.decodeToString()
+                assertEquals(text, org.jsoup.Jsoup.parse(body).selectFirst("p")!!.wholeText())
+            }
+        } finally { file.delete() }
+    }
+
     @Test fun exportOnlyFilteredPages() {
         val pages = List(20_000) { Page("archive", "private/$it", "Article $it") }
         val notes = pages.filterIndexed { i, _ -> i % 100 == 0 }.map { it.copy(title = "#sky confidential") }
         val prefs = mutableMapOf("saved" to pages.encode(), "notes" to notes.encode())
         var expected = NotebookFormat.BibTeX
         var output = ""
+        var exported: GuideBook? = null
         val platform = object : Platform by Desktop {
             override val archives = MutableStateFlow(emptyList<Book>())
             override fun read(key: String) = prefs[key]
             override fun write(key: String, value: String) { prefs[key] = value }
+            @Composable
+            override fun rememberEpubSaver(): (GuideBook) -> Unit = { exported = it }
             @Composable
             override fun rememberNotebookSaver(format: NotebookFormat): (NotebookWriter) -> Unit = { write ->
                 assertEquals(expected, format)
@@ -67,6 +117,19 @@ class NotebookExportTest {
             assertEquals("Article 19900", guide.select("article h2").last()!!.text())
             assertFalse("private/" in output || "confidential" in output || "#sky" in output)
             assertTrue(guide.select("script, img, link, iframe, form").isEmpty())
+            with(ReaderControls(scene)) {
+                click("Export")
+                click("Reading guide (EPUB)")
+                click("Review guide")
+                await("200 of 200 selected")
+                click("Include page 1 in guide")
+                click("Choose file")
+                scene.render().close()
+            }
+            val chapters = requireNotNull(exported).chapters().toList()
+            assertEquals(199, chapters.size)
+            assertEquals("Article 100", chapters.first().title)
+            assertTrue(chapters.all { it.paragraphs.isEmpty() })
         } finally {
             scene.close()
         }

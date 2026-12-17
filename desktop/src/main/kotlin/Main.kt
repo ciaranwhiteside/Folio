@@ -217,7 +217,18 @@ internal object Desktop : Platform {
         rememberTextSaver(format.label, format.filename)
 
     @Composable
-    private fun rememberTextSaver(label: String, filename: String): (NotebookWriter) -> Unit {
+    override fun rememberEpubSaver(): (GuideBook) -> Unit =
+        rememberFileSaver("EPUB", NotebookFormat.Epub.filename) { file, book ->
+            java.nio.file.Files.newOutputStream(file.toPath(), java.nio.file.StandardOpenOption.CREATE_NEW)
+                .use { book.writeEpub(it) }
+        }
+
+    @Composable
+    private fun rememberTextSaver(label: String, filename: String): (NotebookWriter) -> Unit =
+        rememberFileSaver(label, filename, ::writeNewText)
+
+    @Composable
+    private fun <T> rememberFileSaver(label: String, filename: String, output: (java.io.File, T) -> Unit): (T) -> Unit {
         val scope = rememberCoroutineScope()
         return { write ->
             val dialog = FileDialog(null as java.awt.Frame?, "Save $label", FileDialog.SAVE)
@@ -233,7 +244,7 @@ internal object Desktop : Platform {
                 scope.launch(Dispatchers.IO) {
                     notice.value =
                         try {
-                            writeNewText(file, write)
+                            output(file, write)
                             "$label saved"
                         } catch (_: java.nio.file.FileAlreadyExistsException) {
                             "Choose a new filename to keep the existing file."

@@ -336,8 +336,16 @@ class Library(private val app: Application, private val directory: String = "arc
     }
 
     @Composable
-    override fun rememberNotebookSaver(format: NotebookFormat): (NotebookWriter) -> Unit {
-        var pending by remember { mutableStateOf<NotebookWriter?>(null) }
+    override fun rememberNotebookSaver(format: NotebookFormat): (NotebookWriter) -> Unit =
+        rememberFileSaver(format) { stream, write -> stream.bufferedWriter().use { write(it) } }
+
+    @Composable
+    override fun rememberEpubSaver(): (GuideBook) -> Unit =
+        rememberFileSaver(NotebookFormat.Epub) { stream, book -> book.writeEpub(stream) }
+
+    @Composable
+    private fun <T : Any> rememberFileSaver(format: NotebookFormat, output: (java.io.OutputStream, T) -> Unit): (T) -> Unit {
+        var pending by remember { mutableStateOf<T?>(null) }
         val picker =
             rememberLauncherForActivityResult(
                 androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
@@ -353,8 +361,7 @@ class Library(private val app: Application, private val directory: String = "arc
                             notice.value =
                                 try {
                                     requireNotNull(app.contentResolver.openOutputStream(uri, "wt"))
-                                        .bufferedWriter()
-                                        .use { write(it) }
+                                        .use { output(it, write) }
                                     "${format.label} saved"
                                 } catch (_: Exception) {
                                     "Could not save ${format.label}. Check available space and try again."
