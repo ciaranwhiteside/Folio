@@ -256,6 +256,22 @@ fun Folio(
         focus = false
     }
     val active = book
+    // Keep one search in memory while a reader covers the results screen.
+    val searchSession = remember(query, searchBook, onlyCollections, active, books, tracking) {
+        SearchSession()
+    }
+    val personalState = remember(searchSession, saved, annotations) {
+        val searching = !(onlyCollections && active == null && books.size > 1) && !query.isNullOrBlank() && saved.isNotEmpty()
+        mutableStateOf<List<PersonalHit>?>(if (searching) null else emptyList(), referentialEqualityPolicy())
+    }
+    LaunchedEffect(searchSession) {
+        if (!query.isNullOrBlank()) {
+            val source = active ?: books.singleOrNull { it.id == searchBook }
+                ?: books.singleOrNull()
+            if (source != null && source.pages.isEmpty() && !isDocumentId(source.id))
+                platform.searchUpdates(source).collect { searchSession.invalidate() }
+        }
+    }
     var comparison by remember(query, searchBook, onlyCollections, active?.id, books) {
         mutableStateOf<ComparisonSession?>(null)
     }
@@ -797,6 +813,8 @@ fun Folio(
                                         active?.let { listOf(it) } ?: books,
                                         query!!,
                                         resultsScroll,
+                                        searchSession,
+                                        personalState,
                                         comparison,
                                         { comparison = it },
                                         { term, selected ->
@@ -2005,12 +2023,32 @@ private fun SearchLead(
     }
 }
 
+private class SearchSession {
+    val documents = mutableStateOf(false)
+    val expanded = mutableStateOf(false)
+    val pageOffset = mutableStateOf<Int?>(null)
+    val visible = mutableIntStateOf(120)
+    val notesVisible = mutableIntStateOf(2)
+    val revision = mutableIntStateOf(0)
+    var ranked: Batch? = null
+    var page: Batch? = null
+
+    fun invalidate() {
+        ranked = null
+        page = null
+        pageOffset.value = null
+        revision.intValue++
+    }
+}
+
 @Composable
 private fun Results(
     platform: Platform,
     books: List<Book>,
     query: String,
     scroll: LazyListState,
+    session: SearchSession,
+    personalState: MutableState<List<PersonalHit>?>,
     comparison: ComparisonSession?,
     setComparison: (ComparisonSession?) -> Unit,
     saveSelection: suspend (String, List<Page>) -> Int,
@@ -2035,7 +2073,7 @@ private fun Results(
         else allSources.filterNot { it.id.startsWith("link-doc-") && it.info.endsWith("PDF") }
     }
     val linkedCount = remember(searchable) { searchable.count { it.id.startsWith("link-doc-") } }
-    var includeDocuments by remember(query, searchBook) { mutableStateOf(false) }
+    var includeDocuments by session.documents
     val sources = remember(searchable, includeDocuments) {
         if (linkedCount == 0 || includeDocuments) searchable
         else searchable.filterNot { it.id.startsWith("link-doc-") }
@@ -2043,13 +2081,9 @@ private fun Results(
     var picking by remember { mutableStateOf(false) }
     val browse = books.size > 1 && onlyCollections
     val notebookQuery = remember(query) { NotebookQuery(query) }
-    val searchNotebook = !browse && query.isNotBlank() && saved.isNotEmpty()
-    val personalState = remember(saved, annotations, titles, scoped, query, browse) {
-        mutableStateOf<List<PersonalHit>?>(if (searchNotebook) null else emptyList(), referentialEqualityPolicy())
-    }
     var personal by personalState
-    LaunchedEffect(saved, annotations, titles, scoped, query, browse) {
-        if (searchNotebook) personal = withContext(Dispatchers.Default) {
+    LaunchedEffect(personalState) {
+        if (personal == null) personal = withContext(Dispatchers.Default) {
             personalMatches(saved, annotations, titles.keys, scoped?.id, query, titles) {
                 ensureActive()
             }
@@ -2057,22 +2091,23 @@ private fun Results(
     }
     val notebook = personal.orEmpty()
     val archive = sources.singleOrNull()?.takeIf { it.pages.isEmpty() && !isDocumentId(it.id) }
-    var deeper by remember(sources, query, browse) { mutableStateOf(false) }
-    var revision by remember(archive) { mutableIntStateOf(0) }
-    LaunchedEffect(archive) {
-        if (archive != null) platform.searchUpdates(archive).collect { revision++ }
-    }
-    var fullTextOffset by remember(sources, query, browse, deeper, revision) { mutableStateOf<Int?>(null) }
+    var deeper by session.expanded
+    val revision = session.revision.intValue
+    var fullTextOffset by session.pageOffset
     val offset = fullTextOffset
     val scope = rememberCoroutineScope()
     fun changeTextPage(next: Int?) {
+        session.page = null
         fullTextOffset = next
         scope.launch { scroll.scrollToItem(0) }
     }
     var retry by remember(sources, query, browse, deeper, revision, offset) { mutableIntStateOf(0) }
-    var personalLimit by remember(query, searchBook) { mutableIntStateOf(2) }
-    var limit by remember(query, searchBook) { mutableIntStateOf(120) }
-    var result by remember(sources, query, browse, deeper, revision, offset) { mutableStateOf(Batch(emptyList(), 0, false)) }
+    var personalLimit by session.notesVisible
+    var limit by session.visible
+    var result by remember(session, revision, offset) {
+        val completed = if (offset == null) session.ranked else session.page
+        mutableStateOf(completed ?: Batch(emptyList(), 0, false))
+    }
     // Android lazy keys must be saveable. Length-prefix the book ID and distinguish
     // repeated paths from providers that return more than one hit per article.
     val visibleHits = remember(result.pages, limit) {
@@ -2095,9 +2130,14 @@ private fun Results(
             count >= DOCUMENT_PREVIEW && isDocumentId(id)
         }
     }
-    LaunchedEffect(sources, query, browse, retry, deeper, revision, offset) {
+    LaunchedEffect(session, sources, query, browse, retry, deeper, revision, offset) {
+        if (retry == 0 && (if (offset == null) session.ranked else session.page) != null)
+            return@LaunchedEffect
         if (offset != null && archive != null) {
-            result = textPage(archive, query, offset, platform::fullTextPage)
+            val batch = textPage(archive, query, offset, platform::fullTextPage)
+            ensureActive()
+            if (revision == session.revision.intValue && session.pageOffset.value == offset) session.page = batch
+            result = batch
             return@LaunchedEffect
         }
         if (query.isBlank() || browse) return@LaunchedEffect
@@ -2105,14 +2145,20 @@ private fun Results(
         val previous = result.takeIf { retry > 0 && it.incomplete.isNotEmpty() }
         if (previous == null && (sources.size > 8 || query.trim().length < 3)) delay(140)
         if (deeper && archive != null) {
-            expandedArchiveSearch(archive, query, LIBRARY_LIMIT, platform::searchArchive).collect { result = it }
+            expandedArchiveSearch(archive, query, LIBRARY_LIMIT, platform::searchArchive).collect {
+                if (it.scanned == 1 && revision == session.revision.intValue) session.ranked = it
+                result = it
+            }
             return@LaunchedEffect
         }
         searchSources(sources, query, LIBRARY_LIMIT, previous) { book, term, early ->
             if (sources.size == 1 && isDocumentId(book.id))
                 platform.searchSingleDocument(book, term, early)
             else platform.searchInStages(book, term, early)
-        }.collect { result = it }
+        }.collect {
+            if (it.scanned == sources.size && revision == session.revision.intValue) session.ranked = it
+            result = it
+        }
     }
     val collections =
         remember(books, query, browse, scoped) {
@@ -2222,7 +2268,7 @@ private fun Results(
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
                         FilterChip(
                             selected = includeDocuments,
-                            onClick = { includeDocuments = !includeDocuments },
+                            onClick = { includeDocuments = !includeDocuments; session.invalidate() },
                             label = { Text("Search linked documents · $linkedCount") },
                             modifier = Modifier.heightIn(min = 48.dp),
                             shape = CircleShape,
@@ -2352,7 +2398,7 @@ private fun Results(
                             "Expanded search · Up to $LIBRARY_LIMIT matches",
                             Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.bodySmall,
-                        ) else TextButton({ deeper = true }, Modifier.padding(horizontal = 12.dp)) {
+                        ) else TextButton({ deeper = true; session.invalidate() }, Modifier.padding(horizontal = 12.dp)) {
                             Text("Search deeper in this archive")
                         }
                     }

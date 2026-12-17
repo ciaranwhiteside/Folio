@@ -1,5 +1,7 @@
 # Folio
 
+[Product roadmap and release status](ROADMAP.md) · [Android release checks](ANDROID_RELEASE.md) · [Scale and timing checks](ANDROID_SCALE.md)
+
 Folio is an offline library and reader. Prioritize opening downloaded content reliably, finding information across sources and making long reading sessions comfortable.
 
 Maps support the library by displaying downloaded regions and helping readers locate places. Maintain the existing viewer, Android GPS, pins and measurement tools for compatibility, accessibility, privacy and reliability. Dedicated navigation, route planning, track exchange and terrain or satellite layers are outside the product scope.

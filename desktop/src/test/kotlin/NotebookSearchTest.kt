@@ -12,21 +12,28 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 class NotebookSearchTest {
     @Test fun browsePastRankedResults() {
+        val offsets = mutableListOf<Int>()
+        var expandedCalls = 0
         val book = Book("zim-" + "a".repeat(32), "Atlas", "")
         val platform = object : Platform by Desktop {
             override val archives = MutableStateFlow(listOf(book))
             override fun read(key: String): String? = null
+            override fun write(key: String, value: String) {}
+            @androidx.compose.runtime.Composable
+            override fun Article(page: Page, zoom: Int, dark: Boolean, navigate: (Page) -> Unit) {
+                androidx.compose.material3.Text("Reading ${page.title}")
+            }
             override suspend fun cover(page: Page) = null
             override suspend fun searchInStages(book: Book, query: String,
                 early: suspend (List<Page>) -> Unit) = List(3) { Page(book.id, "$it", "River $it") }
             override suspend fun searchArchive(book: Book, query: String,
                 early: suspend (List<Page>) -> Unit) = List(961) {
                     Page(book.id, "$it", "River $it", matchText = if (it == 960) "river" else "")
-                }
+                }.also { expandedCalls++ }
             override suspend fun fullTextPage(book: Book, query: String, offset: Int) =
-                List(minOf(121, 965 - offset)) {
+                List(minOf(121, 1085 - offset)) {
                     Page(book.id, "${it+offset}", "Stream ${it+offset}", matchText = "river")
-                }
+                }.also { offsets.add(offset) }
         }
         val dispatcher = FrameDispatcher()
         val scene = ImageComposeScene(width = 390, height = 1100, density = Density(1f),
@@ -42,10 +49,27 @@ class NotebookSearchTest {
                     await("Stream ${120*i}")
                     if (i < 8) click("Next")
                 }
+                val list = scene.semanticsOwners.flatMap { nodes(it.unmergedRootSemanticsNode) }
+                    .first { it.config.contains(SemanticsActions.ScrollToIndex) }
+                val scroll = list.config[SemanticsActions.ScrollToIndex].action!!
+                assertTrue(scroll(38))
+                val y = await("Stream 1000").boundsInRoot.top
+                click("Stream 1000")
+                await("Reading Stream 1000")
+                click("Back")
+                assertEquals(y, await("Stream 1000").boundsInRoot.top, 1f)
+                assertEquals((0..8).map { it * 120 }, offsets)
+                val restored = scene.semanticsOwners.flatMap { nodes(it.unmergedRootSemanticsNode) }
+                    .first { it.config.contains(SemanticsActions.ScrollToIndex) }
+                assertTrue(restored.config[SemanticsActions.ScrollToIndex].action!!(0))
                 click("Previous")
                 await("Stream 840")
                 click("Back to ranked results")
                 await("River 0")
+                assertEquals(1, expandedCalls)
+                assertTrue(await("input").config[SemanticsActions.SetText].action!!(AnnotatedString("Water")))
+                await("Search deeper in this archive")
+                assertEquals(1, expandedCalls)
             }
         } finally { scene.close() }
     }

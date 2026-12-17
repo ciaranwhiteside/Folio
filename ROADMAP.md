@@ -1,0 +1,36 @@
+# Folio release roadmap
+
+Folio is in preview. Android leads, Windows follows, and iOS remains a porting target. A passed test covers its fixture and environment. Record the build, device, input files and observed result for each release decision.
+
+## 1. Clear publication blockers
+
+- [ ] Produce the signed candidate and verify certificate continuity, clean installation and upgrade from an installed preview with a populated library. Check archive access, notes, history, bookmarks and paused transfers after upgrade.
+- [ ] Review dependency provenance, redistributed native libraries, corresponding source obligations, publisher details and [privacy disclosures](PRIVACY.md) against that exact build.
+- [ ] Run the [release checks](ANDROID_RELEASE.md) on physical Android devices. Include TalkBack, large text, interrupted writes, external storage permission loss, low disk space and background transfer recovery.
+- [ ] Exercise packaged Windows installation, update and removal with an existing library. Verify media dependencies and signing on a clean machine.
+
+## 2. Verify everyday workflows
+
+| Area | Current evidence | Next acceptance check |
+| --- | --- | --- |
+| Search | Real climate ZIM paging on Android and desktop. Desktop interaction tests cover a phone-width layout. | Confirm Android Back restores the same row on a deep results page after reading. Test index refresh during reading. |
+| Explore | Desktop filter stress tests and Android large-text recovery checks | Check live catalog changes, touch targets and image relevance for each topic. |
+| Reader | Gutenberg EPUB fixture, PDF controls, Wikipedia excerpts and offline media tests | Audit image-heavy and script-dependent archives. Windows currently does not execute archive scripts. |
+| Library and transfers | [Scale procedures](ANDROID_SCALE.md) and [recovery checks](ANDROID_RELEASE.md) | Record results on the candidate with distinct large archives, interrupted downloads and constrained storage. |
+| Maps | Downloaded region viewer and Android GPS | Check permission denial, inaccurate location and battery use on real devices. Keep navigation outside scope. |
+
+## 3. Establish competitive coverage
+
+Audit Kiwix Android and relevant sibling projects at pinned revisions. Record each capability, platform, Folio equivalent, verification fixture, gaps and exclusions. Compare paired cold and warm launches, searches, article rendering, memory, storage and energy under equivalent conditions. Publish raw measurements and variability before claiming a performance lead.
+
+## 4. Expand without risking local data
+
+Verify portable notebook and library round trips before adding optional sync. Test local sharing with disconnected peers, interrupted transfers and corrupt input. Require offline operation, source citations and explicit opt-in for local AI. For iOS, first isolate JVM dependencies from the shared reader, then build a native archive adapter and validate document access, search and rendering on Apple hardware. The shared module currently targets Android and JVM.
+
+## Recent engineering record
+
+- `de96feb` moved large Explore merges off the UI thread and added repeated filter recovery tests.
+- `4f79568` flushed pending ranked results while full-text workers were busy.
+- `b44a33f` enriched matching titles with full-text excerpts without double counting.
+- `c2a2ab6` added full-text paging beyond 960 ranked hits.
+- Search navigation now keeps the current completed batch and ranked results in memory while reading. Leaving search or changing the query, scope or tracking setting drops the session. Process restart recovery is outside this cache.
