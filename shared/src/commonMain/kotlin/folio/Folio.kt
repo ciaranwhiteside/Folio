@@ -2027,6 +2027,13 @@ private fun Results(
     var limit by remember(query, searchBook) { mutableIntStateOf(120) }
     var result by remember(sources, query, browse, deeper, revision) { mutableStateOf(Batch(emptyList(), 0, false)) }
     val loading = personal == null || (query.isNotBlank() && result.scanned < sources.size)
+    var comparison by remember(query, searchBook, browse) { mutableStateOf<List<Page>?>(null) }
+    comparison?.let { snapshot ->
+        ComparePassages(snapshot, query, titles, { comparison = null }) {
+            comparison = null
+            open(it)
+        }
+    }
     val documentPreviewFull = remember(result.matchesByBook) {
         result.matchesByBook.any { (id, count) ->
             count >= DOCUMENT_PREVIEW && isDocumentId(id)
@@ -2258,6 +2265,13 @@ private fun Results(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.primary,
                                 )
+                        }
+                    }
+                    if (result.pages.asSequence().filter { it.matchText.isNotBlank() }.take(2).count() == 2) {
+                        TextButton({ comparison = comparisonPages(result.pages) }, Modifier.padding(horizontal = 12.dp)) {
+                            Icon(Icons.Outlined.CompareArrows, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Compare passages")
                         }
                     }
                     if (archive != null) platform.SearchCoverage(archive)

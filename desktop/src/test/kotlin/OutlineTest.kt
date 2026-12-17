@@ -10,6 +10,34 @@ import java.io.File
 import kotlin.test.*
 
 class OutlineTest {
+    @Test fun comparePassagesAcrossWindowSizes() {
+        for (width in listOf(360, 1080)) {
+            val first = Page("a", "one", "Glaciers", matchText = "sea and ice")
+            val second = Page("b", "two", "Ocean", matchText = "polar ice at sea")
+            var opened: Page? = null
+            var closed = false
+            val scene = ImageComposeScene(width = width, height = 780, density = Density(1f)) {
+                MaterialTheme {
+                    ComparePassages(listOf(first, second), "ice sea", mapOf("a" to "Atlas", "b" to "Climate"),
+                        { closed = true }, { opened = it })
+                }
+            }
+            try {
+                with(ReaderControls(scene)) {
+                    click("Select Ocean")
+                    click("Selected (1)")
+                    await("Remove Ocean from comparison")
+                    click("Open source")
+                    assertEquals(second.openSearchResult("ice sea"), opened)
+                    click("Remove Ocean from comparison")
+                    await("Select Glaciers")
+                    click("Close comparison")
+                    assertTrue(closed)
+                }
+            } finally { scene.close() }
+        }
+    }
+
     @Test fun overviewIncludesFinalSectionsAndCompactScripts() = kotlinx.coroutines.runBlocking {
         fun block(tag: String, text: String) = ArticleBlock(tag, listOf(ArticleSpan(text)))
         val body = buildList {

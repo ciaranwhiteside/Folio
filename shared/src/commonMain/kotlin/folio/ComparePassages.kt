@@ -1,0 +1,126 @@
+package folio
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+// Round-robin keeps a large encyclopedia from crowding out smaller collections.
+internal fun comparisonPages(pages: List<Page>): List<Page> {
+    val groups = pages.filter { it.matchText.isNotBlank() }.distinctBy { it.book to it.path }
+        .groupBy { it.book }.values.map { it.iterator() }.toMutableList()
+    return buildList {
+        while (groups.isNotEmpty()) {
+            val iter = groups.iterator()
+            while (iter.hasNext()) {
+                val group = iter.next()
+                add(group.next())
+                if (!group.hasNext()) iter.remove()
+            }
+        }
+    }
+}
+
+internal fun comparisonText(query: String, pages: List<Page>, titles: Map<String, String>) = buildString {
+    appendLine(query.trim())
+    pages.forEachIndexed { i, page ->
+        appendLine()
+        appendLine("[${i + 1}] ${page.title} — ${titles[page.book] ?: "Offline collection"}")
+        appendLine(searchExcerpt(page.matchText, query, 52).text)
+    }
+}.trimEnd()
+
+@Suppress("DEPRECATION")
+@Composable
+fun ComparePassages(
+    pages: List<Page>, query: String, titles: Map<String, String>,
+    dismiss: () -> Unit, open: (Page) -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    var selected by remember { mutableStateOf(emptyList<Page>()) }
+    var focused by remember { mutableStateOf(false) }
+    var copied by remember(selected) { mutableStateOf(false) }
+    val count = remember(pages) { pages.map { it.book }.distinct().size }
+    val allState = rememberLazyGridState()
+    val selectedState = rememberLazyGridState()
+    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            Modifier.widthIn(max = 1120.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Compare passages", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    IconButton(dismiss) { Icon(Icons.Outlined.Close, "Close comparison") }
+                }
+                Text(query, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text("${pages.size} passages · $count " + if (count == 1) "collection" else "collections",
+                    style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(focused, { focused = !focused }, enabled = selected.isNotEmpty(),
+                        label = { Text("Selected (${selected.size})") })
+                    TextButton({
+                        clipboard.setText(AnnotatedString(comparisonText(query, selected, titles)))
+                        copied = true
+                    }, enabled = selected.isNotEmpty()) {
+                        Text(if (copied) "Copied" else "Copy with sources")
+                    }
+                }
+                LazyVerticalGrid(
+                    GridCells.Adaptive(320.dp), Modifier.weight(1f),
+                    state = if (focused) selectedState else allState,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                ) {
+                    items(if (focused) selected else pages, key = { "${it.book.length}:${it.book}${it.path}" }) { page ->
+                        val chosen = page in selected
+                        val colors = MaterialTheme.colorScheme
+                        Surface(shape = MaterialTheme.shapes.large,
+                            color = if (chosen) colors.secondaryContainer else colors.surfaceContainer) {
+                            Column(Modifier.padding(16.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(titles[page.book] ?: "Offline collection", color = colors.primary,
+                                            style = MaterialTheme.typography.labelMedium)
+                                        Text(page.title, fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.titleMedium)
+                                    }
+                                    IconToggleButton(chosen, {
+                                        selected = if (it) selected + page else selected - page
+                                        if (selected.isEmpty()) focused = false
+                                    }) {
+                                        Icon(if (chosen) Icons.Outlined.CheckCircle else Icons.Outlined.AddCircleOutline,
+                                            if (chosen) "Remove ${page.title} from comparison" else "Select ${page.title}")
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                SelectionContainer {
+                                    Text(remember(page, query) { searchExcerpt(page.matchText, query, 52) },
+                                        style = MaterialTheme.typography.bodyLarge)
+                                }
+                                TextButton({ open(page.openSearchResult(query)) }) {
+                                    Text("Open source")
+                                    Icon(Icons.Outlined.ArrowForward, null, Modifier.padding(start = 6.dp).size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
