@@ -280,18 +280,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     }
     val filtering = selection == null
     val groups = selection?.groups.orEmpty()
-    val alternatives = buildList {
-        fun offer(label: String, count: Int, apply: () -> Unit) {
-            if (count > 0) add(label + " · " + count to apply)
-        }
-        if (selection != null && groups.isEmpty()) {
-            offer("Any size", selection.anySize) { small = false }
-            offer("Images optional", selection.anyImages) { images = false }
-            offer("Index optional", selection.anyIndex) { indexed = false }
-            offer("Ignore storage limit", selection.anySpace) { fits = false }
-            offer("Include other editions", selection.anyEdition) { updatesOnly = false }
-        }
-    }
+    val alternatives = selection?.alternatives.orEmpty()
     Column {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -518,7 +507,7 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                         )
                         Text(
                             when {
-                                alternatives.isNotEmpty() -> "Change one filter to see matching editions."
+                                alternatives.isNotEmpty() -> "Choose which filters to relax. Counts show matching editions."
                                 more && books.isEmpty() -> "Choose Show more to check the next catalog page."
                                 more -> "More editions are available. Load the next page or clear filters."
                                 filters.active -> "Try removing a filter or changing the language."
@@ -531,8 +520,18 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            for ((label, apply) in alternatives) {
-                                OutlinedButton(apply, Modifier.heightIn(min = 48.dp)) { Text(label) }
+                            for ((changes, count) in alternatives) {
+                                OutlinedButton({
+                                    for (change in changes) when (change) {
+                                        CatalogConstraint.Size -> small = false
+                                        CatalogConstraint.Images -> images = false
+                                        CatalogConstraint.Index -> indexed = false
+                                        CatalogConstraint.Space -> fits = false
+                                        CatalogConstraint.Updates -> updatesOnly = false
+                                    }
+                                }, Modifier.heightIn(min = 48.dp)) {
+                                    Text(changes.joinToString(" + ") { it.label } + " · $count")
+                                }
                             }
                             if (source.isNotEmpty())
                                 TextButton({ category = "" }) { Text("Search all sources") }

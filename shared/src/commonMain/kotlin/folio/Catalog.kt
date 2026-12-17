@@ -138,12 +138,36 @@ internal data class EditionFilters(
 ) {
     val active get() = small || images || indexed || available != null
 
-    fun matches(item: Listing) =
-        (!images || item.pictures == true) &&
-            (!small || item.bytes in 1..999_999_999) &&
-            (!indexed || item.indexed == true && !item.isMapDownload) &&
-            (available == null || item.fits(available, extraByUrl[item.url] ?: item.bytes))
+    fun matches(item: Listing) = blockers(item) == 0
+
+    fun blockers(item: Listing): Int {
+        var mask = 0
+        if (small && item.bytes !in 1..999_999_999) mask = mask or CatalogConstraint.Size.bit
+        if (images && item.pictures != true) mask = mask or CatalogConstraint.Images.bit
+        if (indexed && (item.indexed != true || item.isMapDownload)) mask = mask or CatalogConstraint.Index.bit
+        if (available != null && !item.fits(available, extraByUrl[item.url] ?: item.bytes))
+            mask = mask or CatalogConstraint.Space.bit
+        return mask
+    }
 }
+
+internal enum class CatalogConstraint(val label: String) {
+    Size("Any size"), Images("Images optional"), Index("Index optional"),
+    Space("Ignore storage limit"), Updates("Include other editions");
+
+    val bit get() = 1 shl ordinal
+}
+
+internal data class CatalogAlternative(val changes: List<CatalogConstraint>, val count: Int)
+
+// Each minimal mask has no smaller successful subset, so its own count is exact.
+private fun alternatives(counts: IntArray): List<CatalogAlternative> =
+    counts.indices.filter { mask ->
+        mask != 0 && counts[mask] > 0 && (1 until mask).none { it and mask == it && counts[it] > 0 }
+    }.map { mask ->
+        CatalogAlternative(CatalogConstraint.entries.filter { it.bit and mask != 0 }, counts[mask])
+    }.sortedWith(compareBy<CatalogAlternative> { CatalogConstraint.Space in it.changes }
+        .thenBy { it.changes.size }.thenByDescending { it.count }).take(5)
 
 internal fun editions(items: List<Listing>, small: Boolean, images: Boolean = false) =
     editions(items, EditionFilters(small, images))
@@ -153,7 +177,7 @@ internal fun editions(items: List<Listing>, filters: EditionFilters) =
 
 internal class CatalogSelection(
     val groups: List<List<Listing>>, val count: Int,
-    val anySize: Int, val anyImages: Int, val anyIndex: Int, val anySpace: Int, val anyEdition: Int,
+    val alternatives: List<CatalogAlternative>,
 )
 
 // Cache edition identity and installed-version checks independently of filter changes.
@@ -179,22 +203,13 @@ internal class CatalogEntries(items: List<Listing>, installed: EditionIndex, che
     fun select(filters: EditionFilters, order: CatalogOrder, updatesOnly: Boolean,
         check: () -> Unit = {}): CatalogSelection {
         val groups = linkedMapOf<Triple<String, String, String>, MutableList<Listing>>()
-        var count = 0
+        val counts = IntArray(1 shl CatalogConstraint.entries.size)
         rows.forEachIndexed { i, row ->
             if (i % 256 == 0) check()
-            if ((!updatesOnly || row.update) && filters.matches(row.item)) {
-                groups.getOrPut(row.key) { mutableListOf() }.add(row.item)
-                count++
-            }
-        }
-        fun alternative(active: Boolean, relaxed: EditionFilters, onlyUpdates: Boolean = updatesOnly): Int {
-            if (!active || count != 0) return 0
-            var matches = 0
-            rows.forEachIndexed { i, row ->
-                if (i % 256 == 0) check()
-                if ((!onlyUpdates || row.update) && relaxed.matches(row.item)) matches++
-            }
-            return matches
+            var mask = filters.blockers(row.item)
+            if (updatesOnly && !row.update) mask = mask or CatalogConstraint.Updates.bit
+            counts[mask]++
+            if (mask == 0) groups.getOrPut(row.key) { mutableListOf() }.add(row.item)
         }
         val sorted = groups.values.mapIndexed { i, variants ->
             if (i % 256 == 0) check()
@@ -202,12 +217,7 @@ internal class CatalogEntries(items: List<Listing>, installed: EditionIndex, che
             variants
         }.ordered(order)
         check()
-        return CatalogSelection(sorted, count,
-            alternative(filters.small, filters.copy(small = false)),
-            alternative(filters.images, filters.copy(images = false)),
-            alternative(filters.indexed, filters.copy(indexed = false)),
-            alternative(filters.available != null, filters.copy(available = null)),
-            alternative(updatesOnly, filters, false))
+        return CatalogSelection(sorted, counts[0], if (counts[0] == 0) alternatives(counts) else emptyList())
     }
 }
 

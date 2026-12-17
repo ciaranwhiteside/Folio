@@ -27,8 +27,7 @@ class CatalogScanTest {
         assertEquals("Atlas 10", alphabetical.groups.first().single().title)
         val empty = index.select(filters.copy(available = 0), CatalogOrder.Name, false)
         assertEquals(0, empty.count)
-        assertEquals(10000, empty.anySpace)
-        assertEquals(0, empty.anyImages)
+        assertEquals(listOf(CatalogAlternative(listOf(CatalogConstraint.Space), 10000)), empty.alternatives)
         assertEquals(data.first(), index.select(filters, CatalogOrder.Date, true).groups.single().single())
     }
 
@@ -47,6 +46,20 @@ class CatalogScanTest {
         assertFailsWith<CancellationException> { rows.sourceCounts("eng", ::cancel) }
         checks = 0
         assertFailsWith<CancellationException> { rows.localCatalogSearch("atlas", "eng", "", ::cancel) }
+    }
+
+    @Test fun minimalChangesPreferKeepingStorageAndIgnoreDuplicateUrls() {
+        val small = Listing("Atlas", "small", 100, "", pictures = false, indexed = false)
+        val large = small.copy(url = "large", bytes = 800_000_000, pictures = true, indexed = true)
+        val items = listOf(small, small, small.copy(url = "other"), large, large.copy(url = "both", indexed = false))
+        val index = CatalogEntries(items, EditionIndex(emptyList()))
+        val filters = EditionFilters(images = true, indexed = true, available = 200_000_000)
+        val result = index.select(filters, CatalogOrder.Name, false)
+        assertEquals(listOf(
+            CatalogAlternative(listOf(CatalogConstraint.Images, CatalogConstraint.Index), 2),
+            CatalogAlternative(listOf(CatalogConstraint.Space), 1),
+        ), result.alternatives)
+        assertEquals(2, index.select(filters.copy(images = false, indexed = false), CatalogOrder.Name, false).count)
     }
 
     private fun page(start: Int, size: Int = 30) = List(size) {

@@ -48,7 +48,11 @@ class ExploreFilterTest {
         } finally { scene.close() }
     }
 
-    @Test fun rapidLargeCatalogFiltersShowOnlyLatestResults() {
+    @Test fun rapidLargeCatalogFiltersShowOnlyLatestResults() = largeCatalog(false)
+
+    @Test fun recoverWithTwoFilterChanges() = largeCatalog(true)
+
+    private fun largeCatalog(noMedia: Boolean) {
         val platform = object : Platform by Desktop {
             override val archives = MutableStateFlow(emptyList<Book>())
             override val offlineCatalog: OfflineCatalog? = null
@@ -57,7 +61,7 @@ class ExploreFilterTest {
             override suspend fun browseSnapshot(topic: String, language: String) = emptyList<Listing>()
             override suspend fun storeSnapshot(topic: String, language: String, items: List<Listing>) = Unit
             override suspend fun catalog(query: String, language: String, start: Int) = List(6000) {
-                Listing("Article $it", "url$it", 123, "", pictures = it % 2 == 0, indexed = it % 3 == 0)
+                Listing("Article $it", "url$it", 123, "", pictures = !noMedia && it % 2 == 0, indexed = !noMedia && it % 3 == 0)
             }
         }
         val scene = ImageComposeScene(width = 390, height = 980, density = Density(1f)) {
@@ -68,6 +72,11 @@ class ExploreFilterTest {
                 await("6000 editions loaded")
                 click("With images")
                 click("Full-text index")
+                if (noMedia) {
+                    click("Images optional + Index optional · 6000")
+                    await("6000 editions loaded")
+                    return@with
+                }
                 click("With images")
                 await("2000 of 6000 editions match")
                 click("Clear filters")
@@ -126,7 +135,10 @@ class ExploreFilterTest {
         try {
             with(ReaderControls(scene)) {
                 await("29 editions loaded")
-                click("With images")
+                val center = await("With images").boundsInRoot.center
+                scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, center)
+                scene.render().close()
+                scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, center)
                 await("No matches in loaded editions")
                 click("Find more matches · Up to 10 pages")
                 await("0 of 58 editions match")
