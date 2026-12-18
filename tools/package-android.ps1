@@ -1,7 +1,7 @@
 # Run once after the universal build, then again after the ARM64 preview build.
 param(
     [Parameter(Mandatory)][ValidateSet('universal','arm64')][string]$Phase,
-    [ValidateRange(2,2100000000)][int]$Code = 49,
+    [ValidateRange(2,2100000000)][int]$Code = 50,
     [string]$BuildTools = "$env:ANDROID_HOME/build-tools/37.0.0"
 )
 $ErrorActionPreference = 'Stop'
@@ -20,7 +20,7 @@ function Get-PreviewCertificate([string]$Path) {
 }
 function Confirm-Preview([string]$Path, [bool]$ArmOnly) {
     $meta = & "$BuildTools/aapt2.exe" dump badging $Path
-    $versionName = if ($Code -eq 49) { '0.2.0-beta.1' } elseif ($Code -eq 48) { '0.1.0-preview' } else { "0.$Code.0" }
+    $versionName = if ($Code -eq 50) { '0.2.0-beta.2' } elseif ($Code -eq 49) { '0.2.0-beta.1' } elseif ($Code -eq 48) { '0.1.0-preview' } else { "0.$Code.0" }
     $expected = "package: name='io.folio.reader' versionCode='$Code' versionName='$versionName'"
     if ($LASTEXITCODE -or !($meta -like "$expected*")) { throw "Unexpected package or version in $Path" }
     $abis = $meta -match '^native-code:'

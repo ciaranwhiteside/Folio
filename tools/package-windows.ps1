@@ -1,5 +1,5 @@
 # Package the tested Windows app image with component hashes and available notices.
-param([string]$Version='0.49.0', [string]$OutputFolder = "$PSScriptRoot/../Previews")
+param([string]$Version='0.50.0', [string]$OutputFolder = "$PSScriptRoot/../Previews")
 $ErrorActionPreference='Stop'
 if($Version -notmatch '^\d+\.\d+(\.\d+)?$'){throw 'Invalid version'}
 $root=Split-Path $PSScriptRoot -Parent
