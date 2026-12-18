@@ -32,3 +32,14 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5.0.1
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify public release and live downloads
+        shell: pwsh
+        run: ./tools/verify-publication.ps1
