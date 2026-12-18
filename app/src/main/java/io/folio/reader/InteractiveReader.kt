@@ -72,6 +72,7 @@ internal fun InteractiveReader(archive: ArticleSource, path: String, close: () -
                     settings.apply {
                         allowFileAccess = false
                         allowContentAccess = false
+                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         blockNetworkLoads = true
                         javaScriptCanOpenWindowsAutomatically = false
                         domStorageEnabled = false
@@ -109,25 +110,19 @@ internal fun InteractiveReader(archive: ArticleSource, path: String, close: () -
                                 r: WebResourceRequest,
                             ): WebResourceResponse {
                                 return try {
-                                    require(allowedUrl(r.url) && r.method == "GET")
+                                    val key = interactiveKey(host, r.url.toString(), r.method)
                                     if (!r.isForMainFrame)
                                         archive.mediaResponse(r)?.let {
                                             return it
                                         }
-                                    val local = archive.resolveLocal(r.url.entryPath())
+                                    val local = archive.resolveLocal(key)
                                     val (mime, bytes) = archive.resource(local)
                                     WebResourceResponse(
                                         interactiveMime(mime, local),
                                         "UTF-8",
                                         200,
                                         "OK",
-                                        mapOf(
-                                            "Content-Security-Policy" to INTERACTIVE_POLICY,
-                                            "Cache-Control" to "no-store",
-                                            "Referrer-Policy" to "no-referrer",
-                                            "Permissions-Policy" to
-                                                "camera=(),microphone=(),geolocation=()",
-                                        ),
+                                        interactiveHeaders,
                                         bytes.inputStream(),
                                     )
                                 } catch (_: Exception) {

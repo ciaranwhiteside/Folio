@@ -3,6 +3,22 @@ import java.io.File
 import kotlin.test.*
 
 class InteractiveTest {
+    @Test fun sessionBoundary() {
+        val host = "folio.invalid"
+        fun key(url: String) = interactiveKey(host, url, "GET")
+        assertEquals("C/Café cat?x=a%20b", key("https://$host/C/Caf%C3%A9%20cat?x=a%20b#top"))
+        for (url in listOf(
+            "https://$host:443/a", "https://$host@else.invalid/a",
+            "https://%66olio.invalid/a", "https://$host/%2Foutside",
+            "https://$host/a%2F..%2Fb", "https://$host/%5Cfoo",
+            "https://$host/abc%00", "https://$host/%0a", "http://$host/file",
+            "https://$host/" + "a".repeat(32768),
+        )) assertFails { key(url) }
+        assertFails { interactiveKey(host, "https://$host/", "POST") }
+        assertEquals("nosniff", interactiveHeaders["X-Content-Type-Options"])
+        assertContains(INTERACTIVE_POLICY, "form-action 'none'")
+    }
+
     @Test
     fun resources() {
         val source =

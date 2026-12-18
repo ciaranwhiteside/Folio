@@ -38,12 +38,14 @@ function Assert-FolioInstalled {
     if ($LASTEXITCODE -or $installed -notmatch "^$hash\s") { throw 'Installed bytes differ' }
 }
 
-function Assert-FolioArmPayload([string]$Universal, [string]$Arm64) {
+function Assert-FolioArmPayload([string]$Universal, [string]$Arm64, [switch]$ReleaseSigned) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     function Get-PayloadHashes([string]$Path, [bool]$Filter) {
         $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Path).Path)
         try {
             foreach ($entry in $zip.Entries) {
+                # The verified v1 signature covers the complete ABI-specific entry list.
+                if ($ReleaseSigned -and $entry.FullName -cmatch '^META-INF/(FOLIO\.(SF|RSA)|MANIFEST\.MF)$') { continue }
                 if ($Filter -and $entry.FullName -cmatch '^lib/(?!arm64-v8a/)') { continue }
                 $stream = $entry.Open()
                 try {
@@ -52,9 +54,9 @@ function Assert-FolioArmPayload([string]$Universal, [string]$Arm64) {
             }
         } finally { $zip.Dispose() }
     }
-    $expected = @(Get-PayloadHashes $Universal $true)
+    $expected = @(Get-PayloadHashes $Universal (!$ReleaseSigned))
     $actual = @(Get-PayloadHashes $Arm64 $false)
     if (!$expected.Count -or !$actual.Count -or (Compare-Object $expected $actual -CaseSensitive)) {
-        throw 'ARM64 payload differs from universal preview'
+        throw "APK payloads differ: $Universal and $Arm64"
     }
 }

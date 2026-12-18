@@ -1,6 +1,20 @@
-# Folio for Android · privacy draft
+# Folio privacy notice · Android and Windows
 
-This draft covers version 0.34, including the offline catalog. The publisher must supply a public contact, effective date and hosting location before release.
+Updated 18 December 2026 for the 0.2 beta candidate. Folio works without an account. It includes no advertising or analytics SDK. Reading and searching a downloaded collection happens on your device. Explore, downloads, update checks and sharing can involve network connections.
+
+## Your library and history
+
+Folio stores library records, reading positions, preferences, bookmarks and notes locally. In settings, turn off Remember history to stop recording visits and scroll positions. Clear history to remove existing visits and positions. This leaves bookmarks and notes intact. Removing Folio does not erase files you saved elsewhere, backups or copies shared with other people.
+
+On Android, Folio disables automatic app-data backup. Export your notebook before uninstalling. Windows keeps local application data separately from the portable program folder. Deleting the program folder alone does not clear that data. Your device backup tools or cloud file providers may retain additional copies.
+
+## Windows interactive reading
+
+Opening interactive content runs code from the selected archive in a separate local Chromium browser context using Edge or Chrome. Folio requests offline mode and disables service workers and browser downloads for that context. Your browser and operating system have their own settings and policies. Only open interactive content from publishers you trust.
+
+## Questions and reports
+
+[Contact the project on GitHub](https://github.com/ciaranwhiteside/Folio/issues). Reports there are public. Leave out private titles, notes, location data, access links and unredacted screenshots. You can describe an issue using a built-in sample collection.
 
 ## Removing a collection
 
@@ -52,7 +66,7 @@ Read aloud requests an installed voice marked as offline from the Android text-t
 
 Nearby sharing starts only after you tap Start sharing. Folio may request local network access. Folio encodes the link in a QR code locally. The link grants access to the selected collection without another password. Local HTTP traffic is unencrypted and may be observed on the network. Use a trusted network and only share material you can redistribute. When you select several collections, the link opens a catalog of those titles and file sizes. Download names include collection titles. If you enable browser reading, the sender receives title and article text searches and requests for articles, images and media, including the portions requested when seeking. Folio does not save a log of these requests. Other devices on the network may observe them. The recipient’s browser can retain URLs, search terms and history after sharing ends. The link and any active transfers expire after 15 minutes by default, or after one or three hours if you select a longer timer. Closing the sharing dialog stops sharing immediately. Moving the app to the background may leave sharing active until timeout. Stop sharing explicitly when done.
 
-## Reading on this device
+## Android interactive reading
 
 Folio works without an account. Searches within your library run on this device. The default article reader blocks network loads, scripts and external links. The optional interactive view runs scripts supplied by the selected archive after you choose Open once. It uses a fresh web origin for each session, blocks WebView network loads and direct file access, and has no JavaScript bridge to Folio. Only use this feature with trusted archives. Folio has no advertising or analytics SDK.
 

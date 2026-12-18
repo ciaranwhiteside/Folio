@@ -17,11 +17,7 @@ internal fun interactiveResponse(
     url: String,
     method: String,
 ): Pair<String, ByteArray> {
-    val uri = URI(url)
-    require(uri.scheme == "https" && uri.authority == host && method == "GET")
-    val path = uri.path.removePrefix("/")
-    require(!path.startsWith("/") && '\\' !in path && '\u0000' !in path && ".." !in path.split('/'))
-    val local = archive.resolveLocal(path + (uri.rawQuery?.let { "?$it" } ?: ""))
+    val local = archive.resolveLocal(interactiveKey(host, url, method))
     val (mime, bytes) = archive.resource(local)
     return interactiveMime(mime, local) to bytes
 }
@@ -63,15 +59,7 @@ internal fun runInteractive(
                     val tab = context.newPage()
                     context.onPage { other -> if (other != tab) other.close() }
                     tab.onDialog { it.dismiss() }
-                    val headers =
-                        mapOf(
-                            "Content-Security-Policy" to INTERACTIVE_POLICY,
-                            "Cache-Control" to "no-store",
-                            "Referrer-Policy" to "no-referrer",
-                            "Permissions-Policy" to
-                                "camera=(), microphone=(), geolocation=(), usb=()",
-                            "X-Content-Type-Options" to "nosniff",
-                        )
+                    val headers = interactiveHeaders
                     val key = file.source { it.canonical(path) }
                     context.route("**/*") { route ->
                         val request = route.request()

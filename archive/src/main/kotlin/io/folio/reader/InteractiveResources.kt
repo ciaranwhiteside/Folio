@@ -1,5 +1,18 @@
 package io.folio.reader
 
+import java.net.URI
+
+/** Check the raw session authority, then validate the once-decoded archive key. */
+internal fun interactiveKey(host: String, url: String, method: String): String {
+    require(method == "GET" && url.length <= 32768)
+    val uri = URI(url)
+    require(uri.scheme == "https" && uri.rawAuthority == host && uri.host == host)
+    val path = uri.path.removePrefix("/")
+    require(!path.startsWith('/') && '\\' !in path && path.none { it.isISOControl() })
+    require(path.split('/').none { it == ".." || it == "." })
+    return path + (uri.rawQuery?.let { "?$it" } ?: "")
+}
+
 internal fun localCandidates(path: String): List<String> =
     buildList {
             add(path)
@@ -67,3 +80,12 @@ internal fun interactiveMime(raw: String, path: String): String {
         else -> type
     }
 }
+
+internal val interactiveHeaders = mapOf(
+    "Content-Security-Policy" to INTERACTIVE_POLICY,
+    "Cache-Control" to "no-store",
+    "Referrer-Policy" to "no-referrer",
+    "Permissions-Policy" to "camera=(), microphone=(), geolocation=(), usb=(), payment=(), display-capture=()",
+    "X-Content-Type-Options" to "nosniff",
+    "X-DNS-Prefetch-Control" to "off",
+)
