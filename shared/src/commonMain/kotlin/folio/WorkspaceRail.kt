@@ -15,12 +15,14 @@ import androidx.compose.ui.unit.dp
 enum class WorkspaceCommand {
     Search,
     NewTab,
+    Reopen,
     Tabs,
     Open,
     Back,
     Focus,
     Save,
     Preferences,
+    Shortcuts,
 }
 
 @Composable
@@ -104,6 +106,15 @@ internal fun WorkspaceRail(
         }
         HorizontalDivider()
         TextButton(
+            { command(WorkspaceCommand.Shortcuts) },
+            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Icon(Icons.Outlined.Keyboard, null)
+            Spacer(Modifier.width(12.dp))
+            Text("Shortcuts", Modifier.weight(1f))
+            Text("F1", style = MaterialTheme.typography.labelSmall)
+        }
+        TextButton(
             { command(WorkspaceCommand.Preferences) },
             Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
@@ -143,5 +154,45 @@ private fun TabRowLabel(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+@Composable
+internal fun KeyboardShortcuts(close: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Keyboard shortcuts") },
+        text = {
+            Column(Modifier.preferenceScroll(rememberScrollState())) {
+                Shortcut("Search library", "Ctrl + K")
+                Shortcut("Open files", "Ctrl + O")
+                Shortcut("New tab", "Ctrl + T")
+                Shortcut("Reading tabs", "Ctrl + Tab")
+                Shortcut("Reopen closed tabs", "Ctrl + Shift + T")
+                Shortcut("Go back", "Alt + ←")
+                Shortcut("Preferences", "Ctrl + ,")
+                Shortcut("Shortcuts", "F1")
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Text("While reading", style = MaterialTheme.typography.titleMedium)
+                Shortcut("Toggle bookmark", "Ctrl + D")
+                Shortcut("Focus mode", "F11")
+                Shortcut("Find in supported documents", "Ctrl + F")
+                Shortcut("Next match", "F3")
+                Shortcut("Previous match", "Shift + F3")
+            }
+        },
+        confirmButton = { TextButton(close) { Text("Done") } },
+    )
+}
+
+@Composable
+private fun Shortcut(action: String, binding: String) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(action, Modifier.padding(end = 12.dp))
+        Text(binding, style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary)
     }
 }

@@ -202,8 +202,8 @@ internal fun ReadingSheet(
                     }
                     Text("Paper", style = MaterialTheme.typography.titleMedium)
                     val swatches = when {
-                        this@BoxWithConstraints.maxWidth >= 350.dp && LocalDensity.current.fontScale <= 1.15f -> 6
-                        this@BoxWithConstraints.maxWidth >= 280.dp && LocalDensity.current.fontScale <= 1.6f -> 3
+                        this@BoxWithConstraints.maxWidth >= 440.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) -> 6
+                        this@BoxWithConstraints.maxWidth >= 230.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) -> 3
                         else -> 2
                     }
                     FlowRow(
@@ -214,38 +214,26 @@ internal fun ReadingSheet(
                         Paper.entries.forEach { p ->
                             val sample = p.resolve(dark)
                             val chosen = draft.paper == p
-                            Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                                    .selectable(
-                                        chosen,
-                                        role = Role.RadioButton,
-                                        onClick = { encoded = draft.copy(paper = p).encode() },
-                                    )
-                                    .padding(3.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                            val shape = RoundedCornerShape(14.dp)
+                            Box(
+                                Modifier.weight(1f).padding(vertical = 3.dp)
+                                    .heightIn(min = 50.dp)
+                                    .clip(shape)
+                                    .background(sample.background)
+                                    .border(if (chosen) 3.dp else 1.dp,
+                                        if (chosen) c.primary else c.outlineVariant, shape)
+                                    .selectable(chosen, role = Role.RadioButton) {
+                                        encoded = draft.copy(paper = p).encode()
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Box(
-                                    Modifier.fillMaxWidth().height(46.dp)
-                                        .background(sample.background, RoundedCornerShape(13.dp))
-                                        .border(
-                                            if (chosen) 3.dp else 1.dp,
-                                            if (chosen) c.primary else c.outlineVariant,
-                                            RoundedCornerShape(13.dp),
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        "Aa",
-                                        Modifier.clearAndSetSemantics {},
-                                        color = sample.text,
-                                        fontFamily = LocalDisplay.current,
-                                        fontSize = 20.sp,
-                                    )
-                                }
                                 Text(
                                     p.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(top = 4.dp),
+                                    color = sample.text,
+                                    fontFamily = if (classic) FontFamily.Serif else LocalInterface.current,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
                                 )
                             }
                         }

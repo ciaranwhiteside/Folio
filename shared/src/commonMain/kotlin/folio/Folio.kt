@@ -198,10 +198,12 @@ fun Folio(
             mutableStateOf(initial.book)
         }
     var query by rememberSaveable { mutableStateOf(if (initial.search) "" else null) }
+    var focusRequest by remember { mutableIntStateOf(0) }
     var focusSearch by remember(query != null) { mutableStateOf(true) }
     var searchBook by rememberSaveable { mutableStateOf<String?>(null) }
     var onlyCollections by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(initial.preferences) }
+    var confirmPause by rememberSaveable { mutableStateOf(false) }
     var about by rememberSaveable { mutableStateOf(false) }
     fun closeSettings() {
         settings = false
@@ -502,24 +504,66 @@ fun Folio(
         onlyCollections = false
         if (i == DOWNLOADS_TAB && tab != i) downloads() else tab = i
     }
+    // Session only. Never serialize closed pages or retain them when history is paused.
+    var closedTabs by remember(tracking) { mutableStateOf(ClosedTabs()) }
+    fun reopenTabs() {
+        if (closedTabs.latest.isEmpty()) {
+            scope.launch { snack.showSnackbar("No recently closed tabs") }
+            return
+        }
+        val restored = closedTabs.latest.take((24 - parked.size - if (page == null) 0 else 1).coerceAtLeast(0))
+        if (restored.isEmpty()) {
+            scope.launch { snack.showSnackbar("All reading tabs are in use") }
+            return
+        }
+        park()
+        trail.addAll(restored.first())
+        parked = restored.drop(1) + parked
+        closedTabs = closedTabs.consume(restored.size)
+        tabChooser = false
+    }
+    var shortcuts by remember { mutableStateOf(false) }
     fun handle(command: WorkspaceCommand) {
+        if (shortcuts) return
         if (settings || tabChooser || editing != null || confirm) return
         when (command) {
-            WorkspaceCommand.Search -> if (query == null || page != null) newTab(null)
+            WorkspaceCommand.Search -> if (query == null || page != null) newTab(null) else {
+                focusSearch = true
+                focusRequest++
+            }
             WorkspaceCommand.NewTab -> newTab(null)
+            WorkspaceCommand.Reopen -> reopenTabs()
             WorkspaceCommand.Tabs -> tabChooser = true
             WorkspaceCommand.Open -> pick?.invoke()
             WorkspaceCommand.Back -> back()
             WorkspaceCommand.Focus -> if (page != null) focus = !focus
             WorkspaceCommand.Save -> if (page != null) toggle(location ?: page)
             WorkspaceCommand.Preferences -> settings = true
+            WorkspaceCommand.Shortcuts -> shortcuts = true
         }
     }
     val keyboard by rememberUpdatedState<(WorkspaceCommand) -> Unit>(::handle)
     LaunchedEffect(commands) { commands?.collect { keyboard(it) } }
     val rail = commands != null && wide && !focus && compare == null
     MaterialTheme(colorScheme = scheme, typography = type) {
-        if (tabChooser)
+        if (tabChooser) {
+            // Exact rollback is available until the chooser closes.
+            val openTrail = trail.toList()
+            var undo by remember { mutableStateOf<(() -> Unit)?>(null) }
+            fun saveTabsForUndo(closed: List<List<Page>>) {
+                val prior = closedTabs
+                if (tracking) closedTabs = closedTabs.push(closed)
+                val before = parked
+                val companion = other
+                undo = {
+                    closedTabs = prior
+                    parked = before
+                    trail.clear()
+                    trail.addAll(openTrail)
+                    other = companion
+                    undo = null
+                }
+            }
             TabChooser(
                 nav,
                 page,
@@ -529,6 +573,7 @@ fun Folio(
                 { newTab(null) },
                 ::switchTab,
                 { i ->
+                    saveTabsForUndo(listOf(if (i < 0) openTrail else parked[i]))
                     if (i < 0) {
                         trail.clear()
                         if (parked.isNotEmpty()) {
@@ -539,10 +584,10 @@ fun Folio(
                     other = null
                 },
                 {
+                    saveTabsForUndo((listOf(openTrail) + parked).filter { it.isNotEmpty() })
                     parked = emptyList()
                     trail.clear()
                     other = null
-                    tabChooser = false
                 },
                 if (wide && page != null)
                     ({ i: Int ->
@@ -550,7 +595,17 @@ fun Folio(
                         tabChooser = false
                     })
                 else null,
+                undo = undo,
+                reopen = if (closedTabs.latest.isNotEmpty()) ::reopenTabs else null,
+                merge = {
+                    val retained = distinctTabs(openTrail, parked)
+                    val unique = retained.toMutableSet()
+                    saveTabsForUndo(parked.filterNot { unique.remove(it) })
+                    parked = retained
+                },
+                hasCopies = distinctTabs(openTrail, parked).size < parked.size,
             )
+        }
         Surface(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize()) {
                 if (rail) {
@@ -703,6 +758,7 @@ fun Folio(
                                             },
                                             Modifier.weight(1f),
                                             focusSearch,
+                                            focusRequest = focusRequest,
                                             hint = nav("Search your library"),
                                             voice = { platform.VoiceSearch(it) },
                                         )
@@ -1375,7 +1431,32 @@ fun Folio(
                 )
         }
         if (about) Notices(notices) { about = false }
-        if (settings && !about && page != null)
+        fun updateTracking(enabled: Boolean) {
+            if (!enabled) {
+                parked = emptyList()
+                platform.write("reading-tabs", "")
+            }
+            tracking = enabled
+            platform.write("track", enabled.toString())
+        }
+        if (confirmPause && settings) {
+            AlertDialog(
+                onDismissRequest = { confirmPause = false },
+                title = { Text("Pause reading history?") },
+                text = {
+                    Text("This closes ${parked.size} open ${if (parked.size == 1) "tab" else "tabs"}. " +
+                        "Past visits, bookmarks and notes will stay in Folio.")
+                },
+                confirmButton = {
+                    TextButton({
+                        updateTracking(false)
+                        confirmPause = false
+                    }) { Text("Pause and close") }
+                },
+                dismissButton = { TextButton({ confirmPause = false }) { Text(nav("Cancel")) } },
+            )
+        } else if (shortcuts) KeyboardShortcuts { shortcuts = false }
+        else if (settings && !about && page != null)
             ReadingSheet(
                 platform,
                 nav,
@@ -1409,6 +1490,7 @@ fun Folio(
                 title = { Text(nav("Reading preferences")) },
                 text = {
                     Column(Modifier.preferenceScroll(rememberScrollState())) {
+                        if (commands != null) TextButton({ shortcuts = true }) { Text("Keyboard shortcuts · F1") }
                         PreferenceHeading("Navigation")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Navigation.entries.forEach { option ->
@@ -1455,12 +1537,8 @@ fun Folio(
                             if (tracking) "Turning off history closes other tabs. Past visits stay until you clear them."
                             else "History is paused. New visits won’t appear in History.",
                         ) {
-                            if (!it) {
-                                parked = emptyList()
-                                platform.write("reading-tabs", "")
-                            }
-                            tracking = it
-                            platform.write("track", it.toString())
+                            if (!it && parked.isNotEmpty()) confirmPause = true
+                            else updateTracking(it)
                         }
                         HorizontalDivider(Modifier.padding(vertical = 14.dp))
                         PreferenceHeading("Appearance")
@@ -1597,6 +1675,7 @@ fun Folio(
                                         platform.write("saved", saved.encode())
                                     }
                                 }
+                                closedTabs = ClosedTabs()
                                 parked =
                                     if (active == null) emptyList()
                                     else
@@ -1955,6 +2034,7 @@ internal fun SearchBox(
     focus: Boolean = false,
     hint: String = "Search your library",
     voice: @Composable ((String) -> Unit) -> Unit = {},
+    focusRequest: Int = 0,
     click: () -> Unit = {},
 ) {
     val shell = modifier.clip(CircleShape).background(colors.surfaceVariant).heightIn(min = 54.dp)
@@ -2028,7 +2108,7 @@ internal fun SearchBox(
             }
         },
     )
-    LaunchedEffect(Unit) { if (focus) requester.requestFocus() }
+    LaunchedEffect(focusRequest) { if (focus) requester.requestFocus() }
 }
 
 @Composable

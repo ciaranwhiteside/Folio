@@ -437,25 +437,28 @@ internal fun pdfOrArticleCommand(event: KeyEvent): String? =
         else -> null
     }
 
+internal fun workspaceCommand(event: KeyEvent): WorkspaceCommand? =
+    if (event.type != KeyEventType.KeyDown) null
+    else if (event.isCtrlPressed || event.isMetaPressed)
+        when (event.key) {
+            Key.K -> WorkspaceCommand.Search
+            Key.O -> WorkspaceCommand.Open
+            Key.T -> if (event.isShiftPressed) WorkspaceCommand.Reopen else WorkspaceCommand.NewTab
+            Key.D -> WorkspaceCommand.Save
+            Key.Comma -> WorkspaceCommand.Preferences
+            Key.Tab -> WorkspaceCommand.Tabs
+            else -> null
+        }
+    else if (event.isAltPressed && event.key == Key.DirectionLeft) WorkspaceCommand.Back
+    else if (event.key == Key.F1) WorkspaceCommand.Shortcuts
+    else if (event.key == Key.F11) WorkspaceCommand.Focus else null
+
 private fun launchFolio() = application {
     val articleKeys = remember { MutableSharedFlow<String>(extraBufferCapacity = 4) }
     val keys = remember { MutableSharedFlow<WorkspaceCommand>(extraBufferCapacity = 8) }
     Window(
         onPreviewKeyEvent = { event ->
-            val cmd =
-                if (event.type != KeyEventType.KeyDown) null
-                else if (event.isCtrlPressed || event.isMetaPressed)
-                    when (event.key) {
-                        Key.K -> WorkspaceCommand.Search
-                        Key.O -> WorkspaceCommand.Open
-                        Key.T -> WorkspaceCommand.NewTab
-                        Key.D -> WorkspaceCommand.Save
-                        Key.Comma -> WorkspaceCommand.Preferences
-                        Key.Tab -> WorkspaceCommand.Tabs
-                        else -> null
-                    }
-                else if (event.isAltPressed && event.key == Key.DirectionLeft) WorkspaceCommand.Back
-                else if (event.key == Key.F11) WorkspaceCommand.Focus else null
+            val cmd = workspaceCommand(event)
             val article = pdfOrArticleCommand(event)
             if (article != null && articleKeys.subscriptionCount.value > 0)
                 articleKeys.tryEmit(article)

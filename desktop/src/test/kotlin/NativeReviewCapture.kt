@@ -27,6 +27,8 @@ class NativeReviewCapture {
             "reader" to Destination(page = guides.first().pages.first()),
             "preferences" to Destination(preferences = true),
             "tabs" to Destination(showTabs = true),
+            "shortcuts" to Destination(),
+            "tab-search" to Destination(showTabs = true, page = guides.first().pages.first()),
             "reading-style" to Destination(page = guides.first().pages.first(), preferences = true),
         )
         for (width in listOf(1180, 660)) {
@@ -38,7 +40,13 @@ class NativeReviewCapture {
                     override val updates: UpdateChecks? = null
                     override fun read(key: String) = when (key) {
                         "dark" -> (width == 660).toString()
-                        "track" -> (name == "recent").toString()
+                        "track" -> (name == "recent" || name == "tab-search").toString()
+                        "reading-tabs" -> if (name == "tab-search") {
+                            (sample + sample[1]).joinToString("") {
+                                val encoded = listOf(it).encode()
+                                "${encoded.length}:$encoded"
+                            }
+                        } else null
                         "saved" -> if (name == "notebook") sample.encode() else null
                         "notes" -> if (name == "notebook") {
                             listOf(sample.first().copy(title = "Look for the dark lanes between the stars. #sky")).encode()
@@ -55,7 +63,7 @@ class NativeReviewCapture {
                     density = Density(1f, if (width == 660) 1.35f else 1f),
                     coroutineContext = dispatcher,
                 ) {
-                    WithDesktopCovers { Folio(platform, commands = emptyFlow(), initial = initial, pick = {}) }
+                    WithDesktopCovers { Folio(platform, commands = if (name == "shortcuts") kotlinx.coroutines.flow.flowOf(WorkspaceCommand.Shortcuts) else emptyFlow(), initial = initial, pick = {}) }
                 }
                 try {
                     val start = System.nanoTime()
