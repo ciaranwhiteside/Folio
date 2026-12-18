@@ -2,7 +2,7 @@
 
 **A free, open-source offline library for Android and Windows.** Search books, PDFs and archived websites, listen to articles and save notes in airplane mode.
 
-[Download 0.2 Beta 1](#get-folio-02-beta-1) · [Website](https://ciaranwhiteside.github.io/Folio/) · [Installation help](docs/install.md)
+[Download 0.2 Beta 2](#get-folio-02-beta-2) · [Website](https://ciaranwhiteside.github.io/Folio/) · [Installation help](docs/install.md)
 
 <p align="center">
   <a href="brand/screenshots/windows-hubble.png"><img src="brand/screenshots/windows-hubble.png" width="66%" alt="NASA’s Hubble Focus PDF open on Windows"></a>
@@ -11,16 +11,16 @@
 
 *[Windows PDF](brand/screenshots/windows-hubble.png) · [Android map](brand/screenshots/android-thimphu.png) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Credits](brand/screenshots/README.md)*
 
-## Get Folio 0.2 Beta 1
+## Get Folio 0.2 Beta 2
 
-[Android](#android-8-or-later) · [Windows](#windows-x64) · [Release notes](https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.1)
+[Android](#android-8-or-later) · [Windows](#windows-x64) · [Release notes](https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.2)
 
 ### Android 8 or later
 
-Choose one installer. Updating from the public 0.1 Preview? [Back up your notebook](docs/install.md#keep-your-notebook) and install in place. Private builds use a different key. Uninstalling deletes local data.
+Choose one installer. Updating from Beta 1 or the public 0.1 Preview? [Back up your notebook](docs/install.md#keep-your-notebook) and install in place. Private builds use a different key. Uninstalling deletes local data.
 
-- **Most phones** · [Android ARM64 APK · 26.6 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-arm64.apk)
-- **Unsure?** · [Android Universal APK · 93.7 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-universal.apk)
+- **Most phones** · [Android ARM64 APK · 26.6 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.2/Folio-0.2.0-beta.2-android-arm64.apk)
+- **Unsure?** · [Android Universal APK · 93.8 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.2/Folio-0.2.0-beta.2-android-universal.apk)
 
 Open the downloaded APK to install. [Android installation help](docs/install.md#android-will-not-install)
 
@@ -28,11 +28,11 @@ Open the downloaded APK to install. [Android installation help](docs/install.md#
 
 This beta is unsigned. Extract the ZIP and open **Folio/Folio.exe**.
 
-- [Windows portable ZIP · 186.5 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-windows-x64.zip) · Java included
+- [Windows portable ZIP · 186.6 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.2/Folio-0.2.0-beta.2-windows-x64.zip) · Java included
 
 [Windows launch help](docs/install.md#windows)
 
-[SHA-256 checksums](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/SHA256SUMS.txt)
+[SHA-256 checksums](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.2/SHA256SUMS.txt)
 
 ## Build your offline library
 

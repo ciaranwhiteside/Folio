@@ -70,6 +70,7 @@ if ($Phase -eq 'verify') {
 if ($FromCode -ge 45) {
     adb -s $Serial shell am start -S -W -n io.folio.reader/.MainActivity | Out-Null
     Find-FolioControl 'Explore' -Tap
+    Find-FolioControl 'Show filters' -Tap -IfVisible
     if ($Phase -eq 'seed') {
         Find-FolioControl 'With images' -Tap
         Find-FolioControl 'Set as default' -Tap
@@ -88,6 +89,7 @@ if ($FromCode -ge 45) {
             adb -s $Serial shell am start -S -W -n io.folio.reader/.MainActivity | Out-Null
             Find-FolioControl 'Explore' -Tap
             Find-FolioControl 'Search Books & literature'
+            Find-FolioControl 'Show filters' -Tap -IfVisible
             Find-FolioControl 'With images' -Checked
             Find-FolioControl 'Reset start category' -Tap
             Find-FolioControl 'Start here'

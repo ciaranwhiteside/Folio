@@ -1,4 +1,4 @@
-function Find-FolioControl([string]$Label, [switch]$Tap, [string]$Package = 'io.folio.reader', [switch]$Checked) {
+function Find-FolioControl([string]$Label, [switch]$Tap, [string]$Package = 'io.folio.reader', [switch]$Checked, [switch]$IfVisible) {
     for ($attempt = 0; $attempt -lt 5; $attempt++) {
         Start-Sleep -Milliseconds 350
         $dump = adb -s $Serial shell uiautomator dump /data/local/tmp/folio-upgrade.xml
@@ -17,6 +17,7 @@ function Find-FolioControl([string]$Label, [switch]$Tap, [string]$Package = 'io.
             Write-Output "Found $Label"
             return
         }
+        if ($IfVisible) { return }
     }
     throw "Missing $Label"
 }
