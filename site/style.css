@@ -30,8 +30,9 @@ nav a:hover,footer a:hover,.textlink:hover{text-decoration:underline;text-underl
 .button.light:hover{background:white}
 .edition{display:block;margin-bottom:14px;color:#235549;font-size:14px;font-weight:700;letter-spacing:.035em}
 .intro{padding:clamp(22px,2.6vw,56px) 16px 0}
-h1,h2,h3{font:620 1em/1.06 Fraunces,Georgia,serif;letter-spacing:-.045em;text-wrap:balance}
-h1{font-size:clamp(52px,6.7vw,112px);color:#0d392f;font-variation-settings:"opsz" 66;letter-spacing:-.039em}
+h1,h2,h3{font:620 1em/1.06 Fraunces,Georgia,serif;letter-spacing:-.04em;text-wrap:balance}
+h1{font-size:clamp(52px,6.7vw,6rem);color:#0d392f;font-variation-settings:"opsz" 66;letter-spacing:-.039em}
+.intro p,article p,.sources{text-wrap:balance}
 .intro p{font-size:clamp(18px,1.5vw,23px);line-height:1.48;color:#304f46;margin:22px auto 30px;letter-spacing:-.018em}
 .actions{gap:14px;justify-content:center}
 .devices{position:relative;width:min(65%,930px);margin:clamp(46px,4.4vw,80px) auto 0}
@@ -112,11 +113,11 @@ dialog::backdrop{background:#05211de0}
   .logo{width:108px}
   header{z-index:2}
   nav{display:none;top:100%;background:var(--paper);width:100%;padding:12px;border-radius:20px;box-shadow:0 18px 40px #092e2930}
-  .menu{display:grid;place-items:center;width:44px;height:44px;order:3;padding:0;margin-right:-9px}
+  .menu{display:grid;place-items:center;width:44px;height:44px;margin-left:auto;padding:0}
   .menu[aria-expanded=true]+nav{display:grid;gap:0}
   nav a{padding:12px}
-  .button.small{margin-left:auto;margin-right:10px}
-  .button.small{min-height:41px;padding-inline:17px}
+  .button.small{margin-left:10px}
+  .button.small{white-space:nowrap;padding-inline:12px}
   .intro{padding-top:18px}
   h1{font-size:clamp(39px,12.2vw,69px);max-width:9em;margin:auto}
   .intro p{font-size:17px;max-width:365px;margin:19px auto 24px}
