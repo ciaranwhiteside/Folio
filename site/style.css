@@ -55,10 +55,10 @@ figcaption{color:#435e54;text-wrap:pretty}
 .switch button{padding:10px 20px;border-radius:50px;font-weight:600}
 .switch button[aria-pressed=true]{background:#d4ebdc;color:var(--pine)}
 .switch button[aria-pressed=false]:hover,.close:hover{background:#ffffff24}
-.preview{display:grid;place-items:center;cursor:zoom-in;height:min(57vw,660px)}
-.preview img{height:100%;width:auto;max-height:min(57vw,660px);border-radius:18px}
-.preview.mobile{height:min(130vw,660px)}
-.preview.mobile img{max-height:min(130vw,660px);border-radius:14% / 6.5%}
+.preview{--shot-height:min(57vw,660px);display:grid;grid-template-columns:minmax(0,1fr);place-items:center;cursor:zoom-in;height:var(--shot-height)}
+.preview img{height:var(--shot-height);width:auto;object-fit:contain;border-radius:18px}
+.preview.mobile{--shot-height:min(130vw,660px)}
+.preview.mobile img{border-radius:14% / 6.5%}
 #caption{color:#def3e6;margin-top:32px}
 #get>img{margin:auto}
 .builds{display:grid;grid-template-columns:1fr 1fr;gap:24px;max-width:970px;margin:42px auto 28px}
@@ -131,8 +131,8 @@ dialog::backdrop{background:#05211de0}
   figcaption h3{margin-top:0}
   .lead,#caption{font-size:17px}
   #tour .wrap{padding:65px 0}
-  .preview,.preview img{height:66vw;max-height:66vw;border-width:4px}
-  .preview.mobile img{height:min(130vw,660px)}
+  .preview{--shot-height:66vw}
+  .preview img{border-width:4px}
   .switch button{font-size:14px;padding:10px}
   footer .wrap{justify-content:center;gap:18px;font-size:15px}
   footer a:first-child{width:100%}
