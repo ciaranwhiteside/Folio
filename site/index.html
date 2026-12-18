@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#e2f1e9">
-  <title>Folio — Read Wikipedia, books and PDFs offline</title>
-  <meta name="description" content="Download Wikipedia collections or open your own PDFs and EPUBs. Search, read and take notes offline with Folio for Android and Windows.">
+  <title>Folio — Your offline library for Android and Windows</title>
+  <meta name="description" content="Read books, PDFs and archived websites offline. Search across your library, listen to articles and keep notes with Folio for Android and Windows.">
   <link rel="icon" href="../brand/mark.svg">
   <link rel="stylesheet" href="style.css">
   <script defer src="site.js"></script>
@@ -30,8 +30,8 @@
     </header>
     <div class="intro">
       <span class="edition">Free &amp; open source · 0.2 Beta 1</span>
-      <h1 id="headline">Take Wikipedia offline.</h1>
-      <p>Download a collection or open your own PDFs and ebooks.<br> Search, follow links and take notes without a connection.</p>
+      <h1 id="headline">Your library, offline.</h1>
+      <p>Keep books, PDFs and archived websites in one place.<br> Search, read and take notes without a connection.</p>
       <div class="actions">
         <a href="#android-build" class="button" data-platform="android"><svg><use href="#android"/></svg>Download for Android</a>
         <a href="#windows-build" class="button light" data-platform="windows"><svg><use href="#windows"/></svg>Download for Windows</a>
@@ -39,17 +39,17 @@
     </div>
     <div class="devices">
       <a class="desktop" href="../brand/screenshots/windows-library.png" data-zoom><img fetchpriority="high" width="1680" height="1280" src="../brand/screenshots/windows-library.png" alt="Windows library with the four illustrated Folio field guides"></a>
-      <a class="phone" href="../brand/screenshots/android-explore.png" data-zoom><img fetchpriority="high" width="1080" height="2400" src="../brand/screenshots/android-explore.png" alt="Choosing a Wikipedia edition in Explore on Android"></a>
+      <a class="phone" href="../brand/screenshots/android-search.png" data-zoom><img fetchpriority="high" width="1080" height="2400" src="../brand/screenshots/android-search.png" alt="Searching across the Ocean Life and Night Sky guides on Android"></a>
     </div>
   </section>
 
   <section id="features" class="wrap">
-    <h2>Build your offline library.</h2>
-    <p class="lead">Start in <strong>Explore</strong> while you’re online. Pick a Wikipedia edition from the Kiwix catalog, or add a book you already own.</p>
+    <h2>What can you read?</h2>
+    <p class="lead">Open your own PDFs and EPUBs, or use <strong>Explore</strong> to download classic books from Project Gutenberg, travel guides from Wikivoyage or articles from Wikipedia.</p>
     <div class="guides">
       <figure><img loading="lazy" src="../brand/screenshots/android-explore.png" alt="Wikipedia editions in Explore with storage and image filters"><figcaption><h3>Choose what fits</h3>Check the download size and choose whether you want pictures. Download the collection before you go offline.</figcaption></figure>
-      <figure><img loading="lazy" src="../brand/screenshots/android-search.png" alt="Searching for night across two sample collections"><figcaption><h3>Search across books</h3>Type a word once to see results from different collections. Open a match to read it in context.</figcaption></figure>
-      <figure><img loading="lazy" src="../brand/screenshots/android-reader.png" alt="Whale song in the Android reader with note and bookmark controls"><figcaption><h3>Keep a passage</h3>Bookmark an article or save a quote with your own notes. Export a reading list as an EPUB to share.</figcaption></figure>
+      <figure><img loading="lazy" src="../brand/screenshots/android-search.png" alt="Searching for night across two sample collections"><figcaption><h3>Search across sources</h3>Search once across your library. See where each result came from and open a passage in context.</figcaption></figure>
+      <figure><img loading="lazy" src="../brand/screenshots/android-reader.png" alt="Whale song in the Android reader with note and bookmark controls"><figcaption><h3>Keep a passage</h3>Bookmark an article or save a quote with your own notes. Turn selected passages into an EPUB reading guide.</figcaption></figure>
     </div>
   </section>
 
@@ -66,10 +66,23 @@
     </div>
   </section>
 
+  <section class="uses wrap" aria-labelledby="uses-heading">
+    <div>
+      <h2 id="uses-heading">More than reading.</h2>
+      <p>Pick a task to see how it works offline.</p>
+    </div>
+    <div>
+      <details><summary>Take a guide and a map on a trip</summary><p>Download a travel guide while you’re online. On Android, open a supported offline map to search for places, save pins and see your position with GPS. You can browse the map without sharing your location.</p></details>
+      <details><summary>Turn passages into a study guide</summary><p>Compare excerpts from different sources and tag your notes by topic. Collect the passages in an EPUB, or export references as RIS or BibTeX for your citation manager.</p></details>
+      <details><summary>Listen to a chapter or watch a lesson</summary><p>Use Read aloud with an installed voice, or play audio and video included in a downloaded collection. Playback depends on the format and your device.</p></details>
+      <details><summary>Share a collection over Wi-Fi</summary><p>On a trusted local network, start Share nearby for a supported archive and enable browser reading. Others can scan the QR code to read in their browser without installing Folio. Only share content you have permission to distribute.</p></details>
+    </div>
+  </section>
+
   <section id="get" class="wrap">
     <img src="../brand/symbol.svg" width="82" height="82" alt="">
     <h2>Get Folio 0.2 Beta 1</h2>
-    <p class="lead" id="access">No account required. Try the four built-in guides right away. Download Wikipedia separately.</p>
+    <p class="lead" id="access">No account required. Four sample guides are included, so you can try Folio before downloading a collection.</p>
     <div class="builds">
       <article id="android-build">
         <h3><svg><use href="#android"/></svg>Android</h3>
@@ -89,12 +102,10 @@
   </section>
   <section class="wrap" id="faq">
     <h2>Before you start</h2>
-    <details><summary>Does Folio come with Wikipedia?</summary><p>Choose the edition you want in Explore and download it while you’re online. Saving the catalog only saves the list of available collections. To try Folio first, search for <strong>night</strong> in the included guides.</p></details>
-    <details><summary>Can I take notes and export them?</summary><p>Bookmark a page, save a passage and add a note with a tag like #fieldwork. You can turn your selections into an EPUB reading guide or export references as RIS or BibTeX.</p></details>
-    <details><summary>What works without a connection?</summary><p>The built-in guides, local files, downloaded collections, notes and library search work offline. A saved catalog lets you browse available editions without a connection. New downloads and external links need internet access.</p></details>
+    <details><summary>What works without a connection?</summary><p>The built-in guides, local files, downloaded collections, notes and library search work offline. Saving the catalog stores listings only. Download the collections you want before going offline. New downloads and external links need internet access.</p></details>
     <details><summary>Can I bring my own books?</summary><p>Yes. Tap + on Android or choose Open files on Windows to add ZIM, PDF and EPUB files. Search coverage depends on the archive’s index. Interactive and media-heavy collections can behave differently across devices.</p></details>
-    <details><summary>What is a ZIM archive?</summary><p>A ZIM packages web content into a single file. For example, you can download a collection of Wikipedia articles and follow links between them offline. Folio uses Kiwix libraries and catalog infrastructure.</p></details>
-    <details><summary>Can I update from a private Android build?</summary><p>Private debug builds use a different signing key from the public beta. Export your data and check the backup before uninstalling the old build. Uninstalling removes its local data. Then install one of the APKs above.</p></details>
+    <details><summary>What is a ZIM archive?</summary><p>A ZIM is a downloadable copy of a website or collection of pages in a single file. For example, you can download a collection of Wikipedia articles and follow links between them offline. Folio uses Kiwix libraries and catalog infrastructure.</p></details>
+    <details><summary>How do I try Folio without downloading a collection?</summary><p>Search for <strong>night</strong> in the four included guides. Open a result, save a passage and find it again in <strong>Saved</strong>.</p></details>
   </section>
 </main>
 <footer><div class="wrap"><a href="#top"><img class="logo" src="../brand/reverse.svg" alt="Folio home"></a><a href="#get">Downloads</a><a href="https://github.com/ciaranwhiteside/Folio/blob/main/docs/guide.md">Reader guide</a><a href="https://github.com/ciaranwhiteside/Folio/blob/main/docs/privacy.md">Privacy</a><a href="https://github.com/ciaranwhiteside/Folio/tree/main/docs/credits">Credits</a><a href="https://github.com/ciaranwhiteside/Folio">GitHub ↗</a></div></footer>

@@ -1,6 +1,6 @@
 # Folio
 
-**Read Wikipedia offline alongside your books and PDFs.** Folio is a free, open-source reader for Android and Windows. Download a collection while you’re connected, then search across your library, follow article links and take notes in airplane mode.
+**Folio is a free, open-source offline library for Android and Windows.** Open your own books and PDFs, or download collections of web pages while you’re online. Search across them, listen to an article and save passages with your notes, even in airplane mode.
 
 [Website](https://ciaranwhiteside.github.io/Folio/) · [Reader guide](docs/guide.md) · [Supported formats](docs/compatibility.md) · [Privacy](docs/privacy.md)
 
@@ -18,9 +18,16 @@
 
 ## Build your offline library
 
-1. **Choose a collection.** Open **Explore** and search for Wikipedia. Compare languages, download sizes, pictures and full-text indexes. Download your edition while online. Saving the catalog alone only saves the listings.
+1. **Choose a collection.** In **Explore**, look for classic books from Project Gutenberg, travel guides from Wikivoyage or a Wikipedia edition in your language. Compare languages, download sizes, pictures and full-text indexes. Download your edition while online. Saving the catalog stores only the listings.
 2. **Add your own files.** Tap **+** on Android or press <kbd>Ctrl</kbd> + <kbd>O</kbd> on Windows. Folio opens PDFs, EPUB ebooks and ZIM archives. A ZIM stores a collection of linked web pages in one file.
 3. **Search and read offline.** Look across your library or narrow results to one source. Full-text coverage depends on the collection. Bookmark a page or save a passage with a note.
+
+## More ways to use Folio
+
+- **On a trip** · Read a downloaded guide. On Android, search supported offline maps, save pins and locate yourself with GPS.
+- **While studying** · [Compare passages](docs/guide.md#compare-offline-sources), tag quotes and [build an EPUB reading guide](docs/guide.md#make-an-epub-reading-guide). Export references as RIS or BibTeX.
+- **Hands-free** · Listen with an installed voice or play audio and video from [compatible collections](docs/compatibility.md).
+- **With a group** · [Share a supported archive](docs/guide.md#share-a-collection-nearby) over a trusted local network. Readers can scan a QR code and [browse without installing Folio](docs/guide.md#read-on-another-device-without-installing-folio).
 
 ## Android
 
@@ -32,21 +39,13 @@
 
 *From left to right, choose a Wikipedia edition, search across collections and read an article. Select a screenshot to enlarge it.*
 
-**Try it without a download.** Four sample guides come with Folio. Search for **night** to find articles about the Milky Way and ocean life. Wikipedia and other publisher collections are separate downloads.
+**Try it without a download.** Four sample guides come with Folio. Search for **night** to find articles about the Milky Way and ocean life. Other collections are separate downloads.
 
 ## Windows
 
 Keep several articles open in the sidebar while you read. Press <kbd>Ctrl</kbd> + <kbd>K</kbd> to search, <kbd>Ctrl</kbd> + <kbd>O</kbd> to open files, or <kbd>F11</kbd> to hide the controls and focus on the page.
 
 <a href="brand/screenshots/windows-reader.png"><img src="brand/screenshots/windows-reader.png" width="100%" alt="The Milky Way in Folio’s dark Windows reader, with a moonlit panorama and a reading tab in the sidebar"></a>
-
-### From a passage to a reading list
-
-1. **Compare sources.** Choose **Compare passages** in search results, select excerpts and trace each one back to its collection.
-2. **Keep the context.** Save a quotation with a note. Add a tag like `#fieldwork` to find it again.
-3. **Take your work with you.** Make an EPUB reading guide or export references as RIS or BibTeX.
-
-[Compare offline sources](docs/guide.md#compare-offline-sources) · [Create a research brief](docs/guide.md#create-a-research-brief) · [Make an EPUB reading guide](docs/guide.md#make-an-epub-reading-guide)
 
 ## Build from source
 
