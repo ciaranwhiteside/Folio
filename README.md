@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://github.com/ciaranwhiteside/Folio/releases/tag/v0.1.0-preview"><img src="brand/showcase.png" width="100%" alt="Folio — Your library, anywhere. The Windows library alongside Whale song on Android."></a>
+  <a href="https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.1"><img src="brand/showcase.png" width="100%" alt="Folio — Your library, anywhere. The Windows library alongside Whale song on Android."></a>
 </p>
 
 <h1 align="center"><a href="https://ciaranwhiteside.github.io/Folio/">Folio</a></h1>
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ciaranwhiteside/Folio/releases/tag/v0.1.0-preview"><strong>Get Folio 0.1 Preview</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.1"><strong>Get Folio 0.2 Beta 1</strong></a> &nbsp; · &nbsp;
   <a href="#android">Android</a> &nbsp; · &nbsp;
   <a href="#windows">Windows</a> &nbsp; · &nbsp;
   <a href="docs/guide.md">Reader guide</a> &nbsp; · &nbsp;
@@ -54,15 +54,15 @@ Keep several articles open in the sidebar while you read. Press <kbd>Ctrl</kbd> 
 
 [Compare offline sources](docs/guide.md#compare-offline-sources) · [Create a research brief](docs/guide.md#create-a-research-brief) · [Make an EPUB reading guide](docs/guide.md#make-an-epub-reading-guide)
 
-## Download 0.1 Preview
+## Download 0.2 Beta 1
 
 | Device | Download | Getting started |
 | --- | --- | --- |
-| Most Android phones | [ARM64 APK](https://github.com/ciaranwhiteside/Folio/releases/download/v0.1.0-preview/Folio-0.1-preview-android-arm64.apk) | Android 8 or later. Install one APK. |
-| Other Android devices | [Universal APK](https://github.com/ciaranwhiteside/Folio/releases/download/v0.1.0-preview/Folio-0.1-preview-android-universal.apk) | Choose this if you’re unsure of your processor. |
-| Windows x64 | [Portable ZIP](https://github.com/ciaranwhiteside/Folio/releases/download/v0.1.0-preview/Folio-0.1-preview-windows-x64.zip) | Extract everything and open `Folio/Folio.exe`. The runtime is included. |
+| Most Android phones | [ARM64 APK](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-arm64.apk) | Android 8 or later. Install one APK. |
+| Other Android devices | [Universal APK](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-universal.apk) | Choose this if you’re unsure of your processor. |
+| Windows x64 | [Portable ZIP](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-windows-x64.zip) | Extract everything and open `Folio/Folio.exe`. The runtime is included. |
 
-**Public preview.** Android is release-signed. If you installed a private Android build, export your data before uninstalling it. Windows is unsigned. [Checksums and release notes](https://github.com/ciaranwhiteside/Folio/releases/tag/v0.1.0-preview) · [Format compatibility](docs/compatibility.md)
+**Public beta.** Android users can install the beta over the public 0.1 Preview. Back up your notes first. If you installed a private Android build, export your data before uninstalling it. Windows is unsigned. [Checksums and release notes](https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.1) · [Format compatibility](docs/compatibility.md)
 
 
 ## Build from source
@@ -74,7 +74,7 @@ Use JDK 21 with jpackage and Android SDK platform 37.1. Set `ANDROID_HOME` or co
 ./gradlew :app:assemblePreview
 ```
 
-On Windows use `.\gradlew.bat`. See the [build guide](docs/development.md#build), [Android release checks](docs/android/release.md) and [performance measurements](docs/android/performance.md). Android and Windows are the preview targets. iOS is experimental.
+On Windows use `.\gradlew.bat`. See the [build guide](docs/development.md#build), [Android release checks](docs/android/release.md) and [performance measurements](docs/android/performance.md). Android and Windows are the beta targets. iOS is experimental.
 
 ## About Folio
 

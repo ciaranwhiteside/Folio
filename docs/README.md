@@ -5,7 +5,7 @@
 - [Reader guide](guide.md) · Import a collection, search across books and keep notes.
 - [Compatibility](compatibility.md) · Check supported formats and platform differences.
 - [Privacy](privacy.md) · See what stays on the device and when Folio connects.
-- [0.2 Beta candidate](releases/0.2-beta.md) · Review test coverage, packaging and remaining release checks.
+- [0.2 Beta 1](releases/0.2-beta-release.md) · [Verification notes](releases/0.2-beta.md) · Review test coverage, packaging and remaining release checks.
 - [0.1 Preview](releases/0.1-preview.md) · Choose a download and review known limitations.
 
 ## Working on Folio
