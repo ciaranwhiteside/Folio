@@ -17,18 +17,18 @@
 
 ### Android 8 or later
 
-Choose one APK. Updating from the public 0.1 Preview? [Back up your notebook](docs/install.md#keep-your-notebook) and install in place. Private builds use a different key. Uninstalling deletes local data.
+Choose one installer. Updating from the public 0.1 Preview? [Back up your notebook](docs/install.md#keep-your-notebook) and install in place. Private builds use a different key. Uninstalling deletes local data.
 
-- [Android ARM64 APK · 26.6 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-arm64.apk) for most devices
-- [Android Universal APK · 93.7 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-universal.apk) if you’re unsure
+- **Most phones** · [Android ARM64 APK · 26.6 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-arm64.apk)
+- **Unsure?** · [Android Universal APK · 93.7 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-universal.apk)
 
-Open the APK to install. [Android installation help](docs/install.md#android-will-not-install)
+Open the downloaded APK to install. [Android installation help](docs/install.md#android-will-not-install)
 
 ### Windows x64
 
-This beta is unsigned. Extract the whole ZIP and open **Folio/Folio.exe**.
+This beta is unsigned. Extract the ZIP and open **Folio/Folio.exe**.
 
-- [Windows portable ZIP · 186.5 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-windows-x64.zip) with Java included
+- [Windows portable ZIP · 186.5 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-windows-x64.zip) · Java included
 
 [Windows launch help](docs/install.md#windows)
 
@@ -54,12 +54,12 @@ This beta is unsigned. Extract the whole ZIP and open **Folio/Folio.exe**.
 ## Android
 
 <p align="center">
-  <a href="brand/screenshots/android-glacier.png"><img src="brand/screenshots/android-glacier.png" width="31%" alt="Glacier in the archived Wikipedia climate change collection"></a>
-  <a href="brand/screenshots/android-hubble.png"><img src="brand/screenshots/android-hubble.png" width="31%" alt="Hubble Focus showing the planets on page one of the PDF"></a>
-  <a href="brand/screenshots/android-moon.png"><img src="brand/screenshots/android-moon.png" width="31%" alt="NASA’s lunar animation paused in the Android video player"></a>
+  <a href="brand/screenshots/android-glacier.png"><img src="brand/screenshots/android-glacier.png" width="216" alt="Glacier in the archived Wikipedia climate change collection"></a>
+  <a href="brand/screenshots/android-hubble.png"><img src="brand/screenshots/android-hubble.png" width="216" alt="Hubble Focus showing the planets on page one of the PDF"></a>
+  <a href="brand/screenshots/android-moon.png"><img src="brand/screenshots/android-moon.png" width="216" alt="NASA’s lunar animation paused in the Android video player"></a>
 </p>
 
-*From left to right, a Wikipedia article in a ZIM archive, a NASA PDF and a lunar video in Folio’s offline player. Select any screenshot to enlarge it.*
+*A Wikipedia article in a ZIM archive, a NASA PDF and a lunar video in Folio’s offline player. Select any screenshot to enlarge it.*
 
 ## Windows
 
