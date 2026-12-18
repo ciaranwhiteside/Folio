@@ -7,6 +7,10 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material.icons.outlined.ZoomOut
+import androidx.compose.ui.semantics.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
@@ -251,8 +255,10 @@ internal fun PdfView(
             itemVerticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            TextButton({ index-- }, enabled = index > 0) { Text("Prev") }
-            FilledTonalButton({ jump = true }, enabled = count > 0) {
+            TextButton({ index-- }, enabled = index > 0) { Text("Previous") }
+            FilledTonalButton({ jump = true }, enabled = count > 0, modifier = Modifier.semantics {
+                contentDescription = "Go to page"
+            }) {
                 Text("${index+1} / " + if (count > 0) "$count" else "…")
             }
             TextButton({ index++ }, enabled = index + 1 < count) { Text("Next") }
@@ -261,9 +267,11 @@ internal fun PdfView(
             }
             TextButton({ finding = true }, enabled = count > 0) { Text("Find in PDF") }
             if (!textMode) {
-                TextButton({ zoom -= .25f }, enabled = zoom > .5f) { Text("−") }
-                TextButton({ zoom = 1f }) { Text("${(zoom*100).toInt()}%") }
-                TextButton({ zoom += .25f }, enabled = zoom < 3f) { Text("+") }
+                IconButton({ zoom -= .25f }, enabled = zoom > .5f) { Icon(Icons.Outlined.ZoomOut, "Zoom out") }
+                TextButton({ zoom = 1f }, Modifier.semantics { contentDescription = "Reset zoom" }) {
+                    Text("${(zoom*100).toInt()}%")
+                }
+                IconButton({ zoom += .25f }, enabled = zoom < 3f) { Icon(Icons.Outlined.ZoomIn, "Zoom in") }
             }
         }
         if (textMode) key(index) {
@@ -293,8 +301,10 @@ internal fun PdfView(
                 with(androidx.compose.ui.platform.LocalDensity.current) { w.roundToPx() } / 128 *
                     128
             key(index) {
+                var attempt by remember { mutableIntStateOf(0) }
                 val bitmap by
-                    produceState<ImageBitmap?>(null, file, index, pixels) {
+                    produceState<ImageBitmap?>(null, file, index, pixels, attempt) {
+                        failed = false
                         delay(75)
                         try {
                             val (total, image) =
@@ -320,7 +330,18 @@ internal fun PdfView(
                         }
                     }
                 val img = bitmap
-                if (img != null) {
+                if (failed) {
+                    Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (count > 0) "Page ${index+1} couldn’t be drawn. Try reading its text instead."
+                            else "Couldn’t open this PDF. Check whether it’s damaged or password protected.",
+                            Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        FlowRow(horizontalArrangement = Arrangement.Center) {
+                            if (count > 0) FilledTonalButton({ textMode = true }) { Text("Read text") }
+                            TextButton({ attempt++ }) { Text("Retry") }
+                        }
+                    }
+                } else if (img != null) {
                     val x = rememberScrollState()
                     val y = rememberScrollState()
                     var previous by remember { mutableFloatStateOf(zoom) }
@@ -374,12 +395,7 @@ internal fun PdfView(
                             VerticalScrollbar(rememberScrollbarAdapter(y),
                                 Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(bottom = 12.dp))
                     }
-                } else if (failed)
-                    Text(
-                        "Unable to render page. Check the PDF or its password protection.",
-                        Modifier.padding(20.dp),
-                    )
-                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
     }

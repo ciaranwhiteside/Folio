@@ -71,7 +71,7 @@ internal fun OfflinePlayer(
     var failed by remember { mutableStateOf(false) }
     var ratio by remember { mutableFloatStateOf(16f / 9) }
     var time by remember { mutableIntStateOf(0) }
-    var length by remember { mutableIntStateOf(1) }
+    var length by remember { mutableIntStateOf(0) }
     var dragging by remember { mutableStateOf(false) }
     var disposed by remember { mutableStateOf(false) }
     fun checkpoint() {
@@ -93,7 +93,7 @@ internal fun OfflinePlayer(
         }
         player.setOnCompletionListener {
             stopped = true
-            time = length
+            if (length > 0) time = length
             checkpoint()
         }
         player.setOnVideoSizeChangedListener { _, w, h ->
@@ -101,7 +101,7 @@ internal fun OfflinePlayer(
         }
         player.setOnPreparedListener {
             if (!disposed) {
-                length = it.duration.coerceAtLeast(1)
+                length = it.duration.coerceAtLeast(0)
                 ready = true
                 val last = positions.restore(positionKey)
                 if (last in 20000 until length - 5000) {
@@ -168,7 +168,7 @@ internal fun OfflinePlayer(
     }
     LaunchedEffect(player, ready, stopped, failed) {
         while (ready && !stopped && !failed) {
-            if (!dragging) time = player.currentPosition.coerceIn(0, length)
+            if (!dragging) time = player.currentPosition.coerceIn(0, if (length > 0) length else Int.MAX_VALUE)
             delay(250)
         }
     }
@@ -245,7 +245,7 @@ internal fun OfflinePlayer(
                                                 1.dp.toPx()
                                             ),
                                     )
-                                    drawArc(
+                                    if (length > 0) drawArc(
                                         Color(0xffffd28a),
                                         -90f,
                                         360f * time / length,
@@ -312,8 +312,9 @@ internal fun OfflinePlayer(
             }
             if (ready && !failed) {
                 if (speedError) Text("Speed unavailable on this device", color = Color.White)
-                Text(clockText(time) + " / " + clockText(length), color = Color.White)
-                Slider(
+                Text(if (length > 0) clockText(time) + " / " + clockText(length)
+                    else clockText(time) + " · Seeking unavailable", color = Color.White)
+                if (length > 0) Slider(
                     time.toFloat(),
                     {
                         dragging = true
@@ -339,13 +340,13 @@ internal fun OfflinePlayer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    IconButton({ seek(time - 10000) }) {
+                    if (length > 0) IconButton({ seek(time - 10000) }) {
                         Icon(Icons.Outlined.Replay10, "Back 10 seconds", tint = Color.White)
                     }
                     FilledIconButton(
                         {
                             if (stopped) {
-                                if (time >= length) seek(0)
+                                if (length > 0 && time >= length) seek(0)
                                 player.start()
                                 if (speed != appliedSpeed) applySpeed()
                             } else player.pause()
@@ -359,15 +360,19 @@ internal fun OfflinePlayer(
                             ),
                     ) {
                         Icon(
-                            if (stopped) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                            when {
+                                !stopped -> Icons.Outlined.Pause
+                                length > 0 && time >= length -> Icons.Outlined.Replay
+                                else -> Icons.Outlined.PlayArrow
+                            },
                             when {
                                 !stopped -> "Pause"
-                                time >= length -> "Replay"
+                                length > 0 && time >= length -> "Replay"
                                 else -> "Play"
                             },
                         )
                     }
-                    IconButton({ seek(time + 10000) }) {
+                    if (length > 0) IconButton({ seek(time + 10000) }) {
                         Icon(Icons.Outlined.Forward10, "Forward 10 seconds", tint = Color.White)
                     }
                 }

@@ -469,9 +469,10 @@ fun Folio(
                 headlineSmall = t.headlineSmall.copy(fontFamily = display),
             )
         }
-    val wide =
-        androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width >=
-            with(androidx.compose.ui.platform.LocalDensity.current) { 840.dp.roundToPx() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val windowWidth = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() }
+    val compactReader = windowWidth < 400.dp || (windowWidth < 480.dp && density.fontScale > 1.25f)
+    val wide = windowWidth >= 840.dp
     val compare = if (wide && page != null && !focus) other else null
     fun newTab(target: Page?) {
         if (parked.size >= 23) {
@@ -595,52 +596,63 @@ fun Folio(
                                     )
                                 when {
                                     page != null -> {
-                                        Column(
+                                        Row(
                                             Modifier.weight(1f)
-                                                .clickable { tabChooser = true }
-                                                .padding(end = 4.dp)
+                                                .heightIn(min = 48.dp)
+                                                .clickable(
+                                                    role = Role.Button,
+                                                    onClickLabel = nav("Reading tabs"),
+                                                ) { tabChooser = true },
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Text(
-                                                byId[page.book]?.title ?: page.title,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = colors.primary,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            if (wide)
+                                            Column(Modifier.weight(1f)) {
+                                                val source = byId[page.book]?.title
                                                 Text(
-                                                    page.title,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    maxLines = 1,
+                                                    if (wide && source != null) source else page.title,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = colors.primary,
+                                                    maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
+                                                if (wide && source != null && page.title != source)
+                                                    Text(
+                                                        page.title,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                            }
+                                            if (compactReader)
+                                                Icon(Icons.Outlined.ArrowDropDown, nav("Reading tabs"))
                                         }
-                                        IconButton(
-                                            { tabChooser = true },
-                                            Modifier.semantics {
-                                                contentDescription = nav("Reading tabs")
-                                            },
-                                        ) {
-                                            val badgeDensity = androidx.compose.ui.platform.LocalDensity.current
-                                            Box(
-                                                Modifier.size((24f * badgeDensity.fontScale).coerceIn(24f, 32f).dp)
-                                                    .border(
-                                                        1.8.dp,
-                                                        colors.onSurface,
-                                                        RoundedCornerShape(7.dp),
-                                                    ),
-                                                contentAlignment = Alignment.Center,
+                                        if (!compactReader) {
+                                            IconButton(
+                                                { tabChooser = true },
+                                                Modifier.semantics {
+                                                    contentDescription = nav("Reading tabs")
+                                                },
                                             ) {
-                                                Text(
-                                                    "${parked.size+1}",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontSize = with(badgeDensity) { minOf(12f, 18.dp.toSp().value).sp },
-                                                    lineHeight = with(badgeDensity) { minOf(16f, 24.dp.toSp().value).sp },
-                                                    maxLines = 1,
-                                                )
+                                                val badgeDensity = androidx.compose.ui.platform.LocalDensity.current
+                                                Box(
+                                                    Modifier.size((24f * badgeDensity.fontScale).coerceIn(24f, 32f).dp)
+                                                        .border(
+                                                            1.8.dp,
+                                                            colors.onSurface,
+                                                            RoundedCornerShape(7.dp),
+                                                        ),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(
+                                                        "${parked.size+1}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontSize = with(badgeDensity) { minOf(12f, 18.dp.toSp().value).sp },
+                                                        lineHeight = with(badgeDensity) { minOf(16f, 24.dp.toSp().value).sp },
+                                                        maxLines = 1,
+                                                    )
+                                                }
                                             }
                                         }
-                                        Action(
+                                        if (!compactReader) Action(
                                             Icons.Outlined.Fullscreen,
                                             nav("Focus mode"),
                                             { focus = true },
@@ -650,13 +662,37 @@ fun Folio(
                                             nav("Reading preferences"),
                                             { settings = true },
                                         )
-                                        Action(
+                                        if (!compactReader) Action(
                                             if (note(location ?: page).isBlank()) Icons.Outlined.Edit
                                             else Icons.Outlined.EditNote,
                                             nav("Article note"),
                                             { editing = location ?: page },
                                         )
                                         Mark(marked(location ?: page)) { toggle(location ?: page) }
+                                        if (compactReader) {
+                                            var more by remember(page) { mutableStateOf(false) }
+                                            Box {
+                                                Action(Icons.Outlined.MoreVert, "More reading options") { more = true }
+                                                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                                    DropdownMenuItem(
+                                                        text = { Text(nav("Article note")) },
+                                                        leadingIcon = { Icon(Icons.Outlined.EditNote, null) },
+                                                        onClick = {
+                                                            more = false
+                                                            editing = location ?: page
+                                                        },
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text(nav("Focus mode")) },
+                                                        leadingIcon = { Icon(Icons.Outlined.Fullscreen, null) },
+                                                        onClick = {
+                                                            more = false
+                                                            focus = true
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                     query != null ->
                                         SearchBox(
@@ -701,7 +737,7 @@ fun Folio(
                                                 nav("Downloads"),
                                                 ::downloads,
                                             )
-                                        if (tab == 3)
+                                        if (tab == 3 && (history.isNotEmpty() || parked.isNotEmpty()))
                                             TextButton({ confirm = true }) { Text("Clear") }
                                         if (!rail)
                                             Action(
@@ -1372,8 +1408,8 @@ fun Folio(
                 ::closeSettings,
                 title = { Text(nav("Reading preferences")) },
                 text = {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Text("Navigation", style = MaterialTheme.typography.titleMedium)
+                    Column(Modifier.preferenceScroll(rememberScrollState())) {
+                        PreferenceHeading("Navigation")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Navigation.entries.forEach { option ->
                                 FilterChip(
@@ -1386,6 +1422,7 @@ fun Folio(
                                 )
                             }
                         }
+                        HorizontalDivider(Modifier.padding(vertical = 14.dp))
                         platform.NotebookTools(
                             saved,
                             notes,
@@ -1411,33 +1448,27 @@ fun Folio(
                                 notes = nextNotes
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(nav("Dark mode"), Modifier.weight(1f))
-                            Switch(
-                                dark,
-                                {
-                                    dark = it
-                                    platform.write("dark", "$it")
-                                },
-                                Modifier.semantics { contentDescription = nav("Dark mode") },
-                            )
+                        HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                        PreferenceSwitch(
+                            nav("Remember history"),
+                            tracking,
+                            if (tracking) "Turning off history closes other tabs. Past visits stay until you clear them."
+                            else "History is paused. New visits won’t appear in History.",
+                        ) {
+                            if (!it) {
+                                parked = emptyList()
+                                platform.write("reading-tabs", "")
+                            }
+                            tracking = it
+                            platform.write("track", it.toString())
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(nav("Remember history"), Modifier.weight(1f))
-                            Switch(
-                                tracking,
-                                {
-                                    if (!it) {
-                                        parked = emptyList()
-                                        platform.write("reading-tabs", "")
-                                    }
-                                    tracking = it
-                                    platform.write("track", it.toString())
-                                },
-                                Modifier.semantics { contentDescription = nav("Remember history") },
-                            )
+                        HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                        PreferenceHeading("Appearance")
+                        PreferenceSwitch(nav("Dark mode"), dark) {
+                            dark = it
+                            platform.write("dark", it.toString())
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             listOf(true, false).forEach { useSerif ->
                                 FilterChip(
                                     serif == useSerif,
@@ -1508,7 +1539,7 @@ fun Folio(
                 text = {
                     if (active == null) {
                         Text(
-                            "This clears past visits and reading positions. Saved articles and notes will stay."
+                            "This clears past visits and reading positions and closes other tabs. Saved articles and notes will stay."
                         )
                     } else
                         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -1591,6 +1622,32 @@ fun Folio(
 }
 
 @Composable
+private fun PreferenceHeading(label: String) {
+    Text(label, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+}
+
+@Composable
+private fun PreferenceSwitch(
+    label: String,
+    checked: Boolean,
+    detail: String? = null,
+    change: (Boolean) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(label, Modifier.weight(1f))
+            Switch(checked, onCheckedChange = null)
+        }
+        if (detail != null)
+            Text(detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
 internal fun Logo() {
     Canvas(
         Modifier.padding(start = 8.dp)
@@ -1626,7 +1683,7 @@ internal fun Logo() {
 internal fun Heading(text: String, modifier: Modifier = Modifier, size: Int = 22) {
     Text(
         text,
-        modifier,
+        modifier.semantics { heading() },
         fontSize = size.sp,
         fontFamily = if (size >= 22) LocalDisplay.current else LocalInterface.current,
         letterSpacing = (-.7).sp,
@@ -1953,7 +2010,7 @@ internal fun SearchBox(
                         Text(
                             hint,
                             color = colors.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     inner()

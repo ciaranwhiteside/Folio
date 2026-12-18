@@ -13,12 +13,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import java.io.File
 import kotlinx.coroutines.*
 
+@Suppress("DEPRECATION")
 @Composable
 internal fun ShareButton(
     book: Book,
@@ -97,12 +100,16 @@ internal fun ShareButton(
         }
     AlertDialog(
         { open = false },
-        title = { Text("Share nearby") },
+        title = { Text(if (active && url.isNotBlank()) "Sharing nearby" else "Share nearby") },
         text = {
+            val scroll = rememberScrollState()
+            LaunchedEffect(active, url, error) { scroll.scrollTo(0) }
             Column(
-                Modifier.verticalScroll(rememberScrollState()),
+                Modifier.verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (error.isNotEmpty()) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error)
                 Text(book.title, style = MaterialTheme.typography.titleMedium)
                 if (extras.isNotEmpty()) {
                     Text("Also sharing · ${extras.size}")
@@ -112,10 +119,9 @@ internal fun ShareButton(
                 if (candidates.isNotEmpty() && !active) TextButton({ picking = true }) {
                     Text(if (extras.isEmpty()) "Add collections" else "Review selection")
                 }
-                Text(
+                if (!active) Text(
                     "Anyone on this network with the link can download the selected collections. The connection is unencrypted. Only use trusted networks."
                 )
-                if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
                 if (!active) {
                     extra()
                     Row(Modifier.fillMaxWidth().toggleable(reading, role = Role.Checkbox) { reading = it }
@@ -137,8 +143,17 @@ internal fun ShareButton(
                     Text("Transfers stop when the timer ends. Allow extra time for large collections.",
                         style = MaterialTheme.typography.bodySmall)
                 }
-                else if (url.isBlank()) LinearProgressIndicator()
+                else if (url.isBlank()) {
+                    Text("Starting local sharing…", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
                 else {
+                    val clipboard = LocalClipboardManager.current
+                    var copied by remember(url) { mutableStateOf<Boolean?>(null) }
+                    LaunchedEffect(copied) {
+                        if (copied == true) { delay(2500); copied = null }
+                    }
+                    Text("Keep this open · ${seconds / 60}m ${(seconds % 60).toString().padStart(2, '0')}s left")
                     Text(
                         when {
                             transfers == 1 -> "1 active transfer · ${sent.sizeLabel()} sent"
@@ -166,8 +181,22 @@ internal fun ShareButton(
                                 Size(cell, cell),
                             )
                     }
+                    OutlinedButton({
+                        copied = try {
+                            clipboard.setText(AnnotatedString(url))
+                            true
+                        } catch (_: Exception) {
+                            false
+                        }
+                    }, Modifier.fillMaxWidth()) {
+                        Text(if (copied == true) "Link copied" else "Copy link",
+                            Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                    if (copied == false) Text("Couldn’t copy. Select the link below to copy it manually.",
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
                     SelectionContainer { Text(url, color = MaterialTheme.colorScheme.primary) }
-                    Text("Keep this open · ${seconds/60}m ${seconds%60}s left")
+                    Text("This link is unencrypted. Share only with people you trust.",
+                        style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -211,8 +240,11 @@ internal fun NearbyPicker(
                     Modifier.fillMaxWidth().semantics { contentDescription = "Find a local ZIM" },
                     singleLine = true, placeholder = { Text("Find a local ZIM") },
                 )
-                if (rows.isEmpty()) Text("No matching collections", Modifier.padding(vertical = 16.dp))
-                LazyColumn(Modifier.weight(1f, fill = false)) {
+                if (rows.isEmpty()) Text("No matching collections", Modifier.padding(vertical = 16.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite })
+                val list = rememberLazyListState()
+                LaunchedEffect(query) { list.scrollToItem(0) }
+                LazyColumn(Modifier.weight(1f, fill = false), state = list) {
                     items(rows, key = { it.id }) { item ->
                         val checked = selected.containsKey(item.id)
                         Row(

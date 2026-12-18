@@ -77,12 +77,24 @@ class ReaderSmokeTest {
     }
 
     private fun reveal(label: String, direction: Direction = Direction.DOWN): UiObject2 {
-        val selector = By.text(label)
-        repeat(8) {
+        return reveal(By.text(label), direction)
+    }
+
+    private fun reveal(selector: BySelector, direction: Direction = Direction.DOWN): UiObject2 {
+        // Swipe inside the reading panel. On small screens the underlying article is
+        // also scrollable, so the first or tallest scrollable node can be the wrong one.
+        val top = find(By.text("Reset")).visibleBounds.bottom
+        val bottom = find(By.text("Done")).visibleBounds.top
+        val x = device.displayWidth / 2
+        val inset = (bottom - top) / 4
+        repeat(10) {
             device.findObject(selector)?.let { if (it.visibleBounds.height() > 36) return it }
-            val panel = find(By.scrollable(true))
-            panel.setGestureMargin(35)
-            panel.scroll(direction, 0.65f)
+            if (direction == Direction.DOWN) {
+                device.swipe(x, bottom - inset, x, top + inset, 40)
+            } else {
+                device.swipe(x, top + inset, x, bottom - inset, 40)
+            }
+            device.waitForIdle()
         }
         return find(selector)
     }
@@ -110,11 +122,11 @@ class ReaderSmokeTest {
         preferences()
         reveal("Night").click()
         reveal("100%")
-        reveal("Large print").click()
+        reveal("Large print", Direction.UP).click()
         find(By.text("Done")).click()
         preferences()
         fun selected(label: String) {
-            val node = reveal(label)
+            val node = reveal(label, if (label == "Large print") Direction.UP else Direction.DOWN)
             Assert.assertTrue("$label should be selected", generateSequence(node) { it.parent }
                 .take(3).any { it.isSelected || it.isChecked })
         }
@@ -143,18 +155,18 @@ class ReaderSmokeTest {
         find(By.text("Moonlight"))
         find(By.desc("Back")).click()
         find(By.text("Meteor showers"))
-        find(By.desc("Focus mode")).click()
+        device.readerAction("Focus mode")
         find(By.desc("Exit focus mode")).click()
-        find(By.desc("Article note")).click()
+        device.readerAction("Article note")
         find(By.text("Private note"))
         find(By.text("Cancel")).click()
         find(By.desc("Reading preferences")).click()
-        find(By.text("Sepia")).click()
-        find(By.desc("Larger text")).click()
+        reveal("Sepia").click()
+        reveal(By.desc("Larger text")).click()
         find(By.text("110%"))
         find(By.text("Reset")).click()
-        find(By.text("Sans serif")).click()
-        find(By.text("Serif")).click()
+        reveal("Sans serif").click()
+        reveal("Serif").click()
         find(By.text("Done")).click()
         find(By.desc("Back")).click()
         find(By.text("Meteor showers"))

@@ -288,7 +288,7 @@ class PdfInteractionTest {
                 }
                 val saved = requireNotNull(bookmark)
                 assertEquals(folio.DocumentRoute.prefix("pdf", path) + "2", saved.path)
-                click("Prev")
+                click("Previous")
                 await("Page 1")
                 page = saved
                 await("Page 2")
@@ -390,14 +390,14 @@ class PdfInteractionTest {
                 val left = enlarged.layoutInfo.coordinates.localToRoot(androidx.compose.ui.geometry.Offset.Zero).x
                 val center = left + enlarged.size.width * .72f
                 assertEquals(width / 2f, center, 3f)
-                click("+")
+                click("Zoom in")
                 await("225%")
                 repeat(4) { scene.render().close() }
                 val adjusted = await("Page 1")
                 val offset = adjusted.layoutInfo.coordinates.localToRoot(androidx.compose.ui.geometry.Offset.Zero)
                 assertEquals(width / 2f, offset.x + adjusted.size.width * .72f, 3f)
                 assertEquals(midY, offset.y + adjusted.size.height * .5f, 3f)
-                click("−")
+                click("Zoom out")
                 await("200%")
                 repeat(4) { scene.render().close() }
                 val reduced = await("Page 1")
@@ -434,7 +434,7 @@ class PdfInteractionTest {
             await("No selectable text on this page")
             click("Show original page")
             await("Page 3")
-            click("Prev")
+            click("Previous")
             await("Page 2")
             click("Text view")
             await("Page 2  ·  Extracted text")

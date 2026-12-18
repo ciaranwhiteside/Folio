@@ -151,7 +151,7 @@ class LinkedImportTest {
                         find(if (format == "pdf") By.textStartsWith("Page 2 of") else By.textContains("2/2"))
                         if (annotated) {
                             find(By.desc("Unsave"))
-                            find(By.desc("Article note")).click()
+                            device.readerAction("Article note")
                             find(By.text("Legacy reader annotation"))
                         }
                     }

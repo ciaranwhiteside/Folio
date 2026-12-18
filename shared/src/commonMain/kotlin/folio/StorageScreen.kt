@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -236,12 +237,19 @@ internal fun StorageScreen(
                 }
                 if (rows.books.isEmpty())
                     item {
-                        Text(
-                            if (archives.isEmpty()) "Add an archive to manage it here."
-                            else if (filter == 4 && data.indexSizes.isEmpty()) "No local search indexes."
-                            else "No matches. Try another filter.",
-                            Modifier.padding(20.dp),
-                        )
+                        Column(Modifier.padding(20.dp)) {
+                            Text(
+                                if (archives.isEmpty()) "Add an archive to manage it here."
+                                else if (filter == 4 && data.indexSizes.isEmpty()) "No local search indexes."
+                                else "No matching collections.",
+                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                            if (archives.isNotEmpty() && (query.isNotEmpty() || filter != 0))
+                                TextButton({
+                                    query = ""
+                                    filter = 0
+                                }) { Text("Show all collections") }
+                        }
                     }
             }
         }

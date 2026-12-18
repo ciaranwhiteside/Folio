@@ -63,7 +63,20 @@ internal fun TabChooser(
     val c = MaterialTheme.colorScheme
     AlertDialog(
         dismiss,
-        title = { Text(if (confirm) nav("Close all tabs?") else nav("Reading tabs")) },
+        title = {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    if (confirm) nav("Close all tabs?") else nav("Reading tabs"),
+                    Modifier.semantics { heading() }.align(Alignment.CenterVertically),
+                )
+                if (!confirm && stacks.isNotEmpty() && (current != null || stacks.size > 1))
+                    TextButton({ confirm = true }) { Text(nav("Close all"), color = c.error) }
+            }
+        },
         text = {
             if (confirm) Text("Your bookmarks and notes will stay in Folio.")
             else
@@ -162,8 +175,6 @@ internal fun TabChooser(
         },
         dismissButton = {
             if (confirm) TextButton({ confirm = false }) { Text(nav("Cancel")) }
-            else if (stacks.isNotEmpty() && (current != null || stacks.size > 1))
-                TextButton({ confirm = true }) { Text(nav("Close all")) }
             else TextButton(dismiss) { Text(nav("Done")) }
         },
     )

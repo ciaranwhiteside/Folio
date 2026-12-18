@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -222,7 +223,12 @@ internal fun Explore(platform: Platform, enabled: Boolean) {
     val browseKey = if (browse && !offline) term else ""
     var pickingSource by remember(showSources) { mutableStateOf(false) }
     val state = rememberLazyListState()
-    var expandedFilters by rememberSaveable { mutableStateOf(true) }
+    // Keep the category chooser and first result within reach on short phones.
+    val viewport = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val shortPhone = with(androidx.compose.ui.platform.LocalDensity.current) {
+        viewport.width in 1..420.dp.roundToPx() && viewport.height in 1..740.dp.roundToPx()
+    }
+    var expandedFilters by rememberSaveable { mutableStateOf(!shortPhone) }
     val filterScope = rememberCoroutineScope()
     val filterFocus = androidx.compose.ui.platform.LocalFocusManager.current
     fun showFilters(expanded: Boolean) {
@@ -1138,6 +1144,9 @@ private fun EditionPicker(
     val budget = key(refreshSpace) { rememberDownloadSpace(queue) }
     val space = budget?.available ?: 0L
     var b by remember(variants) { mutableStateOf(variants.preferredEdition(queue.tasks.value.editionStates())) }
+    var submitFailed by remember(b) { mutableStateOf(false) }
+    var descriptionExpanded by remember(b) { mutableStateOf(false) }
+    var descriptionClipped by remember(b) { mutableStateOf(false) }
     var requireUnmetered by remember(variants) { mutableStateOf(false) }
     var allowMetered by remember(b) { mutableStateOf(false) }
     val wifi = queue.supportsMeteredControl &&
@@ -1189,8 +1198,18 @@ private fun EditionPicker(
             ) {
                 if (b.title.equals("Project Gutenberg Library", true))
                     Text("Project Gutenberg Library", style = MaterialTheme.typography.titleMedium)
-                else if (b.description.isNotBlank())
-                    Text(b.description, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                else if (b.description.isNotBlank()) {
+                    Text(
+                        b.description,
+                        maxLines = if (descriptionExpanded) Int.MAX_VALUE else 5,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!descriptionExpanded) descriptionClipped = it.hasVisualOverflow },
+                    )
+                    if (descriptionExpanded || descriptionClipped)
+                        TextButton({ descriptionExpanded = !descriptionExpanded }) {
+                            Text(if (descriptionExpanded) "Show less" else "Read full description")
+                        }
+                }
                 if (b.language.contains(','))
                     Text(
                         b.language
@@ -1323,23 +1342,39 @@ private fun EditionPicker(
                             }
                     }
                     if (!have && queue.supportsMeteredControl)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Unmetered network only", Modifier.weight(1f))
-                            Switch(
-                                wifi,
-                                {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .toggleable(wifi, enabled = !submitting, role = Role.Switch) {
                                     requireUnmetered = it
                                     allowMetered = !it
-                                },
-                                Modifier.semantics { contentDescription = "Unmetered network only" },
-                            )
+                                }
+                                .heightIn(min = 52.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text("Unmetered network only")
+                                Text(
+                                    if (wifi) "Wait for an unmetered connection" else "May use mobile data",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.onSurfaceVariant,
+                                )
+                            }
+                            Switch(wifi, null, enabled = !submitting)
                         }
                 }
             }
+            if (submitFailed && transfer == null)
+                Text(
+                    "Couldn’t queue this edition. Check Downloads before trying again.",
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(bottom = 8.dp),
+                    color = palette.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             if (transfer == null) Button(
                 {
                     if (!submitting) {
                         submitting = true
+                        submitFailed = false
                         val edition = b
                         val unmetered = wifi
                         scope.launch {
@@ -1348,6 +1383,10 @@ private fun EditionPicker(
                                     queue.enqueue(edition, unmetered)
                                     close()
                                 } else refreshSpace++
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                submitFailed = true
                             } finally {
                                 submitting = false
                             }
@@ -1359,9 +1398,18 @@ private fun EditionPicker(
             ) {
                 Icon(if (have) Icons.Outlined.CheckCircle else Icons.Outlined.Download, null)
                 Spacer(Modifier.width(10.dp))
-                Text(if (have) "In library" else "Download")
-                Spacer(Modifier.width(8.dp))
-                Text("·  " + b.amount())
+                val action = when {
+                    submitting -> "Adding…"
+                    have -> "In library"
+                    submitFailed -> "Retry"
+                    else -> "Download"
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                ) {
+                    Text(action)
+                    Text("·  " + b.amount())
+                }
             }
         }
     }

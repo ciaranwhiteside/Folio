@@ -43,7 +43,7 @@ fun PdfNavigator(
     val chosen = target ?: current
     var scrubbing by remember { mutableStateOf(false) }
     LaunchedEffect(target, scrubbing) {
-        if (!scrubbing && target != null) strip.scrollToItem((target - 1).coerceAtLeast(0))
+        if (!scrubbing && (target != null || number.isEmpty())) strip.scrollToItem((chosen - 1).coerceAtLeast(0))
     }
     fun select(i: Int) {
         close()
@@ -70,7 +70,10 @@ fun PdfNavigator(
                     trailingIcon = if (search.isEmpty()) null else {
                         { TextButton({ search = "" }) { Text("Clear") } }
                     })
-                if (matches.isEmpty()) Text("No matching sections", Modifier.padding(vertical = 12.dp))
+                if (matches.isEmpty()) Column(Modifier.padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text("No matching sections")
+                    Text("Try a shorter title or clear the search.", style = MaterialTheme.typography.bodySmall)
+                }
                 LazyColumn(state = list, modifier = Modifier.padding(top = 8.dp)) {
                     items(matches) { section ->
                         val here = section === sections.getOrNull(active)
@@ -94,17 +97,23 @@ fun PdfNavigator(
                 if (sections.isNotEmpty()) TextButton({ contents = true }) { Text("Contents · ${sections.size}") }
                 LazyRow(state = strip, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(count) { i ->
+                        var loaded by remember(i) { mutableStateOf(false) }
                         val bitmap by produceState<ImageBitmap?>(null, i) {
                             delay(70)
                             value = try { thumbnail(i) } catch (e: CancellationException) { throw e }
                                 catch (_: Exception) { null }
+                            loaded = true
                         }
                         val c = MaterialTheme.colorScheme
                         Column(Modifier.width(84.dp).clickable(onClickLabel = "Go to page ${i+1}") { select(i) }
                             .semantics { selected = i == chosen }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.fillMaxWidth().height(112.dp).background(c.surfaceVariant)
                                 .border(if (i == chosen) 2.dp else 1.dp, if (i == chosen) c.primary else c.outlineVariant)) {
-                                bitmap?.let { Image(it, "Preview page ${i+1}", Modifier.fillMaxSize().padding(3.dp)) }
+                                val preview = bitmap
+                                if (preview != null) Image(preview, "Preview page ${i+1}", Modifier.fillMaxSize().padding(3.dp))
+                                else if (loaded) Text("No preview", Modifier.align(Alignment.Center).padding(4.dp),
+                                    color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                                else CircularProgressIndicator(Modifier.align(Alignment.Center).size(20.dp), strokeWidth = 2.dp)
                             }
                             Text("${i+1}", color = if (i == chosen) c.primary else c.onSurfaceVariant)
                         }
@@ -115,10 +124,17 @@ fun PdfNavigator(
                         scrubbing = true
                         number = (it.roundToInt() + 1).toString()
                     }, valueRange = 0f..(count - 1).toFloat(), onValueChangeFinished = { scrubbing = false },
-                    modifier = Modifier.semantics { stateDescription = "Page ${chosen+1} of $count" },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Choose PDF page"
+                        stateDescription = "Page ${chosen+1} of $count"
+                    },
                 ) else Spacer(Modifier.height(12.dp))
+                val invalid = number.isNotEmpty() && target == null
                 OutlinedTextField(number, { number = it.filter(Char::isDigit).take(9) },
-                    label = { Text("Page 1–$count") }, isError = number.isNotBlank() && target == null,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Page 1–$count") }, isError = invalid,
+                    supportingText = if (invalid) {{ Text("Enter a page from 1 to $count.") }} else null,
+                    trailingIcon = if (number.isNotEmpty()) {{ TextButton({ number = "" }) { Text("Clear") } }} else null,
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { target?.let(::select) }))
             }

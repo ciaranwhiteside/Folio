@@ -3,6 +3,7 @@ package folio
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -33,7 +34,14 @@ internal fun UpdatePanel(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text("Library updates", style = MaterialTheme.typography.headlineMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Library updates",
+                        Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.headlineMedium,
+                    )
+                    IconButton(close) { Icon(Icons.Outlined.Close, "Close library updates") }
+                }
                 Text(
                     "Checks dated catalog downloads. Imported files and older downloads without edition details are excluded.",
                     Modifier.padding(top = 6.dp),
@@ -41,13 +49,14 @@ internal fun UpdatePanel(
                 )
             }
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .toggleable(auto, role = Role.Switch, onValueChange = checks::schedule)
+                        .heightIn(min = 52.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(checks.scheduleLabel, Modifier.weight(1f))
-                    Switch(
-                        auto,
-                        checks::schedule,
-                        Modifier.semantics { contentDescription = checks.scheduleLabel },
-                    )
+                    Switch(auto, null)
                 }
                 Text(
                     "Folio compares the public catalog on this device. New editions download only when you choose them.",
@@ -73,6 +82,7 @@ internal fun UpdatePanel(
                 item {
                     Text(
                         "Couldn’t complete the catalog check. Previous results are still shown when available.",
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
@@ -81,6 +91,7 @@ internal fun UpdatePanel(
                     Text(
                         if (matches.isEmpty()) "No updates found in the last check"
                         else "Available · ${matches.size}",
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(

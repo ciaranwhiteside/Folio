@@ -159,7 +159,7 @@ class NotebookFlowTest {
         get(By.desc("Clear search"))
         device.waitForIdle()
         get(By.text("Meteor showers")).click()
-        get(By.desc("Article note")).click()
+        device.readerAction("Article note")
         get(By.clazz("android.widget.EditText")).text = "August nights #sky"
         get(By.text("Save note")).click()
         get(By.desc("Back")).click()

@@ -703,12 +703,13 @@ private fun MapLookup(
 ) {
     var savedOnly by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<String>?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(query) {
-        results = null
-        failed = false
+    var retry by remember { mutableIntStateOf(0) }
+    var results by remember(query, savedOnly, retry) { mutableStateOf<List<String>?>(null) }
+    var failed by remember(query, savedOnly, retry) { mutableStateOf(false) }
+    var opening by remember(query, savedOnly, retry) { mutableStateOf<String?>(null) }
+    val scope = key(query, savedOnly, retry) { rememberCoroutineScope() }
+    LaunchedEffect(query, savedOnly, retry) {
+        if (savedOnly || ',' in query) return@LaunchedEffect
         delay(140)
         results =
             withContext(Dispatchers.IO) {
@@ -733,6 +734,10 @@ private fun MapLookup(
                 OutlinedTextField(
                     query,
                     { query = it.take(100) },
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = if (query.isEmpty()) null else {
+                        { IconButton({ query = "" }) { Icon(Icons.Outlined.Clear, "Clear place search") } }
+                    },
                     label = {
                         Text(if (savedOnly) "Saved place" else "Place or latitude, longitude")
                     },
@@ -796,8 +801,13 @@ private fun MapLookup(
                                 Text("Show coordinates")
                             }
                     }
-                    failed -> Text("This place couldn’t be read from the archive.")
-                    results == null -> LinearProgressIndicator()
+                    failed -> Column {
+                        Text("Couldn’t read places from this map.", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        TextButton({ retry++ }) { Text("Retry") }
+                    }
+                    results == null || opening != null -> LinearProgressIndicator(Modifier.fillMaxWidth().semantics {
+                        contentDescription = opening?.let { "Opening $it" } ?: "Finding places"
+                    })
                     results!!.isEmpty() -> Text("No place starts with that name in this download.")
                     else ->
                         Column(
@@ -806,6 +816,8 @@ private fun MapLookup(
                             for (name in results.orEmpty()) Row(
                                 Modifier.fillMaxWidth()
                                     .clickable {
+                                        if (opening != null) return@clickable
+                                        opening = name
                                         scope.launch {
                                             val stop =
                                                 withContext(Dispatchers.IO) {

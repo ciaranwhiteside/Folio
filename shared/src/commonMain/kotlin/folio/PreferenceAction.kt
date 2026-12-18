@@ -3,6 +3,8 @@ package folio
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
 import kotlinx.coroutines.*
 
 @Composable
@@ -35,6 +37,7 @@ internal fun PreferenceAction(
         }) {
             if (saving) Text("Saving…") else label()
         }
-        if (failed) Text("Couldn’t save. Try again.", color = MaterialTheme.colorScheme.error)
+        if (failed) Text("Couldn’t save. Try again.",
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
     }
 }

@@ -3,6 +3,8 @@ package folio
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -11,6 +13,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
@@ -30,9 +33,14 @@ fun GalleryButton(captions: List<String>, current: Int, select: (Int) -> Unit,
         val gate = remember { Semaphore(2) }
         val matches = remember(query, captions) {
             val term = query.trim()
+            if (term.isEmpty()) return@remember captions.indices.toList()
+            val exact = term.toIntOrNull()?.takeIf { it in 1..captions.size }?.minus(1)
             val words = term.split(Regex("\\s+"))
-            captions.indices.filter { i ->
-                term.isEmpty() || term == (i + 1).toString() || words.all { captions[i].contains(it, true) }
+            buildList {
+                if (exact != null) add(exact)
+                for (i in captions.indices) {
+                    if (i != exact && words.all { captions[i].contains(it, true) }) add(i)
+                }
             }
         }
         val grid = key(query) { rememberLazyGridState(if (query.isBlank()) current else 0) }
@@ -44,11 +52,18 @@ fun GalleryButton(captions: List<String>, current: Int, select: (Int) -> Unit,
                     IconButton({ open = false }) { Icon(Icons.Outlined.Close, "Close gallery") }
                 }
                 OutlinedTextField(query, { query = it.take(120) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = {
+                        if (query.isNotBlank()) matches.firstOrNull()?.let { open = false; select(it) }
+                    }),
                     label = { Text("Caption or image number") }, modifier = Modifier.fillMaxWidth(),
                     trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) {
                         Icon(Icons.Outlined.Clear, "Clear image search")
                     } })
-                if (matches.isEmpty()) Text("No matching images", Modifier.padding(vertical = 24.dp))
+                if (matches.isEmpty()) Column(Modifier.padding(vertical = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text("No matching images")
+                    Text("Try a shorter caption or a number from 1 to ${captions.size}.", style = MaterialTheme.typography.bodySmall)
+                }
                 LazyVerticalGrid(GridCells.Adaptive(132.dp), state = grid,
                     contentPadding = PaddingValues(vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

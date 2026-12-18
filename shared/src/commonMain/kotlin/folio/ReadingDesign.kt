@@ -10,6 +10,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
@@ -120,7 +123,7 @@ internal fun ReadingSheet(
         dragHandle = null,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val pin = maxHeight >= 620.dp && LocalDensity.current.fontScale <= 1.4f
+            val pin = maxHeight >= 620.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
             val preview: @Composable () -> Unit = {
                 Surface(
                     color = previewBg,
@@ -159,10 +162,11 @@ internal fun ReadingSheet(
                 }
                 if (pin) preview()
                 Column(
-                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    Modifier.weight(1f, fill = false).preferenceScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (!pin) preview()
+                    tools()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(nav("Quick styles"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         if (favourite == current) {
@@ -172,20 +176,23 @@ internal fun ReadingSheet(
                             Text(if (favourite == null) "Save my style" else "Update my style")
                         }
                     }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(
+                        Modifier.fillMaxWidth().selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         val styles = listOfNotNull(favourite?.let { "My style" to it }) + readerStyles(draft.paper)
                         styles.forEach { (label, style) ->
                             val chosen = current == style && (label == "My style" || favourite != current)
                             val swatch = style.design.paper.resolve(dark)
                             val shape = RoundedCornerShape(18.dp)
-                            Column(Modifier.width(132.dp).clip(shape).background(swatch.background)
+                            Column(Modifier.width(if (this@BoxWithConstraints.maxWidth < 320.dp) 112.dp else 132.dp).clip(shape).background(swatch.background)
                                 .border(if (chosen) 3.dp else 1.dp, if (chosen) c.primary else c.outlineVariant, shape)
                                 .selectable(chosen, role = Role.RadioButton) {
                                     encoded = style.design.encode()
                                     classic = style.serif
                                     size = style.size
-                                }.padding(14.dp)) {
+                                }.padding(10.dp)) {
                                 Text(nav(label), color = swatch.text, fontFamily = if (style.serif) FontFamily.Serif else LocalInterface.current,
                                     fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                                 Text("${style.size}% · ${swatch.label}", color = swatch.text,
@@ -193,7 +200,6 @@ internal fun ReadingSheet(
                             }
                         }
                     }
-                    tools()
                     Text("Paper", style = MaterialTheme.typography.titleMedium)
                     val swatches = when {
                         this@BoxWithConstraints.maxWidth >= 350.dp && LocalDensity.current.fontScale <= 1.15f -> 6
@@ -295,4 +301,22 @@ internal fun ReadingSheet(
             }
         }
     }
+}
+
+/** The fixed action row otherwise hides the fact that the middle pane scrolls. */
+@Composable
+internal fun Modifier.preferenceScroll(state: ScrollState): Modifier {
+    val ink = MaterialTheme.colorScheme.primary.copy(alpha = .68f)
+    return drawWithContent {
+        drawContent()
+        val range = state.maxValue
+        val height = size.height
+        if (range > 0 && height > 0f) {
+            val stroke = 3.dp.toPx()
+            val x = if (layoutDirection == LayoutDirection.Rtl) stroke else size.width - stroke
+            val length = maxOf(24.dp.toPx(), height * height / (height + range)).coerceAtMost(height)
+            val y = (height - length) * (state.value.toFloat() / range)
+            drawLine(ink, Offset(x, y), Offset(x, y + length), stroke, StrokeCap.Round)
+        }
+    }.padding(end = 8.dp).verticalScroll(state)
 }

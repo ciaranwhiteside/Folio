@@ -28,6 +28,14 @@ Use trusted archives. Folio verifies the embedded ZIM checksum of downloaded or 
 
 ## Verification
 
+### Native layout review
+
+On Windows, set `$env:FOLIO_NATIVE_REVIEW = '1'` in PowerShell and run `.\gradlew.bat :desktop:test --tests NativeReviewCapture --rerun`. Check `desktop/build/native` for the light 1180 × 780 and dark 660 × 780 captures. The compact layout uses 135% text. These are offscreen Compose renders with sample data. Test window chrome and system dialogs separately.
+
+On a disposable Android emulator with both debug APKs installed, run `adb -s $Serial shell am instrument -w -e review true -e class io.folio.reader.NativeReviewCapture io.folio.reader.test/androidx.test.runner.AndroidJUnitRunner`. The test navigates the installed library and writes screenshots to the app cache. Use a clean test library because captures can include private content. List the images with `adb -s $Serial shell run-as io.folio.reader ls cache`. Check at 320 dp wide with 130% text as well as the default display size.
+
+### Functional checks
+
 On a fresh disposable Android emulator with both debug APKs installed, run `./tools/verify-android-guide.ps1 -Serial $Serial` to save an EPUB through DocumentsUI and verify the resulting file for privacy and conformance.
 
 Run `./gradlew :desktop:validateEpub` to generate and check three EPUB fixtures with EPUBCheck 5.4.0. The task fails on warnings or errors. It covers Unicode and escaped markup, a 20,000-entry book and a filtered export from the review screen. The validator runs separately from the shipped application.

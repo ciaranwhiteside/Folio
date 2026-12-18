@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.core.graphics.createBitmap
 import folio.*
 import java.io.*
@@ -530,15 +531,27 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoo
                 return@HorizontalPager
             }
             val width = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+            var retry by remember(i) { mutableIntStateOf(0) }
             val image by
-                produceState<Result<ImageBitmap>?>(null, i, width) {
+                produceState<Result<ImageBitmap>?>(null, i, width, retry) {
+                    if (value?.isFailure == true) value = null
                     value = withContext(Dispatchers.IO) { runCatching { doc.render(i, width * 2) } }
                 }
             BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
                 val bitmap = image?.getOrNull()
                 if (bitmap == null) {
                     if (image == null) CircularProgressIndicator(color = Color.White)
-                    else Text("This page could not be rendered.", color = Color.White)
+                    else Column(
+                        Modifier.verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("Couldn’t display page ${i + 1}.", color = Color.White)
+                        FlowRow(horizontalArrangement = Arrangement.Center) {
+                            if (android.os.Build.VERSION.SDK_INT >= 35)
+                                FilledTonalButton({ textMode = true }) { Text("Read text") }
+                            Button({ retry++ }) { Text("Retry") }
+                        }
+                    }
                 } else {
                     val bounds = ReaderZoom(constraints.maxWidth, constraints.maxHeight, bitmap.width, bitmap.height)
                     val active = state.currentPage == i
@@ -599,7 +612,7 @@ private fun PdfPages(doc: PdfBook, key: String, positions: ReadingPositions, zoo
                     TextButton({
                         scale = 1f
                         pan = Offset.Zero
-                    }) {
+                    }, Modifier.semantics { contentDescription = "Reset zoom" }) {
                         Text("${(scale*100).toInt()}%")
                     }
                     IconButton({ zoomBy(.5f) }, enabled = scale < 5f) {

@@ -12,8 +12,11 @@ class ExploreControlsTest {
     private fun find(by: BySelector) =
         requireNotNull(device.wait(Until.findObject(by), 12000)) { "Missing $by" }
 
-    private fun option(name: String, checked: Boolean) =
-        find(By.checkable(true).checked(checked).hasDescendant(By.text(name)))
+    private fun option(name: String, checked: Boolean): UiObject2 {
+        device.waitForIdle()
+        device.findObject(By.desc("Show filters"))?.click()
+        return find(By.checkable(true).checked(checked).hasDescendant(By.text(name)))
+    }
 
     @Test
     fun categoriesKeepEditionFilters() {

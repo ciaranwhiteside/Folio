@@ -29,7 +29,7 @@ internal fun TransferBar(queue: Transfers, open: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .background(colors.primary.copy(.08f))
-            .clickable(onClick = open)
+            .clickable(role = Role.Button, onClickLabel = "Manage downloads", onClick = open)
             .padding(20.dp, 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -133,9 +133,10 @@ fun DownloadCenter(
     }
     val space = rememberDownloadSpace(queue)
     val free = space?.free
+    var showAllCopies by rememberSaveable { mutableStateOf(false) }
     val local =
         remember(archives) {
-            archives.asSequence().filterNot { it.id.startsWith("link-") }.take(8).toList()
+            archives.filterNot { it.id.startsWith("link-") }
         }
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -222,12 +223,12 @@ fun DownloadCenter(
         if (!filtering && local.isNotEmpty())
             item {
                 Text(
-                    "Offline copies",
+                    "Offline copies · ${local.size}",
                     Modifier.padding(top = 14.dp),
                     style = MaterialTheme.typography.titleLarge,
                 )
             }
-        items(if (filtering) emptyList() else local, key = { "copy-" + it.id }) { b ->
+        items(if (filtering) emptyList() else if (showAllCopies) local else local.take(8), key = { "copy-" + it.id }) { b ->
             Row(
                 Modifier.fillMaxWidth().clickable { open(b) }.padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -241,15 +242,27 @@ fun DownloadCenter(
                 Icon(Icons.Outlined.MenuBook, null, tint = colors.primary)
             }
         }
+        if (!filtering && local.size > 8) item("copy-toggle") {
+            TextButton(
+                { showAllCopies = !showAllCopies },
+                Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(if (showAllCopies) "Show fewer copies" else "Show all ${local.size} offline copies")
+            }
+        }
     }
     remove?.let { t ->
         AlertDialog(
             { remove = null },
             title = { Text("Cancel transfer?") },
             text = {
-                Text(
-                    "This removes any partial copy of ${t.label.substringBefore(" · ")}. The original file stays intact."
-                )
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(t.label, fontWeight = FontWeight.SemiBold)
+                    Text("This removes the partial copy. The original file stays intact.")
+                }
             },
             confirmButton = {
                 TextButton({
@@ -381,8 +394,8 @@ internal fun TransferCard(t: Transfer, queue: Transfers, remove: (() -> Unit)? =
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (t.paused && t.canRestart) {
-                    Button({ confirm = true }) { Text("Start over") }
-                    TextButton({ queue.resume(t.id) }) { Text("Retry resume") }
+                    Button({ queue.resume(t.id) }) { Text("Retry resume") }
+                    TextButton({ confirm = true }) { Text("Start over", color = colors.error) }
                 } else Button({ if (t.paused) queue.resume(t.id) else queue.pause(t.id) }) {
                     Icon(
                         if (t.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,

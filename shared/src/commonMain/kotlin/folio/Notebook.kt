@@ -162,7 +162,9 @@ internal class PreparedNotebook(val entries: List<Clip>, checkpoint: () -> Unit 
 }
 
 // Remember page boundaries only. Going back never retains previous result lists.
-internal class QuoteCursor(val row: Int = 0, val index: Int = 0, val previous: QuoteCursor? = null)
+internal class QuoteCursor(val row: Int = 0, val index: Int = 0, val previous: QuoteCursor? = null) {
+    val number: Int = (previous?.number ?: 0) + 1
+}
 internal data class QuotePage(val hits: List<Pair<Clip, String>>, val next: QuoteCursor?)
 
 internal fun quotePage(entries: List<Clip>, query: String, cursor: QuoteCursor = QuoteCursor(), check: () -> Unit = {}): QuotePage {
@@ -187,11 +189,19 @@ internal fun quotePage(entries: List<Clip>, query: String, cursor: QuoteCursor =
 @Composable
 private fun SavedQuotes(rows: List<Clip>, supportsPdf: Boolean, close: () -> Unit, open: (Page) -> Unit) {
     var query by remember { mutableStateOf("") }
+    val marker = remember(query) { NotebookQuery(query) }
     var cursor by remember(rows, query) { mutableStateOf(QuoteCursor()) }
     val page = notebookWork(rows.size, rows, query, cursor) { quotePage(rows, query, cursor, it) }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("Saved quotes") },
+        title = {
+            Column {
+                Text("Saved quotes")
+                if (cursor.previous != null || page?.next != null)
+                    Text("Page ${cursor.number}", Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
+        },
         text = {
             Column {
                 SearchBox(query, { query = it.take(200) }, Modifier.fillMaxWidth(), hint = "Search quote text")
@@ -209,7 +219,7 @@ private fun SavedQuotes(rows: List<Clip>, supportsPdf: Boolean, close: () -> Uni
                                     Text(clip.source, style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     androidx.compose.foundation.text.selection.SelectionContainer {
-                                        Text(quote, Modifier.padding(vertical = 8.dp), fontFamily = LocalDisplay.current,
+                                        Text(marker.marked(quote, note = true), Modifier.padding(vertical = 8.dp), fontFamily = LocalDisplay.current,
                                             style = MaterialTheme.typography.bodyLarge)
                                     }
                                     if (clip.available) {
@@ -218,7 +228,8 @@ private fun SavedQuotes(rows: List<Clip>, supportsPdf: Boolean, close: () -> Uni
                                             close()
                                             open(if (find) clip.page.copy(findPassage = quote) else clip.page)
                                         }) { Text(if (find) "Find in source" else "Open source") }
-                                    } else Text("Source unavailable", color = MaterialTheme.colorScheme.error)
+                                    } else Text("Source unavailable. Add the original file to your library to open this quote.",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -503,7 +514,7 @@ internal fun Notebook(
                             FilterChip(
                                 id == selected,
                                 { choose(if (id == selected) "" else id) },
-                                { Text(labels.getValue(id)) },
+                                { Text(labels.getValue(id), Modifier.widthIn(max = 240.dp), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 shape = CircleShape,
                             )
@@ -567,7 +578,7 @@ internal fun Notebook(
                             Modifier.weight(1f)
                                 .clickable(
                                     enabled = entry.available,
-                                    onClickLabel = "Open article",
+                                    onClickLabel = "Open page",
                                 ) {
                                     open(p)
                                 }
@@ -609,7 +620,7 @@ internal fun Notebook(
                     }
                     if (!entry.available) {
                         Text(
-                            "Collection unavailable. Add the same archive again to open this page.",
+                            "Collection unavailable. Add the original file to your library to reopen this page.",
                             Modifier.padding(bottom = 8.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = c.onSurfaceVariant,
@@ -625,7 +636,7 @@ internal fun Notebook(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(c.surfaceVariant)
-                                .clickable(onClickLabel = "Edit note") { edit(p) }
+                                .clickable(onClickLabel = "Edit note for " + entry.displayTitle) { edit(p) }
                                 .padding(15.dp),
                             verticalAlignment = Alignment.Top,
                         ) {

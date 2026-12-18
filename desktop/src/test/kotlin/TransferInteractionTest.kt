@@ -25,12 +25,19 @@ class TransferInteractionTest {
             }
             override suspend fun enqueue(item: Listing, unmetered: Boolean) = error("Unexpected download")
         }
-        val scene = ImageComposeScene(width = 360, height = 720, density = Density(1f)) {
-            MaterialTheme { Surface { DownloadCenter(queue, emptyList(), {}, {}) } }
+        val copies = List(12) { Book("copy-$it", "Archive $it", "English") }
+        val scene = ImageComposeScene(width = 360, height = 1500, density = Density(1f)) {
+            MaterialTheme { Surface { DownloadCenter(queue, copies, {}, {}) } }
         }
         try {
             ReaderControls(scene).click("Retry removal")
             assertTrue(queue.tasks.value.isEmpty())
+            with(ReaderControls(scene)) {
+                click("Show all 12 offline copies")
+                await("Archive 11")
+                click("Show fewer copies")
+                await("Show all 12 offline copies")
+            }
         } finally {
             scene.close()
         }

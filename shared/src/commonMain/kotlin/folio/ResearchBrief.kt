@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -112,14 +113,17 @@ internal fun briefText(query: String, quotes: List<BriefQuote>, titles: Map<Stri
 internal fun ResearchBrief(query: String, titles: Map<String, String>, session: ComparisonSession, rows: List<BriefQuote>, open: (Page) -> Unit) {
     val selected = session.selected
     val clipboard = LocalClipboardManager.current
-    var copied by remember { mutableStateOf(false) }
+    var copied by remember(query, rows) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(copied) {
+        if (copied == true) { delay(3000); copied = null }
+    }
     val back = { session.summary = null }
     Dialog(back, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.widthIn(max = 760.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Column(Modifier.padding(horizontal = 18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to comparison") }
-                    Text("Research brief", style = MaterialTheme.typography.titleLarge)
+                    Text("Research brief", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 }
                 LazyColumn(Modifier.weight(1f), state = session.briefScroll, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     item {
@@ -136,16 +140,26 @@ internal fun ResearchBrief(query: String, titles: Map<String, String>, session: 
                                 Text(quote.source.title, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(8.dp))
                                 SelectionContainer { Text(highlight(quote.text, query), style = MaterialTheme.typography.bodyLarge) }
-                                TextButton({ open(quote.source.openSearchResult(quote.text, quote.text)) }) { Text("Open source") }
+                                TextButton({ open(quote.source.openSearchResult(quote.text, quote.text)) },
+                                    Modifier.semantics { contentDescription = "Open source: " + quote.source.title }) {
+                                    Text("Open source")
+                                }
                             }
                         }
                     }
                 }
+                if (copied == false) Text("Couldn’t copy. Select an excerpt to copy it individually.",
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
                 if (rows.isNotEmpty()) Button({
-                    clipboard.setText(AnnotatedString(briefText(query, rows, titles)))
-                    copied = true
+                    copied = try {
+                        clipboard.setText(AnnotatedString(briefText(query, rows, titles)))
+                        true
+                    } catch (_: Exception) {
+                        false
+                    }
                 }, Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Text(if (copied) "Copied" else "Copy brief with sources")
+                    Text(if (copied == true) "Copied" else "Copy brief with sources",
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
             }
         }
