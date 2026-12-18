@@ -401,7 +401,8 @@ class MainActivity : ComponentActivity() {
                         (event.hasNoModifiers() || event.hasModifiers(KeyEvent.META_SHIFT_ON))) {
                         val direction = if (event.isShiftPressed) View.FOCUS_BACKWARD else View.FOCUS_FORWARD
                         val current = findFocus()
-                        val next = current?.focusSearch(direction)
+                        // Delegate relative Tab order to the parent. View.focusSearch only accepts arrows.
+                        val next = current?.let { it.parent?.focusSearch(it, direction) }
                         // Let ListView attach another row before moving beyond the visible children.
                         val moreRows = if (event.isShiftPressed) firstVisiblePosition > 0
                             else lastVisiblePosition < count - 1
