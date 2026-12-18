@@ -394,7 +394,28 @@ class MainActivity : ComponentActivity() {
             }
         root.add(transfers, h = 48)
         list =
-            ListView(this).apply {
+            object : ListView(this@MainActivity) {
+                override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+                    // ListView treats Tab like a vertical arrow, skipping adjacent buttons and cards.
+                    if (keyCode == KeyEvent.KEYCODE_TAB &&
+                        (event.hasNoModifiers() || event.hasModifiers(KeyEvent.META_SHIFT_ON))) {
+                        val direction = if (event.isShiftPressed) View.FOCUS_BACKWARD else View.FOCUS_FORWARD
+                        val current = findFocus()
+                        val next = current?.focusSearch(direction)
+                        // Let ListView attach another row before moving beyond the visible children.
+                        val moreRows = if (event.isShiftPressed) firstVisiblePosition > 0
+                            else lastVisiblePosition < count - 1
+                        if (moreRows && next != null && getPositionForView(next) == INVALID_POSITION) {
+                            return super.onKeyDown(keyCode, event)
+                        }
+                        if (next != null && next !== current && next.requestFocus(direction)) {
+                            next.requestRectangleOnScreen(Rect(0, 0, next.width, next.height), true)
+                            return true
+                        }
+                    }
+                    return super.onKeyDown(keyCode, event)
+                }
+            }.apply {
                 divider = null
                 itemsCanFocus = true
                 val header =
@@ -450,7 +471,8 @@ class MainActivity : ComponentActivity() {
                             h = 64,
                         )
                     }
-                addHeaderView(header, null, false)
+                // ListView skips disabled rows during keyboard traversal, including their buttons.
+                addHeaderView(header, null, true)
                 adapter = this@MainActivity.adapter
             }
         root.add(list, -1, 0, 1f)

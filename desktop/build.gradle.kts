@@ -77,6 +77,11 @@ tasks.register("validateEpub") {
 }
 
 tasks.test {
+    val liveReview = providers.environmentVariable("FOLIO_LIVE_REVIEW").orElse("0")
+    inputs.property("liveReview", liveReview)
+    if (liveReview.get() != "1") exclude("**/LiveRecoveryTest*")
+    outputs.upToDateWhen { liveReview.get() != "1" }
+    outputs.doNotCacheIf("Requires an interactive desktop") { liveReview.get() == "1" }
     val restoreBench = providers.environmentVariable("FOLIO_RESTORE_BENCH").orElse("0")
     inputs.property("restoreBenchmark", restoreBench)
     outputs.upToDateWhen { restoreBench.get() != "1" }

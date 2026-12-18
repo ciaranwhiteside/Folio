@@ -669,7 +669,9 @@ internal fun Notebook(
                         }
                     } else if (!history) {
                         TextButton({ edit(p) }, Modifier.padding(start = 56.dp)) {
-                            Text("Add note")
+                            Text("Add note", Modifier.clearAndSetSemantics {
+                                contentDescription = "Add note for " + entry.displayTitle
+                            })
                         }
                     } else Spacer(Modifier.height(8.dp))
                 }
