@@ -1,30 +1,26 @@
+# Folio
+
+**Read Wikipedia offline alongside your books and PDFs.** Folio is a free, open-source reader for Android and Windows. Download a collection while you’re connected, then search across your library, follow article links and take notes in airplane mode.
+
+[Website](https://ciaranwhiteside.github.io/Folio/) · [Reader guide](docs/guide.md) · [Supported formats](docs/compatibility.md) · [Privacy](docs/privacy.md)
+
+## Get Folio 0.2 Beta 1
+
+**Android 8 or later** · [Download ARM64 APK · 26.6 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-arm64.apk) for most phones, or [Universal APK · 93.7 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-universal.apk) if you’re unsure. Open one APK to install.
+
+**Windows x64** · [Download portable ZIP · 186.5 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-windows-x64.zip). This beta is unsigned. Extract the whole folder and open **Folio/Folio.exe**. Java is included.
+
+[Release notes and upgrade instructions](https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.1) · [SHA-256 checksums](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/SHA256SUMS.txt)
+
 <p align="center">
   <a href="https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.1"><img src="brand/showcase.png" width="100%" alt="Folio — Your library, anywhere. The Windows library alongside Whale song on Android."></a>
 </p>
 
-<h1 align="center"><a href="https://ciaranwhiteside.github.io/Folio/">Folio</a></h1>
+## Build your offline library
 
-<p align="center">
-  <strong>Read ZIM archives, PDFs and EPUBs offline. Search them together. Keep the passages that matter.</strong>
-</p>
-
-<p align="center">
-  <a href="https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.1"><strong>Get Folio 0.2 Beta 1</strong></a> &nbsp; · &nbsp;
-  <a href="#android">Android</a> &nbsp; · &nbsp;
-  <a href="#windows">Windows</a> &nbsp; · &nbsp;
-  <a href="docs/guide.md">Reader guide</a> &nbsp; · &nbsp;
-  <a href="docs/privacy.md">Privacy</a>
-</p>
-
-## One search, from the stars to the sea
-
-Turn on airplane mode and type **night** into a fresh library. You’ll find *The Milky Way* and *Moonlight*, alongside *The midnight migration*, about the creatures that rise through the ocean at sunset.
-
-Folio comes with **four illustrated guides and twelve articles**. Open a guide to browse its contents, or search across the whole shelf. Add your own files when you’re ready.
-
-<a href="brand/screenshots/windows-library.png"><img src="brand/screenshots/windows-library.png" width="100%" alt="Folio on Windows with The Night Sky, Wild Earth, Ocean Life and Ancient Worlds in a two-column library"></a>
-
-<p align="center"><sub>Windows · The built-in library. Select any screenshot to see it at full size.</sub></p>
+1. **Choose a collection.** Open **Explore** and search for Wikipedia. Compare languages, download sizes, pictures and full-text indexes. Download your edition while online. Saving the catalog alone only saves the listings.
+2. **Add your own files.** Tap **+** on Android or press <kbd>Ctrl</kbd> + <kbd>O</kbd> on Windows. Folio opens PDFs, EPUB ebooks and ZIM archives. A ZIM stores a collection of linked web pages in one file.
+3. **Search and read offline.** Look across your library or narrow results to one source. Full-text coverage depends on the collection. Bookmark a page or save a passage with a note.
 
 ## Android
 
@@ -34,11 +30,9 @@ Folio comes with **four illustrated guides and twelve articles**. Open a guide t
   <a href="brand/screenshots/android-reader.png"><img src="brand/screenshots/android-reader.png" width="31%" alt="Whale song in the Android reader with an illustrated ocean header and controls for type, notes and bookmarks"></a>
 </p>
 
-| Choose what fits | Search across sources | Read at your pace |
-| --- | --- | --- |
-| Compare editions before downloading. See how many have images, include an index or fit the space left on your phone. | Follow a highlighted passage or narrow the results to one collection. The source stays visible as you search. | Open [Ocean Life](brand/screenshots/android-collection.png), change the type and paper, then bookmark a page or add a note. |
+*From left to right, choose a Wikipedia edition, search across collections and read an article. Select a screenshot to enlarge it.*
 
-**Heading off the grid?** Save the catalog to browse it offline. Download the collections you want while connected. If a transfer breaks, Folio can check the saved bytes and resume from a compatible mirror.
+**Try it without a download.** Four sample guides come with Folio. Search for **night** to find articles about the Milky Way and ocean life. Wikipedia and other publisher collections are separate downloads.
 
 ## Windows
 
@@ -53,17 +47,6 @@ Keep several articles open in the sidebar while you read. Press <kbd>Ctrl</kbd> 
 3. **Take your work with you.** Make an EPUB reading guide or export references as RIS or BibTeX.
 
 [Compare offline sources](docs/guide.md#compare-offline-sources) · [Create a research brief](docs/guide.md#create-a-research-brief) · [Make an EPUB reading guide](docs/guide.md#make-an-epub-reading-guide)
-
-## Download 0.2 Beta 1
-
-| Device | Download | Getting started |
-| --- | --- | --- |
-| Most Android phones | [ARM64 APK](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-arm64.apk) | Android 8 or later. Install one APK. |
-| Other Android devices | [Universal APK](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-universal.apk) | Choose this if you’re unsure of your processor. |
-| Windows x64 | [Portable ZIP](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-windows-x64.zip) | Extract everything and open `Folio/Folio.exe`. The runtime is included. |
-
-**Public beta.** Android users can install the beta over the public 0.1 Preview. Back up your notes first. If you installed a private Android build, export your data before uninstalling it. Windows is unsigned. [Checksums and release notes](https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.1) · [Format compatibility](docs/compatibility.md)
-
 
 ## Build from source
 

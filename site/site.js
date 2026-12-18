@@ -118,7 +118,7 @@ const preview=document.querySelector('.preview')
 const screens={
   'windows-reader':preview.querySelector('img').cloneNode(),
   'windows-library':document.querySelector('.desktop img'),
-  'android-reader':document.querySelector('.phone img')
+  'android-reader':document.querySelector('.guides img[src$="android-reader.png"]')
 }
 const captions={
   'windows-reader':'Switch to dark paper for late nights. Press F11 on Windows to hide the controls.',

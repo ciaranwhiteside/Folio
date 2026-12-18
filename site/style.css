@@ -28,7 +28,8 @@ nav a:hover,footer a:hover,.textlink:hover{text-decoration:underline;text-underl
 .button.light{color:var(--pine);background:#fffdf5;border:1px solid #a3b6a7}
 .button:hover{transform:translateY(-3px);background:#07624f}
 .button.light:hover{background:white}
-.intro{padding:clamp(35px,4.2vw,82px) 16px 0}
+.edition{display:block;margin-bottom:14px;color:#235549;font-size:14px;font-weight:700;letter-spacing:.035em}
+.intro{padding:clamp(22px,2.6vw,56px) 16px 0}
 h1,h2,h3{font:620 1em/1.06 Fraunces,Georgia,serif;letter-spacing:-.045em;text-wrap:balance}
 h1{font-size:clamp(52px,6.7vw,112px);color:#0d392f;font-variation-settings:"opsz" 66;letter-spacing:-.039em}
 .intro p{font-size:clamp(18px,1.5vw,23px);line-height:1.48;color:#304f46;margin:22px auto 30px;letter-spacing:-.018em}
@@ -112,14 +113,14 @@ dialog::backdrop{background:#05211de0}
   nav a{padding:12px}
   .button.small{margin-left:auto;margin-right:10px}
   .button.small{min-height:41px;padding-inline:17px}
-  .intro{padding-top:34px}
-  h1{font-size:clamp(47px,11vw,69px);max-width:9em;margin:auto}
+  .intro{padding-top:18px}
+  h1{font-size:clamp(39px,12.2vw,69px);max-width:9em;margin:auto}
   .intro p{font-size:17px;max-width:365px;margin:19px auto 24px}
   .intro br{display:none}
   .actions{flex-direction:column;gap:10px}
   .actions .button{min-height:51px;width:min(275px,100%);font-size:16px;padding-inline:12px}
-  .devices{width:91%;margin-top:88px}
-  .phone{width:32%;right:-1%;bottom:-6%;border-width:3px}
+  .devices{width:91%;margin-top:46px}
+  .phone{width:35%;right:0;bottom:-6%;border-width:3px}
   .desktop{border-width:4px}
   .guides,.builds{grid-template-columns:1fr}
   .guides{gap:54px}
@@ -133,7 +134,7 @@ dialog::backdrop{background:#05211de0}
   #tour .wrap{padding:65px 0}
   .preview{--shot-height:66vw}
   .preview img{border-width:4px}
-  .switch button{font-size:14px;padding:10px}
+  .switch button{font-size:14px;padding:10px 8px;min-height:44px}
   footer .wrap{justify-content:center;gap:18px;font-size:15px}
   footer a:first-child{width:100%}
   footer .logo{margin:auto}
