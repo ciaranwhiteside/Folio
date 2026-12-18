@@ -13,8 +13,11 @@
 [Release notes and upgrade instructions](https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.1) · [SHA-256 checksums](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/SHA256SUMS.txt)
 
 <p align="center">
-  <a href="https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.1"><img src="brand/showcase.png" width="100%" alt="Folio — Your library, anywhere. The Windows library alongside Whale song on Android."></a>
+  <a href="brand/screenshots/windows-hubble.png"><img src="brand/screenshots/windows-hubble.png" width="66%" alt="NASA’s Hubble Focus PDF open on Windows"></a>
+  <a href="brand/screenshots/android-thimphu.png"><img src="brand/screenshots/android-thimphu.png" width="23%" alt="Thimphu Dzongkhag selected on an offline map of Bhutan on Android"></a>
 </p>
+
+*NASA’s Hubble Focus on Windows and an offline map of Bhutan on Android. Map © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). [Screenshot sources](brand/screenshots/README.md).*
 
 ## Build your offline library
 
@@ -32,20 +35,23 @@
 ## Android
 
 <p align="center">
-  <a href="brand/screenshots/android-explore.png"><img src="brand/screenshots/android-explore.png" width="31%" alt="Explore Wikipedia editions with filters for size, images, storage and full-text search"></a>&nbsp;
-  <a href="brand/screenshots/android-search.png"><img src="brand/screenshots/android-search.png" width="31%" alt="A search for night finds three articles across Ocean Life and The Night Sky"></a>&nbsp;
-  <a href="brand/screenshots/android-reader.png"><img src="brand/screenshots/android-reader.png" width="31%" alt="Whale song in the Android reader with an illustrated ocean header and controls for type, notes and bookmarks"></a>
+  <a href="brand/screenshots/android-glacier.png"><img src="brand/screenshots/android-glacier.png" width="31%" alt="Glacier in the archived Wikipedia climate change collection"></a>
+  <a href="brand/screenshots/android-hubble.png"><img src="brand/screenshots/android-hubble.png" width="31%" alt="Hubble Focus showing the planets on page one of the PDF"></a>
+  <a href="brand/screenshots/android-moon.png"><img src="brand/screenshots/android-moon.png" width="31%" alt="NASA’s lunar animation paused in the Android video player"></a>
 </p>
 
-*From left to right, choose a Wikipedia edition, search across collections and read an article. Select a screenshot to enlarge it.*
-
-**Try it without a download.** Four sample guides come with Folio. Search for **night** to find articles about the Milky Way and ocean life. Other collections are separate downloads.
+*From left to right, a Wikipedia article in a ZIM archive, a NASA PDF and a lunar video in Folio’s offline player. Select any screenshot to enlarge it.*
 
 ## Windows
 
 Keep several articles open in the sidebar while you read. Press <kbd>Ctrl</kbd> + <kbd>K</kbd> to search, <kbd>Ctrl</kbd> + <kbd>O</kbd> to open files, or <kbd>F11</kbd> to hide the controls and focus on the page.
 
-<a href="brand/screenshots/windows-reader.png"><img src="brand/screenshots/windows-reader.png" width="100%" alt="The Milky Way in Folio’s dark Windows reader, with a moonlit panorama and a reading tab in the sidebar"></a>
+<p align="center">
+  <a href="brand/screenshots/windows-alice.png"><img src="brand/screenshots/windows-alice.png" width="49%" alt="The first chapter of Alice’s Adventures in Wonderland in dark mode"></a>
+  <a href="brand/screenshots/windows-bhutan.png"><img src="brand/screenshots/windows-bhutan.png" width="49%" alt="Bhutan in the Windows offline map viewer"></a>
+</p>
+
+*Read Project Gutenberg’s Alice’s Adventures in Wonderland in dark mode or explore Bhutan offline. Map © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).*
 
 ## Build from source
 

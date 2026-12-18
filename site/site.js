@@ -115,23 +115,12 @@ for(const dialog of [picker,viewer]){
   dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
 }
 const preview=document.querySelector('.preview')
-const screens={
-  'windows-reader':preview.querySelector('img').cloneNode(),
-  'windows-library':document.querySelector('.desktop img'),
-  'android-reader':document.querySelector('.guides img[src$="android-reader.png"]')
-}
-const captions={
-  'windows-reader':'Switch to dark paper for late nights. Press F11 on Windows to hide the controls.',
-  'windows-library':'Keep several articles open in the sidebar. Use Ctrl + K to search across your library.',
-  'android-reader':'Choose your type size, save a passage or add a note without leaving the article.'
-}
 const switches=document.querySelectorAll('[data-screen]')
 switches.forEach(button=>button.onclick=()=>{
-  const screen=button.dataset.screen
+  const {src,alt,caption}=button.dataset
   const img=preview.querySelector('img')
-  img.alt=screens[screen].alt
-  img.src=preview.href=screens[screen].src
-  preview.classList.toggle('mobile',screen.startsWith('android'))
+  img.alt=alt
+  img.src=preview.href=src
   switches.forEach(item=>item.setAttribute('aria-pressed',String(item===button)))
-  document.querySelector('#caption').textContent=captions[screen]
+  document.querySelector('#caption').textContent=caption
 })
