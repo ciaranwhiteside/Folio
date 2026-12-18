@@ -1,32 +1,44 @@
 # Folio
 
-**Folio is a free, open-source offline library for Android and Windows.** Open your own books and PDFs, or download collections of web pages while you’re online. Search across them, listen to an article and save passages with your notes, even in airplane mode.
+**A free, open-source offline library for Android and Windows.** Search books, PDFs and archived websites, listen to articles and save notes in airplane mode.
+
+[Download 0.2 Beta 1](#get-folio-02-beta-1) · [Website](https://ciaranwhiteside.github.io/Folio/) · [Installation help](docs/install.md)
 
 <p align="center">
   <a href="brand/screenshots/windows-hubble.png"><img src="brand/screenshots/windows-hubble.png" width="66%" alt="NASA’s Hubble Focus PDF open on Windows"></a>
   <a href="brand/screenshots/android-thimphu.png"><img src="brand/screenshots/android-thimphu.png" width="23%" alt="Thimphu Dzongkhag selected on an offline map of Bhutan on Android"></a>
 </p>
 
-*[Hubble Focus on Windows](brand/screenshots/windows-hubble.png) and [Bhutan on Android](brand/screenshots/android-thimphu.png). Map © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). [Screenshot sources](brand/screenshots/README.md).*
+*[Windows PDF](brand/screenshots/windows-hubble.png) · [Android map](brand/screenshots/android-thimphu.png) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Credits](brand/screenshots/README.md)*
 
 ## Get Folio 0.2 Beta 1
 
-**Android 8 or later** · Back up your notes before upgrading. If you used a private build, export and verify your data before uninstalling. Uninstalling deletes local data.
+[Android](#android-8-or-later) · [Windows](#windows-x64) · [Release notes](https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.1)
+
+### Android 8 or later
+
+Choose one APK. Updating from the public 0.1 Preview? [Back up your notebook](docs/install.md#keep-your-notebook) and install in place. Private builds use a different key. Uninstalling deletes local data.
 
 - [Android ARM64 APK · 26.6 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-arm64.apk) for most devices
 - [Android Universal APK · 93.7 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-android-universal.apk) if you’re unsure
 
-**Windows x64** · This beta is unsigned.
+Open the APK to install. [Android installation help](docs/install.md#android-will-not-install)
+
+### Windows x64
+
+This beta is unsigned. Extract the whole ZIP and open **Folio/Folio.exe**.
 
 - [Windows portable ZIP · 186.5 MB](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/Folio-0.2.0-beta.1-windows-x64.zip) with Java included
 
-Open one APK to install on Android. On Windows, extract the entire ZIP and open **Folio/Folio.exe**.
+[Windows launch help](docs/install.md#windows)
 
-[Release notes and upgrade instructions](https://github.com/ciaranwhiteside/Folio/releases/tag/v0.2.0-beta.1) · [SHA-256 checksums](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/SHA256SUMS.txt)
+[SHA-256 checksums](https://github.com/ciaranwhiteside/Folio/releases/download/v0.2.0-beta.1/SHA256SUMS.txt)
 
 ## Build your offline library
 
-[Website](https://ciaranwhiteside.github.io/Folio/) · [Reader guide](docs/guide.md) · [Supported formats](docs/compatibility.md) · [Privacy](docs/privacy.md)
+**Try it in airplane mode.** Search for **night** in the four included guides, bookmark a result and open **Saved**. Other collections are separate downloads.
+
+[Reader guide](docs/guide.md) · [Supported formats](docs/compatibility.md) · [Privacy](docs/privacy.md)
 
 1. **Choose a collection.** In **Explore**, look for classic books from Project Gutenberg, travel guides from Wikivoyage or a Wikipedia edition in your language. Compare languages, download sizes, pictures and full-text indexes. Download your edition while online. Saving the catalog stores only the listings.
 2. **Add your own files.** Tap **+** on Android or press <kbd>Ctrl</kbd> + <kbd>O</kbd> on Windows. Folio opens PDFs, EPUB ebooks and ZIM archives. A ZIM stores a collection of linked web pages in one file.

@@ -81,11 +81,15 @@ document.addEventListener('keydown',event=>{
     menu.focus()
   }
 })
+document.querySelector('header').addEventListener('focusout',event=>{
+  if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget))menu.setAttribute('aria-expanded','false')
+})
 const viewer=document.querySelector('#viewer')
 const picker=document.querySelector('#picker')
 function zoom(image) {
   const full=viewer.querySelector('img')
   full.alt=image.alt
+  viewer.querySelector('.original').href=image.src
   full.src=image.src
   viewer.showModal()
 }
@@ -101,14 +105,45 @@ document.querySelectorAll('.guides img').forEach(image=>{
   button.append(image)
   button.onclick=()=>zoom(image)
 })
-document.querySelectorAll('[data-platform]').forEach(link=>link.onclick=e=>{
-  e.preventDefault()
+const platforms=[...document.querySelectorAll('[data-platform]')]
+const changePlatform=picker.querySelector('.change-platform')
+platforms.forEach(link=>{
+  link.setAttribute('aria-haspopup','dialog')
+  link.onclick=e=>{
+    if(e.ctrlKey||e.metaKey||e.shiftKey)return
+    e.preventDefault()
+    showDownloads(link)
+  }
+})
+function showDownloads(link){
   const build=document.querySelector(link.hash).cloneNode(true)
-  const access=document.querySelector('#access').cloneNode(true)
+  build.querySelector('.download-status').replaceChildren()
   build.removeAttribute('id')
-  access.removeAttribute('id')
-  picker.querySelector('div').replaceChildren(build,access)
-  picker.showModal()
+  picker.querySelector('div').replaceChildren(build)
+  const other=platforms.find(item=>item!==link)
+  changePlatform.textContent='Switch to '+other.textContent.trim()
+  changePlatform.onclick=()=>showDownloads(other)
+  picker.setAttribute('aria-label',link.textContent.trim())
+  const title=build.querySelector('h3')
+  title.tabIndex=-1
+  if(!picker.open)picker.showModal()
+  title.focus({preventScroll:true})
+  picker.scrollTop=0
+}
+document.querySelectorAll('.builds article').forEach(article=>{
+  const status=document.createElement('p')
+  status.className='download-status'
+  status.setAttribute('role','status')
+  article.append(status)
+})
+document.addEventListener('click',event=>{
+  const file=event.target.closest('a.file')
+  if(!file||event.defaultPrevented)return
+  const status=file.closest('article').querySelector('.download-status')
+  const fallback=document.createElement('a')
+  fallback.href=document.querySelector('#get .textlink').href
+  fallback.textContent='Open GitHub releases'
+  status.replaceChildren(file.firstChild.textContent.trim()+' requested. Check your browser’s downloads. Nothing there? ',fallback,'.')
 })
 for(const dialog of [picker,viewer]){
   dialog.querySelector('.close').onclick=()=>dialog.close()
